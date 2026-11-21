@@ -30,6 +30,8 @@ class JobInfo(Protocol):
     job_type: str
     source_stream_id: int | None
     scope_start_ms: int | None
+    clip_id: int | None
+    purpose: str
 
 
 def set_stream_status(conn: Connection, stream_id: int, new: str,
@@ -95,3 +97,10 @@ def on_success(conn: Connection, job: JobInfo) -> None:
 def on_failed(conn: Connection, job: JobInfo, error: str | None) -> None:
     if _is_stream_wide(job) and job.source_stream_id is not None:
         set_stream_status(conn, job.source_stream_id, "failed", error)
+    if (job.job_type == "render"
+            and getattr(job, "purpose", "final") == "final"
+            and getattr(job, "clip_id", None) is not None):
+        conn.execute(text(
+            "UPDATE clips SET status = 'render_failed', render_error = :err, "
+            "updated_at = :now WHERE id = :cid AND status = 'rendering'"),
+            {"err": error, "now": utcnow(), "cid": job.clip_id})

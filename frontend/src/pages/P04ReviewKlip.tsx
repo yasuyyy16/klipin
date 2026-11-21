@@ -3,9 +3,10 @@ import { useQueryClient } from "@tanstack/react-query";
 import { ApiError } from "../api/client";
 import {
   approveClip, CLIP_CATEGORY_LABEL, CLIP_ORIGIN_LABEL, CLIP_STATUS_META, createManualClip,
-  PRESET_LABEL, REGION_SOURCE_LABEL, rejectClip, restoreClip, unapproveClip,
-  UPLOAD_PLATFORM_LABEL, UPLOAD_STATUS_META, useClipDetail, useStreamClips, useStreamTimeline,
-  useStreamTranscript, type ClipCategory, type ClipDetail, type ClipSummary,
+  PRESET_LABEL, REGION_SOURCE_LABEL, rejectClip, renderApprovedClips, renderClip,
+  restoreClip, unapproveClip, UPLOAD_PLATFORM_LABEL, UPLOAD_STATUS_META,
+  useClipDetail, useStreamClips, useStreamTimeline, useStreamTranscript,
+  type ClipCategory, type ClipDetail, type ClipSummary,
 } from "../api/clips";
 import { JOB_TYPE_LABEL, retryJob } from "../api/jobs";
 import {
@@ -173,6 +174,7 @@ function ClipDetailsPanel({
   onReject,
   onRestore,
   onUnapprove,
+  onRender,
   onCloseDrawer,
 }: {
   detail: ClipDetail | undefined;
@@ -185,6 +187,7 @@ function ClipDetailsPanel({
   onReject: (clip: ClipDetail) => void;
   onRestore: (clip: ClipDetail) => void;
   onUnapprove: (clip: ClipDetail) => void;
+  onRender: (clip: ClipDetail) => void;
   onCloseDrawer?: () => void;
 }) {
   if (loading) {
@@ -341,18 +344,31 @@ function ClipDetailsPanel({
         )}
 
         {detail.status === "approved" && (
-          <div className="flex flex-wrap gap-2">
-            <Button className="min-h-10 flex-1" disabled={busy} onClick={() => onUnapprove(detail)}>
-              Batal setujui
-            </Button>
-            <Button
-              className="min-h-10 flex-1 border-danger/60 bg-surface text-danger hover:border-danger hover:bg-bg"
-              disabled={busy}
-              onClick={() => onReject(detail)}
-            >
-              Tolak (X)
-            </Button>
+          <div className="space-y-2">
+            {!sourceDeleted && (
+              <Button variant="primary" className="min-h-10 w-full" disabled={busy} onClick={() => onRender(detail)}>
+                Render (R)
+              </Button>
+            )}
+            <div className="flex flex-wrap gap-2">
+              <Button className="min-h-10 flex-1" disabled={busy} onClick={() => onUnapprove(detail)}>
+                Batal setujui
+              </Button>
+              <Button
+                className="min-h-10 flex-1 border-danger/60 bg-surface text-danger hover:border-danger hover:bg-bg"
+                disabled={busy}
+                onClick={() => onReject(detail)}
+              >
+                Tolak (X)
+              </Button>
+            </div>
           </div>
+        )}
+
+        {detail.status === "render_failed" && !sourceDeleted && (
+          <Button variant="primary" className="min-h-10 w-full" disabled={busy} onClick={() => onRender(detail)}>
+            Coba render lagi (R)
+          </Button>
         )}
 
         {detail.status === "rejected" && (
@@ -380,6 +396,7 @@ function ClipDetailsPanel({
         <kbd className="rounded bg-bg px-1 font-mono">A</kbd> setujui ·{" "}
         <kbd className="rounded bg-bg px-1 font-mono">X</kbd> tolak ·{" "}
         <kbd className="rounded bg-bg px-1 font-mono">E</kbd> edit ·{" "}
+        <kbd className="rounded bg-bg px-1 font-mono">R</kbd> render ·{" "}
         <kbd className="rounded bg-bg px-1 font-mono">Spasi</kbd> putar ·{" "}
         <kbd className="rounded bg-bg px-1 font-mono">?</kbd> semua
       </p>
@@ -405,6 +422,7 @@ export default function P04ReviewKlip({ params }: { params: Record<string, strin
   });
   const [drawerOpen, setDrawerOpen] = useState(false);
   const [actionBusy, setActionBusy] = useState(false);
+  const [renderingAll, setRenderingAll] = useState(false);
   const [rescoring, setRescoring] = useState(false);
   const [retryingJob, setRetryingJob] = useState(false);
   const [creatingManual, setCreatingManual] = useState(false);
@@ -543,6 +561,22 @@ export default function P04ReviewKlip({ params }: { params: Record<string, strin
     [invalidateReviewQueries, toast],
   );
 
+  const handleRender = useCallback(
+    async (clip: ClipSummary) => {
+      setActionBusy(true);
+      try {
+        await renderClip(clip.id);
+        toast("Render klip dijadwalkan.", "success");
+        await Promise.all([invalidateReviewQueries(), qc.invalidateQueries({ queryKey: ["jobs"] })]);
+      } catch (err) {
+        toast(errorText(err), "error");
+      } finally {
+        setActionBusy(false);
+      }
+    },
+    [invalidateReviewQueries, qc, toast],
+  );
+
   const stream = streamQuery.data;
 
   useEffect(() => {
@@ -595,6 +629,13 @@ export default function P04ReviewKlip({ params }: { params: Record<string, strin
       } else if (key === "e" && selectedSummary.status !== "rendering" && !stream?.storage.source_deleted) {
         e.preventDefault();
         navigate(`/clips/${selectedSummary.id}/edit`);
+      } else if (
+        key === "r" &&
+        (selectedSummary.status === "approved" || selectedSummary.status === "render_failed") &&
+        !stream?.storage.source_deleted
+      ) {
+        e.preventDefault();
+        void handleRender(selectedSummary);
       }
     };
     window.addEventListener("keydown", onKeyDown);
@@ -606,6 +647,7 @@ export default function P04ReviewKlip({ params }: { params: Record<string, strin
     filteredClips,
     handleApprove,
     handleReject,
+    handleRender,
     selectClip,
     selectedSummary,
     stream?.storage.source_deleted,
@@ -647,6 +689,26 @@ export default function P04ReviewKlip({ params }: { params: Record<string, strin
     clipDetailQuery.data?.layout_preset ?? regionsQuery.data?.suggested_layout_preset ?? null;
   const effectiveRegions =
     clipDetailQuery.data?.regions.items ?? regionsQuery.data?.regions ?? [];
+
+  const approvedToRenderCount =
+    (stream.clip_counts.approved ?? 0) + (stream.clip_counts.render_failed ?? 0);
+
+  const handleRenderApproved = async () => {
+    setRenderingAll(true);
+    try {
+      const res = await renderApprovedClips(stream.id);
+      if (res.jobs.length > 0) {
+        toast(`${res.jobs.length} klip dijadwalkan untuk render.`, "success");
+      } else {
+        toast("Tidak ada klip siap render.", "info");
+      }
+      await Promise.all([invalidateReviewQueries(), qc.invalidateQueries({ queryKey: ["jobs"] })]);
+    } catch (err) {
+      toast(errorText(err), "error");
+    } finally {
+      setRenderingAll(false);
+    }
+  };
 
   const handleRescore = async () => {
     setRescoring(true);
@@ -722,6 +784,11 @@ export default function P04ReviewKlip({ params }: { params: Record<string, strin
               <span aria-hidden="true">{status.symbol} </span>
               {status.label}
             </span>
+            {approvedToRenderCount > 0 && !stream.storage.source_deleted && (
+              <Button variant="primary" disabled={renderingAll} onClick={handleRenderApproved}>
+                {renderingAll ? "Menjadwalkan…" : `Render semua yang disetujui (${approvedToRenderCount})`}
+              </Button>
+            )}
             <Button
               disabled={stream.status !== "ready" || rescoring}
               onClick={handleRescore}
@@ -952,6 +1019,7 @@ export default function P04ReviewKlip({ params }: { params: Record<string, strin
             onReject={handleReject}
             onRestore={handleRestore}
             onUnapprove={handleUnapprove}
+            onRender={handleRender}
             onCloseDrawer={drawerOpen ? () => setDrawerOpen(false) : undefined}
           />
         </aside>

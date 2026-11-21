@@ -3,6 +3,7 @@
 from typing import Annotated
 
 from fastapi import APIRouter, Query
+from fastapi.responses import JSONResponse
 
 from klipin import clips, subtitles
 from klipin.api.deps import DbSession
@@ -15,6 +16,7 @@ from klipin.api.schemas.clips import (
     SnapRequest,
     TranslateRequest,
 )
+from klipin.api.schemas.jobs import JobResponse
 from klipin.config import get_config
 from klipin.media import waveform
 
@@ -96,6 +98,21 @@ def translate_clip(clip_id: int, db: DbSession, body: TranslateRequest | None = 
     target = body.target if body else "id"
     force = body.force if body else False
     return subtitles.translate_clip(db, clip_id, target=target, force=force)
+
+
+@router.post("/clips/{clip_id}/render")
+def render_clip(clip_id: int, db: DbSession) -> JSONResponse:
+    clip, job, created = clips.render_clip(db, clip_id)
+    payload = {
+        "clip": {"id": clip.id, "status": clip.status},
+        "job": JobResponse.model_validate(job).model_dump(mode="json"),
+    }
+    return JSONResponse(payload, status_code=202 if created else 200)
+
+
+@router.post("/streams/{stream_id}/clips/render-approved", status_code=202)
+def render_approved_clips(stream_id: int, db: DbSession) -> dict:
+    return clips.render_approved(db, stream_id)
 
 
 @router.get("/streams/{stream_id}/transcript")

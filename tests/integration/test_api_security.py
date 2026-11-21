@@ -37,9 +37,9 @@ def client(tmp_path):
     def events() -> dict:
         return {"ok": True}
 
-    @router.get("/media/clips/{clip_id}/video")
-    def media(clip_id: int) -> dict:
-        return {"ok": clip_id}
+    @router.get("/media/probe")  # path tiruan; jangan bentrok dengan route asli
+    def media() -> dict:
+        return {"ok": True}
 
     @router.get("/settings")
     def settings() -> dict:
@@ -102,7 +102,7 @@ def test_loopback_hosts_allowed(client, host):
 
 @pytest.mark.parametrize(("path", "ok"), [
     ("/api/v1/events", True),
-    ("/api/v1/media/clips/3/video", True),
+    ("/api/v1/media/probe", True),
     ("/api/v1/settings", False),  # ?t= hanya untuk SSE & media
 ])
 def test_query_token_only_for_sse_and_media(client, path, ok):

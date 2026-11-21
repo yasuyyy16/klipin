@@ -40,7 +40,7 @@ RETURNING id, job_type, source_stream_id, clip_id, upload_id, purpose, preview_a
 """)
 
 
-JOB_INFO_COLS = "id, job_type, source_stream_id, scope_start_ms"
+JOB_INFO_COLS = "id, job_type, source_stream_id, clip_id, purpose, scope_start_ms"
 
 
 def _iso(dt: datetime) -> str:
@@ -93,6 +93,10 @@ def _finish(engine: Engine, ctx: JobContext, status: str, error: str | None = No
             conn.execute(text("UPDATE jobs SET finished_at = COALESCE(finished_at, :now), "
                               "updated_at = :now WHERE id = :id AND status = 'cancelled'"),
                          {"now": now, "id": ctx.id})
+            if ctx.job_type == "render" and ctx.purpose == "final" and ctx.clip_id:
+                conn.execute(text("UPDATE clips SET status = 'approved', updated_at = :now "
+                                  "WHERE id = :cid AND status = 'rendering'"),
+                             {"now": now, "cid": ctx.clip_id})
             return
         result = conn.execute(text(
             "UPDATE jobs SET status = :st, error_message = :err, finished_at = :now, "

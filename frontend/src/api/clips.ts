@@ -231,6 +231,19 @@ export const approveClip = (id: number) => post<{ id: number; status: ClipStatus
 export const rejectClip = (id: number) => post<{ id: number; status: ClipStatus }>(`/clips/${id}/reject`);
 export const restoreClip = (id: number) => post<{ id: number; status: ClipStatus }>(`/clips/${id}/restore`);
 export const unapproveClip = (id: number) => post<{ id: number; status: ClipStatus }>(`/clips/${id}/unapprove`);
+export const clipVideoUrl = (clipId: number, download = false) =>
+  `/api/v1/media/clips/${clipId}/video?t=${encodeURIComponent(TOKEN)}${download ? "&download=1" : ""}`;
+
+export const clipSrtUrl = (clipId: number) =>
+  `/api/v1/media/clips/${clipId}/srt?t=${encodeURIComponent(TOKEN)}`;
+
+export const renderClip = (id: number) =>
+  post<{ clip: { id: number; status: ClipStatus }; job: { id: number; status: string } }>(`/clips/${id}/render`);
+
+export const renderApprovedClips = (streamId: number) =>
+  post<{ jobs: { clip_id: number; job_id: number }[]; skipped: { clip_id: number; reason: string }[] }>(
+    `/streams/${streamId}/clips/render-approved`,
+  );
 export const createManualClip = (streamId: number, start_ms: number, end_ms: number) =>
   post<ClipDetail>(`/streams/${streamId}/clips`, { start_ms, end_ms });
 

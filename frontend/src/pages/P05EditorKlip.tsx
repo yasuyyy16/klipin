@@ -3,7 +3,7 @@ import { useQueryClient } from "@tanstack/react-query";
 import { ApiError } from "../api/client";
 import {
   approveClip, CLIP_CATEGORY_LABEL, CLIP_ORIGIN_LABEL, CLIP_STATUS_META,
-  patchClip, putClipRegions, snapClipEdge, translateClipSubtitles,
+  patchClip, putClipRegions, renderClip, snapClipEdge, translateClipSubtitles,
   useClipDetail, useClipSubtitles, useStreamTranscript,
   type ClipDetail, type SubtitleOverrides, type TranslatedLineItem,
 } from "../api/clips";
@@ -125,6 +125,7 @@ function EditorBody({
   const [savingRegions, setSavingRegions] = useState(false);
   const [translating, setTranslating] = useState(false);
   const [approving, setApproving] = useState(false);
+  const [rendering, setRendering] = useState(false);
   const retryActionRef = useRef<(() => Promise<void>) | null>(null);
   const titleTimerRef = useRef<number | undefined>(undefined);
   const pendingTitleRef = useRef<string | null>(null);
@@ -400,6 +401,24 @@ function EditorBody({
     toast,
   ]);
 
+  const canRenderClip =
+    (clip.status === "approved" || clip.status === "render_failed") && !sourceDeleted;
+
+  const handleRender = useCallback(async () => {
+    if (locked || rendering || !canRenderClip) return;
+    setRendering(true);
+    try {
+      await flushTitle();
+      await renderClip(clip.id);
+      toast("Render klip dijadwalkan.", "success");
+      await Promise.all([invalidateClipQueries(), qc.invalidateQueries({ queryKey: ["jobs"] })]);
+    } catch (err) {
+      toast(errorText(err), "error");
+    } finally {
+      setRendering(false);
+    }
+  }, [canRenderClip, clip.id, flushTitle, invalidateClipQueries, locked, qc, rendering, toast]);
+
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
       if (e.defaultPrevented || e.ctrlKey || e.metaKey || e.altKey) return;
@@ -429,11 +448,22 @@ function EditorBody({
       } else if (e.key.toLowerCase() === "a") {
         e.preventDefault();
         void handleApproveAndBack();
+      } else if (e.key.toLowerCase() === "r" && canRenderClip) {
+        e.preventDefault();
+        void handleRender();
       }
     };
     window.addEventListener("keydown", onKeyDown);
     return () => window.removeEventListener("keydown", onKeyDown);
-  }, [commitEdgeWithOptionalSnap, handleApproveAndBack, locked, playheadMs, snapEnabled]);
+  }, [
+    canRenderClip,
+    commitEdgeWithOptionalSnap,
+    handleApproveAndBack,
+    handleRender,
+    locked,
+    playheadMs,
+    snapEnabled,
+  ]);
 
   const statusMeta = CLIP_STATUS_META[clip.status];
   const paramValue = defaultParamValue(activePreset.code, activePreset.params);
@@ -482,6 +512,20 @@ function EditorBody({
               </Button>
             )}
 
+            {canRenderClip && (
+              <Button
+                className="min-h-10"
+                disabled={rendering || saveState === "saving"}
+                onClick={() => void handleRender()}
+              >
+                {rendering
+                  ? "Menjadwalkan…"
+                  : clip.status === "render_failed"
+                    ? "Coba render lagi (R)"
+                    : "Render (R)"}
+              </Button>
+            )}
+
             <Button
               variant="primary"
               className="min-h-10"
@@ -505,6 +549,11 @@ function EditorBody({
         {locked && (
           <p role="status" className="rounded-input border border-warning/40 bg-warning/10 px-3 py-2 text-text">
             Sedang dirender… Editor dikunci sementara sampai render selesai.
+          </p>
+        )}
+        {clip.status === "render_failed" && clip.render_error && (
+          <p role="alert" className="rounded-input border border-danger/40 bg-bg px-3 py-2 text-danger">
+            Render gagal: {clip.render_error}
           </p>
         )}
         {clip.needs_rerender && (
@@ -768,7 +817,8 @@ function EditorBody({
         Pintasan: <kbd className="rounded bg-surface px-1 font-mono">Spasi</kbd> putar/jeda ·{" "}
         <kbd className="rounded bg-surface px-1 font-mono">←/→</kbd> geser 1 dtk (<kbd className="font-mono">Shift</kbd> = 0,1 dtk) ·{" "}
         <kbd className="rounded bg-surface px-1 font-mono">[</kbd> / <kbd className="rounded bg-surface px-1 font-mono">]</kbd> set awal/akhir trim ·{" "}
-        <kbd className="rounded bg-surface px-1 font-mono">A</kbd> setujui &amp; kembali
+        <kbd className="rounded bg-surface px-1 font-mono">A</kbd> setujui &amp; kembali ·{" "}
+        <kbd className="rounded bg-surface px-1 font-mono">R</kbd> render
       </p>
     </section>
   );

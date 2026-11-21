@@ -12,12 +12,13 @@ from sqlalchemy.orm import Session
 
 from klipin import app_settings, layouts
 from klipin.api.errors import ApiError
-from klipin.db.models import Clip, LayoutPreset, SourceStream, SubtitleStyle, utcnow
+from klipin.db.models import Clip, Job, LayoutPreset, SourceStream, SubtitleStyle, utcnow
 
 MIN_MS, MAX_MS = 15_000, 90_000  # BR-004
 CLIP_STATUSES = {"candidate", "approved", "rejected", "rendering", "rendered", "render_failed"}
 MSG_DURATION = "Durasi klip harus 15–90 detik."
 MSG_LOCKED = "Klip sedang dirender. Tunggu sampai selesai."
+MSG_APPROVE_FIRST = "Setujui klip dulu sebelum render."
 MSG_SOURCE_DELETED = "Video sumber sudah dihapus."
 # aksi → (status asal yang sah, status tujuan)
 TRANSITIONS = {
@@ -279,3 +280,102 @@ def timeline(session: Session, stream_id: int, bucket_ms: int) -> dict[str, Any]
     return {"buckets": buckets,
             "clips": [{"id": i, "start_ms": a, "end_ms": b, "status": st}
                       for i, a, b, st in clip_rows]}
+
+
+def _active_render_job(session: Session, clip_id: int) -> Job | None:
+    return session.scalar(
+        select(Job)
+        .where(
+            Job.clip_id == clip_id,
+            Job.job_type == "render",
+            Job.purpose == "final",
+            Job.status.in_(("queued", "running")),
+        )
+        .order_by(Job.id.desc())
+        .limit(1)
+    )
+
+
+def render_clip(session: Session, clip_id: int) -> tuple[Clip, Job, bool]:
+    """Buat Job `render` final (idempoten bila Job aktif sudah ada). BR-007."""
+    clip = get_clip(session, clip_id)
+    active = _active_render_job(session, clip.id)
+    if active is not None:
+        return clip, active, False
+    if clip.status not in ("approved", "render_failed"):
+        raise ApiError(409, "INVALID_STATE", MSG_APPROVE_FIRST)
+    stream = get_stream(session, clip.source_stream_id)
+    if stream.source_deleted_at:
+        raise ApiError(409, "SOURCE_DELETED", MSG_SOURCE_DELETED)
+    if not MIN_MS <= clip.end_ms - clip.start_ms <= MAX_MS:
+        raise _duration_error()
+
+    job = Job(
+        job_type="render",
+        status="queued",
+        source_stream_id=clip.source_stream_id,
+        clip_id=clip.id,
+        purpose="final",
+        is_heavy=1,
+    )
+    clip.status = "rendering"
+    clip.render_error = None
+    clip.updated_at = utcnow()
+    session.add(job)
+    session.commit()
+    session.refresh(job)
+    session.refresh(clip)
+    return clip, job, True
+
+
+def render_approved(session: Session, stream_id: int) -> dict[str, Any]:
+    """Antrekan render final untuk seluruh Klip `approved`/`render_failed` di Stream Sumber."""
+    stream = get_stream(session, stream_id)
+    targets = list(
+        session.scalars(
+            select(Clip)
+            .where(
+                Clip.source_stream_id == stream_id,
+                Clip.status.in_(("approved", "render_failed")),
+            )
+            .order_by(Clip.score.desc().nulls_last(), Clip.start_ms, Clip.id)
+        )
+    )
+    if stream.source_deleted_at:
+        return {
+            "jobs": [],
+            "skipped": [{"clip_id": c.id, "reason": "SOURCE_DELETED"} for c in targets],
+        }
+
+    queued: list[tuple[Clip, Job]] = []
+    skipped: list[dict[str, Any]] = []
+    now = utcnow()
+    for clip in targets:
+        active = _active_render_job(session, clip.id)
+        if active is not None:
+            queued.append((clip, active))
+            continue
+        if not MIN_MS <= clip.end_ms - clip.start_ms <= MAX_MS:
+            skipped.append({"clip_id": clip.id, "reason": "INVALID_DURATION"})
+            continue
+        job = Job(
+            job_type="render",
+            status="queued",
+            source_stream_id=stream_id,
+            clip_id=clip.id,
+            purpose="final",
+            is_heavy=1,
+        )
+        clip.status = "rendering"
+        clip.render_error = None
+        clip.updated_at = now
+        session.add(job)
+        queued.append((clip, job))
+
+    session.commit()
+    for _, job in queued:
+        session.refresh(job)
+    return {
+        "jobs": [{"clip_id": c.id, "job_id": j.id} for c, j in queued],
+        "skipped": skipped,
+    }

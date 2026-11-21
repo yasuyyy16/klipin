@@ -10,7 +10,7 @@ from fastapi.responses import FileResponse, Response
 
 from klipin.api.deps import DbSession
 from klipin.api.errors import ApiError
-from klipin.db.models import SourceStream
+from klipin.db.models import Clip, SourceStream
 from klipin.media.probe import ffmpeg_bin
 
 log = structlog.get_logger(__name__)
@@ -59,3 +59,32 @@ def stream_source(stream_id: int, db: DbSession) -> FileResponse:
     _, video = stream_video(db, stream_id)
     media_type = "video/mp4" if video.suffix.lower() in (".mp4", ".m4v") else None
     return FileResponse(video, media_type=media_type)
+
+
+def _rendered_clip_file(db: DbSession, clip_id: int, column: str, missing_msg: str) -> Path:
+    clip = db.get(Clip, clip_id)
+    if clip is None:
+        raise ApiError(404, "NOT_FOUND", "Klip tidak ditemukan.")
+    raw_path = getattr(clip, column)
+    if not raw_path or not Path(raw_path).is_file():
+        raise ApiError(404, "NOT_FOUND", missing_msg)
+    return Path(raw_path)
+
+
+@router.get("/clips/{clip_id}/video")
+def clip_video(clip_id: int, db: DbSession, download: bool = False) -> FileResponse:
+    """Video MP4 hasil render Klip (Range, opsional `?download=1`)."""
+    video = _rendered_clip_file(db, clip_id, "output_video_path", "File video hasil render belum tersedia.")
+    return FileResponse(
+        video,
+        media_type="video/mp4",
+        filename=video.name if download else None,
+        content_disposition_type="attachment" if download else "inline",
+    )
+
+
+@router.get("/clips/{clip_id}/srt")
+def clip_srt(clip_id: int, db: DbSession) -> FileResponse:
+    """File subtitle .srt hasil render Klip."""
+    srt = _rendered_clip_file(db, clip_id, "output_srt_path", "File subtitle .srt belum tersedia.")
+    return FileResponse(srt, media_type="application/x-subrip", filename=srt.name)
