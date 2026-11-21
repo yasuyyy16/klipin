@@ -19,6 +19,9 @@ CATEGORIES: tuple[str, ...] = ("lucu", "hype", "kontroversial", "informatif", "e
 MSG_NO_KEY = "API key LLM belum diisi. Skor memakai Sinyal Audio dan Chat saja."
 MSG_NO_MODEL = ("Model LLM untuk menilai highlight belum dipilih di Pengaturan. "
                 "Skor memakai Sinyal Audio dan Chat saja.")
+MSG_TRANSLATE_NO_KEY = "API key LLM belum diisi. Buka Pengaturan untuk mengisi API key."
+MSG_TRANSLATE_NO_MODEL = "Model LLM untuk menerjemahkan subtitle belum dipilih di Pengaturan."
+MSG_TRANSLATE_FAILED = "Terjemahan gagal, subtitle memakai bahasa asli."
 
 
 @dataclass(frozen=True)
@@ -72,3 +75,58 @@ class HighlightJudge(ABC):
     def judge(self, window: WindowInput, *,
               should_cancel: Callable[[], bool] | None = None) -> JudgeResult:
         """Nilai satu jendela (termasuk coba ulang validasi 1× & error sementara)."""
+
+
+@dataclass(frozen=True)
+class TranslateLineInput:
+    """Satu baris sumber dengan indeks urutan `i`."""
+
+    i: int
+    text: str
+
+
+@dataclass(frozen=True)
+class TranslateInput:
+    """Payload terjemahan EN→ID: baris subtitle + 2 baris konteks sebelum/sesudah (INT-05)."""
+
+    lines: list[TranslateLineInput]
+    source_language: str | None = "en"
+    context_before: list[str] = field(default_factory=list)
+    context_after: list[str] = field(default_factory=list)
+
+
+class TranslatedItem(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    i: int = Field(ge=0)
+    text: str = Field(min_length=1, max_length=300)
+
+
+class TranslationOutput(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    lines: list[TranslatedItem]
+
+
+class TranslatorUnavailable(Exception):
+    """LLM terjemahan belum dikonfigurasi (API key/model belum diisi)."""
+
+    def __init__(self, message: str, detail: str = "") -> None:
+        super().__init__(message)
+        self.detail = detail
+
+
+class TranslationError(Exception):
+    """Terjemahan gagal setelah batas percobaan (HTTP 502 UPSTREAM_ERROR)."""
+
+    def __init__(self, message: str = MSG_TRANSLATE_FAILED, detail: str = "") -> None:
+        super().__init__(message)
+        self.detail = detail
+
+
+class Translator(ABC):
+    name: str
+
+    @abstractmethod
+    def translate(self, inp: TranslateInput) -> list[str]:
+        """Terjemahkan daftar baris berurutan; lempar TranslationError bila tetap gagal."""

@@ -15,16 +15,38 @@ from klipin.config import get_config
 from klipin.providers.llm.base import (
     MSG_NO_KEY,
     MSG_NO_MODEL,
+    MSG_TRANSLATE_NO_KEY,
+    MSG_TRANSLATE_NO_MODEL,
     HighlightJudge,
     Judgement,
     JudgeResult,
     JudgeUnavailable,
+    TranslateInput,
+    TranslateLineInput,
+    TranslationError,
+    Translator,
+    TranslatorUnavailable,
     WindowInput,
 )
-from klipin.providers.llm.fake import FakeJudge
+from klipin.providers.llm.fake import FakeJudge, FakeTranslator
 
-__all__ = ["FakeJudge", "HighlightJudge", "JudgeResult", "JudgeUnavailable", "Judgement",
-           "WindowInput", "get_judge", "judge_all"]
+__all__ = [
+    "FakeJudge",
+    "FakeTranslator",
+    "HighlightJudge",
+    "JudgeResult",
+    "JudgeUnavailable",
+    "Judgement",
+    "TranslateInput",
+    "TranslateLineInput",
+    "TranslationError",
+    "Translator",
+    "TranslatorUnavailable",
+    "WindowInput",
+    "get_judge",
+    "get_translator",
+    "judge_all",
+]
 
 SECRET = "llm_api_key"
 PARALLEL = 4  # INT-05
@@ -47,6 +69,26 @@ def get_judge(engine: Engine) -> HighlightJudge:
 
         return AnthropicJudge(key, model)
     raise JudgeUnavailable(f"Penyedia LLM {provider} belum tersedia di versi ini.")
+
+
+def get_translator(engine: Engine) -> Translator:
+    """Pilih adapter terjemahan dari `llm_provider` dan `llm_models.translate_lines`."""
+    key = secrets.get_secret(SECRET)
+    if not key:
+        raise TranslatorUnavailable(MSG_TRANSLATE_NO_KEY)
+    if get_config().klipin_providers == "fake":
+        return FakeTranslator()
+    with engine.connect() as conn:
+        provider = app_settings.value(conn, "llm_provider") or get_config().klipin_llm_provider
+        models = app_settings.value(conn, "llm_models") or {}
+    model = (models or {}).get("translate_lines")
+    if not model:
+        raise TranslatorUnavailable(MSG_TRANSLATE_NO_MODEL)
+    if provider == "anthropic":
+        from klipin.providers.llm.anthropic_translate import AnthropicTranslator
+
+        return AnthropicTranslator(key, model)
+    raise TranslatorUnavailable(f"Penyedia LLM {provider} belum tersedia di versi ini.")
 
 
 def judge_all(judge: HighlightJudge, windows: Sequence[WindowInput], *,

@@ -60,3 +60,12 @@ mencegat HTTP SDK `anthropic` lewat `httpx2.MockTransport` (SDK 2.x memakai `htt
 | `anthropic_404.json` | `not_found_error` (model tidak ada) |
 | `anthropic_429.json` | `rate_limit_error` |
 | `anthropic_529.json` | `overloaded_error` |
+
+## Anthropic: Translator (T-044)
+
+Mengikuti bentuk respons Messages API yang sama dengan `HighlightJudge`.
+
+| File | Isi |
+|---|---|
+| `anthropic_translate_success.json` | 200, JSON `{"lines": [{"i": 0, "text": "..."}, {"i": 1, "text": "..."}]}` |
+| `anthropic_translate_invalid.json` | 200, teks bebas (gagal validasi skema, TC-034) |

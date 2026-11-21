@@ -4,21 +4,21 @@ Dibaca agent sebelum melanjutkan task di device mana pun. Riwayat percakapan dan
 tidak ikut ter-clone, jadi semua yang penting dicatat di sini. Spesifikasi di `docs/spec/`
 tetap sumber kebenaran; file ini hanya mencatat hal yang belum (atau tidak) masuk ke sana.
 
-Terakhir diperbarui: 2026-11-21, setelah T-043.
+Terakhir diperbarui: 2026-11-21, setelah T-044.
 
 ## Posisi kerja
 
 - Fase 0 (T-001–T-007) dan Fase 1 (T-008–T-020) selesai; Checkpoint 0 & 1 lulus.
-- Fase 2 dimulai atas permintaan pemilik (2026-11-21). T-021–T-043 selesai; task berikutnya: **T-044** (Terjemahan EN→ID: `Translator` (Anthropic), `POST /clips/{id}/translate`).
+- Fase 2 dimulai atas permintaan pemilik (2026-11-21). T-021–T-044 selesai; task berikutnya: **T-045** (Gaya Subtitle & tab Subtitle P-05 / tab Gaya Subtitle P-07, plus font bawaan di `fonts/`).
 - Satu commit per task, format `T-0xx: ringkasan`. CI GitHub Actions (ubuntu + windows) wajib hijau.
-- Tes: `KLIPIN_PROVIDERS=fake uv run pytest` (421 tes setelah T-043); frontend `pnpm lint && pnpm build`.
+- Tes: `KLIPIN_PROVIDERS=fake uv run pytest` (436 tes setelah T-044); frontend `pnpm lint && pnpm build`.
 
 ## Keputusan di luar spesifikasi
 
 Keputusan baru dicatat di sini dengan status **Menunggu** (jangan diubah tanpa bertanya).
 Setelah pemilik menyetujui, isinya dipindah ke dokumen spesifikasi terkait (bagian
 "Keputusan implementasi", versi naik + baris Riwayat Perubahan) dan baris di sini tinggal
-indeks. Per 2026-11-21 keputusan #1–#35 sudah disetujui; #36–#38 berstatus **Menunggu**; nomor berikutnya: #39.
+indeks. Per 2026-11-21 keputusan #1–#35 sudah disetujui; #36–#39 berstatus **Menunggu**; nomor berikutnya: #40.
 
 | # | Ringkas | Status |
 |---|---|---|
@@ -60,12 +60,13 @@ indeks. Per 2026-11-21 keputusan #1–#35 sudah disetujui; #36–#38 berstatus *
 | 36 | P-04 (`P04ReviewKlip.tsx`, `Player9x16.tsx`, `TimelineHeatmap.tsx`): pratinjau 9:16 memakai tiruan CSS *cover-crop* setara `media/ffmpeg.py` (2 `<video>` tersinkron untuk preset 2 panel `gaming`/`split_two`/`custom`, crop penuh-tinggi mengikuti pembicara aktif `S1`/`S2` pada `podcast` atau wajah pada `irl`, overlay subtitle 3 kata dari `/transcript` dengan sorot `#FFD400`); pembuatan Klip manual dari timeline selain seret mouse juga menyediakan input `Mulai`/`Selesai` + "Ambil 30 dtk di playhead" untuk aksesibilitas keyboard (R-32); tombol "Render", "Render semua yang disetujui", "Unduh MP4", "Buka folder", dan "Unggah" (`R`/`U`) belum ditampilkan sampai T-046, T-048, T-050 (tanpa kontrol mati, selaras K-19) | Menunggu |
 | 37 | P-05 (`P05EditorKlip.tsx`, `RegionCamEditor.tsx`, `ClipTrimmer.tsx`, `layouts.py`): slider parameter preset (`cam_height_pct`/`split_pct`/`top_pct`) hanya mengubah pratinjau CSS karena skema `clips`/`PATCH /clips/{id}` belum menyimpan parameter preset per Klip (disebut jujur di label UI); `set_clip_regions` membersihkan role region dari preset lain saat ganti preset agar `PUT /clips/{id}/regions` bisa bolak-balik antar preset; tab "Subtitle" (T-045) serta tombol "Render" (T-046) dan "Pratinjau render 5 detik" (T-047) belum ditampilkan sampai task terkait selesai (tanpa kontrol mati, selaras K-19) | Menunggu |
 | 38 | Modul `subtitles/` (`build.py`, `ass.py`, `srt.py`) & `GET /clips/{id}/subtitles`: baris sumber dikelompokkan mengikuti batas manual `line_breaks_after_word_ids`, batas `segment_id`, `max_words_per_line` (khusus `word_highlight`), dan `max_chars_per_line` (kata tersembunyi `""` memindahkan break ke kata terlihat sebelumnya); mode `word_highlight` di ASS menghasilkan satu event `Dialogue` per kata sepanjang `[word_i.start_ms, word_{i+1}.start_ms)` dengan tag `\pos(540,y)` + `\1c` warna highlight + `\k<durasi>` + `SecondaryColour` highlight agar perubahan warna kata tepat saat `start_ms` di libass; respons `GET /clips/{id}/subtitles` selalu menyertakan `text` di tiap objek baris | Menunggu |
+| 39 | Terjemahan EN→ID (`providers/llm/anthropic_translate.py`, `subtitles/translate.py`, `POST /clips/{id}/translate`): `AnthropicTranslator` memakai `max_tokens=1024`, `effort=low`, timeout `20s`, maks. 2 percobaan per request sinkron (`backoff=1s + jitter 0,25s` agar total di bawah batas 45 dtk), dengan indeks baris `0..N-1` wajib utuh agar memetakan 1:1 ke timestamp `source_lines`; respons terjemahan juga menyertakan `mode="sentence"` dan `warnings`; bila API key/model belum diisi (`409 SECRET_MISSING`) atau gagal setelah 2 percobaan (`502 UPSTREAM_ERROR`), `clips.subtitle_language` yang terlanjur `"id"` dikembalikan ke `"source"` secara atomik; saat sukses pada Klip `rendered`/`render_failed`, status beralih ke `approved` (`needs_rerender=true`) | Menunggu |
 
 ## Sengaja ditunda ke task tertentu
 
 | Hal | Ke task |
 |---|---|
-| `providers/*.json` (respons rekaman per penyedia) dibuat dari dokumentasi resmi bersama adapternya (Deepgram T-028, AssemblyAI T-029, Anthropic judge T-038 sudah) | T-044, T-056 |
+| `providers/*.json` (respons rekaman per penyedia) dibuat dari dokumentasi resmi bersama adapternya (Deepgram T-028, AssemblyAI T-029, Anthropic judge T-038, translate T-044 sudah) | T-056 |
 | Status Klip saat Job `render` sukses/gagal (pipeline baru menangani stream) | T-046 |
 | `cancel` pada `record_live` = `stop` (gabung segmen) ; event `live.position` | T-051 |
 | Tab P-07 Akun Unggah, Caption, Gaya Subtitle (sengaja belum ditampilkan) | v1.1, T-050, T-045 |

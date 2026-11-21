@@ -1,0 +1,15 @@
+{
+  "id": "msg_01UjiKlipin000000000000003",
+  "type": "message",
+  "role": "assistant",
+  "model": "model-uji",
+  "content": [
+    {
+      "type": "text",
+      "text": "{\"lines\": [{\"i\": 0, \"text\": \"Gila, dia beneran lompat!\"}, {\"i\": 1, \"text\": \"Ayo lanjut main lagi!\"}]}"
+    }
+  ],
+  "stop_reason": "end_turn",
+  "stop_sequence": null,
+  "usage": {"input_tokens": 240, "output_tokens": 36}
+}

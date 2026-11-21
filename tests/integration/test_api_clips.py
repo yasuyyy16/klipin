@@ -10,9 +10,12 @@ import pytest
 from sqlalchemy import text
 from sqlalchemy.orm import Session
 
+from klipin import secrets
 from klipin.db.models import Clip, SubtitleStyle
 from klipin.media import ffmpeg, probe
+from klipin.providers.llm import FakeTranslator
 from klipin.subtitles import build_subtitles, ffmpeg_ass_filter, to_ass, to_srt
+from klipin.subtitles import translate as translate_mod
 from tests.conftest import PORT, TOKEN
 
 FIXTURES = Path(__file__).resolve().parents[1] / "fixtures"
@@ -281,11 +284,68 @@ def test_patch_rules(api, db):
     assert r.json()["warnings"] == ["Terjemahan memakai mode kalimat"]
 
 
+def test_tc033_translate_en_to_id_caches_and_forces_sentence_mode(api, db, monkeypatch):
+    word_style = q(db, "SELECT id FROM subtitle_styles WHERE mode = 'word_highlight' LIMIT 1")[0][0]
+    api.patch("/api/v1/clips/10", json={"subtitle_style_id": word_style})
+    src_before = [(line["start_ms"], line["end_ms"]) for line in api.get(
+        "/api/v1/clips/10/subtitles").json()["lines"]]
+    assert src_before == [(10_000, 12_800), (20_500, 22_300)]
+
+    p = api.patch("/api/v1/clips/10", json={"subtitle_language": "id"})
+    assert p.status_code == 200
+    assert p.json()["warnings"] == ["Terjemahan memakai mode kalimat"]
+
+    # Tanpa llm_api_key → 409 SECRET_MISSING & subtitle_language kembali ke source.
+    missing = api.post("/api/v1/clips/10/translate", json={"target": "id", "force": False})
+    assert missing.status_code == 409 and missing.json()["error"]["code"] == "SECRET_MISSING"
+    assert api.get("/api/v1/clips/10").json()["subtitle_language"] == "source"
+
+    secrets.set_secret("llm_api_key", "sk-uji")
+    fake = FakeTranslator()
+    monkeypatch.setattr(translate_mod, "get_translator", lambda engine: fake)
+    api.patch("/api/v1/clips/10", json={"subtitle_language": "id"})
+
+    tr = api.post("/api/v1/clips/10/translate", json={"target": "id", "force": False})
+    assert tr.status_code == 200
+    body = tr.json()
+    assert body["mode"] == "sentence"
+    assert body["warnings"] == ["Terjemahan memakai mode kalimat"]
+    assert [(line["start_ms"], line["end_ms"]) for line in body["translated_lines"]] == src_before
+    assert len(fake.calls) == 1
+
+    # GET /clips/{id}/subtitles mode sentence dengan words=[]
+    subs = api.get("/api/v1/clips/10/subtitles").json()
+    assert subs["language"] == "id" and subs["mode"] == "sentence"
+    assert [line["words"] for line in subs["lines"]] == [[], []]
+    assert subs["lines"][0]["text"] == "[ID] gua kaget banget"
+
+    # Cache dipakai saat force=false; force=true memanggil ulang penerjemah.
+    cached = api.post("/api/v1/clips/10/translate", json={"target": "id", "force": False})
+    assert cached.status_code == 200 and len(fake.calls) == 1
+    refreshed = api.post("/api/v1/clips/10/translate", json={"target": "id", "force": True})
+    assert refreshed.status_code == 200 and len(fake.calls) == 2
+
+
+def test_tc034_translate_fails_twice_returns_502_and_reverts_language(api, db, monkeypatch):
+    secrets.set_secret("llm_api_key", "sk-uji")
+    failing = FakeTranslator(fail_times=2)
+    monkeypatch.setattr(translate_mod, "get_translator", lambda engine: failing)
+    api.patch("/api/v1/clips/10", json={"subtitle_language": "id"})
+
+    r = api.post("/api/v1/clips/10/translate", json={"target": "id", "force": False})
+    assert r.status_code == 502 and r.json()["error"]["code"] == "UPSTREAM_ERROR"
+    assert r.json()["error"]["message"] == "Terjemahan gagal, subtitle memakai bahasa asli."
+    assert len(failing.calls) == 2
+    assert api.get("/api/v1/clips/10").json()["subtitle_language"] == "source"
+    assert api.get("/api/v1/clips/10/subtitles").json()["language"] == "source"
+
+
 def test_tc035_translation_rejected_for_indonesian_stream(api, db):
     with db.begin() as conn:
         conn.execute(text("UPDATE source_streams SET detected_language = 'id'"))
     r = api.patch("/api/v1/clips/10", json={"subtitle_language": "id"})
     assert r.status_code == 400
+    assert api.post("/api/v1/clips/10/translate", json={"target": "id"}).status_code == 409
     assert api.get("/api/v1/clips/10").json()["available_languages"] == ["source"]
 
 

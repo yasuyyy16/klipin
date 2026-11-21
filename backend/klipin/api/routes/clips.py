@@ -8,7 +8,13 @@ from klipin import clips, subtitles
 from klipin.api.deps import DbSession
 from klipin.api.errors import ApiError
 from klipin.api.routes.media import stream_video
-from klipin.api.schemas.clips import NOT_NULLABLE, ClipCreateRequest, ClipPatchRequest, SnapRequest
+from klipin.api.schemas.clips import (
+    NOT_NULLABLE,
+    ClipCreateRequest,
+    ClipPatchRequest,
+    SnapRequest,
+    TranslateRequest,
+)
 from klipin.config import get_config
 from klipin.media import waveform
 
@@ -83,6 +89,13 @@ def snap(clip_id: int, body: SnapRequest, db: DbSession) -> dict:
 def clip_subtitles(clip_id: int, db: DbSession) -> dict:
     clip = clips.get_clip(db, clip_id)
     return subtitles.build_subtitles(db.connection(), clip).to_dict()
+
+
+@router.post("/clips/{clip_id}/translate")
+def translate_clip(clip_id: int, db: DbSession, body: TranslateRequest | None = None) -> dict:
+    target = body.target if body else "id"
+    force = body.force if body else False
+    return subtitles.translate_clip(db, clip_id, target=target, force=force)
 
 
 @router.get("/streams/{stream_id}/transcript")

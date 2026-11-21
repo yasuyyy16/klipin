@@ -58,3 +58,10 @@ class SnapRequest(BaseModel):
 
     edge: Literal["start", "end"]
     position_ms: int = Field(ge=0)
+
+
+class TranslateRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    target: Literal["id"] = "id"
+    force: bool = False

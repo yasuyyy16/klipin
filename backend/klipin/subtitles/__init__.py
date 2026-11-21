@@ -16,6 +16,7 @@ from klipin.subtitles.build import (
     group_words,
 )
 from klipin.subtitles.srt import to_srt
+from klipin.subtitles.translate import translate_clip
 
 __all__ = [
     "PLAY_RES_X",
@@ -30,4 +31,5 @@ __all__ = [
     "hex_to_ass_color",
     "to_ass",
     "to_srt",
+    "translate_clip",
 ]

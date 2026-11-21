@@ -8,9 +8,19 @@ seluruh jendela. Perilaku bisa diskenariokan per `key` jendela:
 
 from collections.abc import Callable
 
-from klipin.providers.llm.base import HighlightJudge, Judgement, JudgeResult, WindowInput
+from klipin.providers.llm.base import (
+    MSG_TRANSLATE_FAILED,
+    HighlightJudge,
+    Judgement,
+    JudgeResult,
+    TranslateInput,
+    TranslationError,
+    Translator,
+    WindowInput,
+)
 
 MAX_VALIDATION_ATTEMPTS = 2  # 1 percobaan + 1 coba ulang (FR-011)
+MAX_TRANSLATE_ATTEMPTS = 2
 
 
 class FakeJudge(HighlightJudge):
@@ -49,3 +59,31 @@ class FakeJudge(HighlightJudge):
                 return JudgeResult("done", judgement, attempts=attempt)
         return JudgeResult("invalid", detail="respons palsu tidak valid",
                            attempts=MAX_VALIDATION_ATTEMPTS)
+
+
+class FakeTranslator(Translator):
+    """Penerjemah palsu deterministik untuk KLIPIN_PROVIDERS=fake dan TC-033/TC-034."""
+
+    name = "fake"
+
+    def __init__(self, *, fail_times: int = 0, invalid_times: int = 0) -> None:
+        self.fail_times = fail_times
+        self.invalid_times = invalid_times
+        self.calls: list[int] = []
+
+    def translate(self, inp: TranslateInput) -> list[str]:
+        if not inp.lines:
+            return []
+        detail = ""
+        for _ in range(MAX_TRANSLATE_ATTEMPTS):
+            self.calls.append(len(inp.lines))
+            if self.fail_times > 0:
+                self.fail_times -= 1
+                detail = "gagal jaringan palsu"
+                continue
+            if self.invalid_times > 0:
+                self.invalid_times -= 1
+                detail = "respons terjemahan palsu tidak valid"
+                continue
+            return [f"[ID] {item.text}" for item in inp.lines]
+        raise TranslationError(MSG_TRANSLATE_FAILED, detail=detail)

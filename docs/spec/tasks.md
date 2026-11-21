@@ -110,7 +110,7 @@
 ### US-010 / US-011 Subtitle
 - [x] **T-043** Modul `subtitles/`: bangun baris dari Kata Transkrip + `subtitle_overrides` (BR-011), aturan per baris (`max_words_per_line`, `max_chars_per_line`), generator ASS (`word_highlight` per kata, `sentence`) & SRT; endpoint `GET /clips/{id}/subtitles`. _(FR-016, FR-017)_
   - Selesai jika: unit test ASS/SRT; TC-031 (bagian subtitle) & TC-036 lulus.
-- [ ] **T-044** Terjemahan EN→ID: `Translator` (Anthropic), `POST /clips/{id}/translate`, cache `translated_lines`, paksa mode `sentence` (BR-008). _(FR-016)_
+- [x] **T-044** Terjemahan EN→ID: `Translator` (Anthropic), `POST /clips/{id}/translate`, cache `translated_lines`, paksa mode `sentence` (BR-008). _(FR-016)_
   - Selesai jika: TC-033, TC-034, TC-035 lulus.
 - [ ] **T-045** Gaya Subtitle: `GET/POST/PATCH/DELETE /subtitle-styles`, P-07 tab Gaya Subtitle, P-05 tab Subtitle (pemilih gaya & Bahasa Tampil, edit kata/sembunyikan/pemisah baris, sorot confidence rendah, kembalikan ke asli). Font bawaan dibundel di `fonts/`. _(FR-015, FR-016, FR-017)_
   - Selesai jika: edit kata di P-05 tercermin di pratinjau & `GET /clips/{id}/subtitles`; gaya bawaan tidak bisa dihapus.
