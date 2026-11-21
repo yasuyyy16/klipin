@@ -146,17 +146,21 @@ def to_ass(
     pos_tag = f"{{\\an5\\pos({PLAY_RES_X // 2},{y_pos})}}"
 
     for line in lines:
+        if int(line.end_ms) <= int(clip_start_ms):
+            continue
         if actual_mode == "word_highlight" and line.words:
             prev_end_rel: int | None = None
             for idx, word in enumerate(line.words):
-                start_rel = max(0, int(word.start_ms) - int(clip_start_ms))
-                if prev_end_rel is not None and start_rel < prev_end_rel:
-                    start_rel = prev_end_rel
                 next_raw = (
                     int(line.words[idx + 1].start_ms)
                     if idx + 1 < len(line.words)
                     else int(line.end_ms)
                 )
+                if next_raw <= int(clip_start_ms):
+                    continue
+                start_rel = max(0, int(word.start_ms) - int(clip_start_ms))
+                if prev_end_rel is not None and start_rel < prev_end_rel:
+                    start_rel = prev_end_rel
                 end_rel = max(start_rel + 10, next_raw - int(clip_start_ms))
                 prev_end_rel = end_rel
                 text = _word_highlight_text(

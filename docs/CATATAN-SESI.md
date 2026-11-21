@@ -4,21 +4,21 @@ Dibaca agent sebelum melanjutkan task di device mana pun. Riwayat percakapan dan
 tidak ikut ter-clone, jadi semua yang penting dicatat di sini. Spesifikasi di `docs/spec/`
 tetap sumber kebenaran; file ini hanya mencatat hal yang belum (atau tidak) masuk ke sana.
 
-Terakhir diperbarui: 2026-11-22, setelah T-046.
+Terakhir diperbarui: 2026-11-22, setelah T-047.
 
 ## Posisi kerja
 
 - Fase 0 (T-001–T-007) dan Fase 1 (T-008–T-020) selesai; Checkpoint 0 & 1 lulus.
-- Fase 2 dimulai atas permintaan pemilik (2026-11-21). T-021–T-046 selesai; task berikutnya: **T-047** (Handler `render` `purpose=preview_5s`, `POST /clips/{id}/preview-render`, dan tombol pratinjau di P-05).
+- Fase 2 dimulai atas permintaan pemilik (2026-11-21). T-021–T-047 selesai; task berikutnya: **T-048** (`POST /system/open-folder` dan tombol "Buka folder" & "Unduh MP4/.srt" di P-04).
 - Satu commit per task, format `T-0xx: ringkasan`. CI GitHub Actions (ubuntu + windows) wajib hijau.
-- Tes: `KLIPIN_PROVIDERS=fake uv run pytest` (443 tes setelah T-046); frontend `pnpm lint && pnpm build`.
+- Tes: `KLIPIN_PROVIDERS=fake uv run pytest` (444 tes setelah T-047); frontend `pnpm lint && pnpm build`.
 
 ## Keputusan di luar spesifikasi
 
 Keputusan baru dicatat di sini dengan status **Menunggu** (jangan diubah tanpa bertanya).
 Setelah pemilik menyetujui, isinya dipindah ke dokumen spesifikasi terkait (bagian
 "Keputusan implementasi", versi naik + baris Riwayat Perubahan) dan baris di sini tinggal
-indeks. Per 2026-11-22 keputusan #1–#35 sudah disetujui; #36–#41 berstatus **Menunggu**; nomor berikutnya: #42.
+indeks. Per 2026-11-22 keputusan #1–#35 sudah disetujui; #36–#42 berstatus **Menunggu**; nomor berikutnya: #43.
 
 | # | Ringkas | Status |
 |---|---|---|
@@ -63,6 +63,7 @@ indeks. Per 2026-11-22 keputusan #1–#35 sudah disetujui; #36–#41 berstatus *
 | 39 | Terjemahan EN→ID (`providers/llm/anthropic_translate.py`, `subtitles/translate.py`, `POST /clips/{id}/translate`): `AnthropicTranslator` memakai `max_tokens=1024`, `effort=low`, timeout `20s`, maks. 2 percobaan per request sinkron (`backoff=1s + jitter 0,25s` agar total di bawah batas 45 dtk), dengan indeks baris `0..N-1` wajib utuh agar memetakan 1:1 ke timestamp `source_lines`; respons terjemahan juga menyertakan `mode="sentence"` dan `warnings`; bila API key/model belum diisi (`409 SECRET_MISSING`) atau gagal setelah 2 percobaan (`502 UPSTREAM_ERROR`), `clips.subtitle_language` yang terlanjur `"id"` dikembalikan ke `"source"` secara atomik; saat sukses pada Klip `rendered`/`render_failed`, status beralih ke `approved` (`needs_rerender=true`) | Menunggu |
 | 40 | Gaya Subtitle & editor Subtitle (`subtitles/styles.py`, `api/routes/styles.py`, `fonts/`, `TabGayaSubtitle.tsx`, `SubtitleEditor.tsx`): `Montserrat.ttf` (SIL OFL 1.1) dibundel di `fonts/` untuk `libass` via `default_fonts_dir()`; `POST /subtitle-styles` menerima `source_style_id` untuk duplikasi gaya, nama dicek unik case-insensitive, rename gaya default ikut memperbarui `settings.default_subtitle_style`, dan hapus gaya bawaan atau yang dipakai Klip/`default_subtitle_style` ditolak `409 INVALID_STATE`; pratinjau 9:16 `Player9x16.tsx` di P-05 memakai baris efektif `GET /clips/{id}/subtitles` beserta warna/posisi/kapitalisasi Gaya Subtitle aktif, dan tab Subtitle mempertahankan daftar "Kata disembunyikan" untuk memulihkan kata `""` | Menunggu |
 | 41 | Render `purpose=final` & endpoint media (`worker/handlers/render.py`, `worker/loop.py`, `worker/pipeline.py`, `clips.py`, `api/routes/clips.py`, `api/routes/media.py`, `P04ReviewKlip.tsx`, `P05EditorKlip.tsx`, `test_api_security.py`): kolom JSON mentah (`layout_presets.params`, `clips.subtitle_overrides`, `clips.translated_lines`) didekode saat muat input; preset dinamis (`irl`, `podcast`) menghitung jalur crop dari `FaceDetector` 5 fps dan `transcript_segments` lewat `crop_path`; FFmpeg memakai input seek `-ss`, durasi `-t`, `-movflags +faststart`, dan artifak sementara `.ass`/`_cmd.txt` di subfolder `render/`; file keluaran `{YYYY-MM-DD}_{kanal}_{judul-slug}` ditambah akhiran `_{clip_id}` saat bentrok dan ditulis atomik lewat `.tmp_{job_id}.mp4`; `_finish`/`pipeline.on_failed` menjaga transisi status Klip dengan syarat `WHERE status = 'rendering'`; route uji di `test_api_security.py` dipindah ke `/media/probe` agar tidak bentrok dengan route asli `/media/clips/{id}/video`; pengukuran NFR-002 (10 render 60 dtk 1080x1920 H.264/AAC + ASS + SRT): median keseluruhan 9,86 detik (`gaming` 8,87 detik, `podcast` 10,82 detik, rentang 8,61-11,82 detik) | Menunggu |
+| 42 | Render pratinjau 5 detik (`subtitles/ass.py`, `worker/handlers/render.py`, `clips.py`, `api/routes/clips.py`, `api/routes/media.py`, `api/schemas/jobs.py`, `api/schemas/clips.py`, `api/clips.ts`, `api/jobs.ts`, `P05EditorKlip.tsx`): `POST /clips/{id}/preview-render` menerima `at_ms` opsional (default `clip.start_ms`) yang di-clamp ke `[start_ms, max(start_ms, end_ms - 5000)]`, menolak Klip `rendering` dengan `409 INVALID_STATE` (`MSG_LOCKED`), dan membatalkan Job `preview` `queued` sebelumnya; `JobResponse` menyertakan `preview_at_ms`; `to_ass` melewati baris/kata yang sudah berakhir sebelum `clip_start_ms`; `GET /media/clips/{id}/preview` mengirim `Cache-Control: no-store`; P-05 memutar hasil render `<video>` 9:16 dengan cache-bust `&v={job_id}` dan tombol "Tutup hasil pratinjau" tanpa melepas DOM `Player9x16` | Menunggu |
 
 ## Sengaja ditunda ke task tertentu
 
@@ -78,7 +79,6 @@ indeks. Per 2026-11-22 keputusan #1–#35 sudah disetujui; #36–#41 berstatus *
 | Aksi "Hapus video sumber" / "Hapus stream" di P-02 | T-055 |
 | Badge "Kanal dikenal: preset X tersimpan" | T-034 |
 | Tombol "Unduh MP4", "Buka folder", dan "Unggah" (pintasan `U`) di P-04 | T-048, T-050 |
-| Tombol "Pratinjau render 5 detik" di P-05 | T-047 |
 | Simpan parameter preset per Klip dari slider P-05 (bila diperlukan di luar nilai bawaan `layout_presets`) | pasca-MVP |
 
 ## Cara kerja yang sudah berjalan

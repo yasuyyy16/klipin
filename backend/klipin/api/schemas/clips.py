@@ -65,3 +65,9 @@ class TranslateRequest(BaseModel):
 
     target: Literal["id"] = "id"
     force: bool = False
+
+
+class PreviewRenderRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    at_ms: int | None = Field(None, ge=0)

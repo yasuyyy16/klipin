@@ -13,6 +13,7 @@ class JobResponse(BaseModel):
     clip_id: int | None
     upload_id: int | None
     purpose: str
+    preview_at_ms: int | None = None
     scope_start_ms: int | None
     scope_end_ms: int | None
     is_heavy: bool

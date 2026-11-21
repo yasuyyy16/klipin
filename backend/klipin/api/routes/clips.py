@@ -13,6 +13,7 @@ from klipin.api.schemas.clips import (
     NOT_NULLABLE,
     ClipCreateRequest,
     ClipPatchRequest,
+    PreviewRenderRequest,
     SnapRequest,
     TranslateRequest,
 )
@@ -98,6 +99,17 @@ def translate_clip(clip_id: int, db: DbSession, body: TranslateRequest | None = 
     target = body.target if body else "id"
     force = body.force if body else False
     return subtitles.translate_clip(db, clip_id, target=target, force=force)
+
+
+@router.post("/clips/{clip_id}/preview-render", status_code=202)
+def preview_render_clip(
+    clip_id: int,
+    db: DbSession,
+    body: PreviewRenderRequest | None = None,
+) -> dict:
+    at_ms = body.at_ms if body is not None else None
+    job = clips.preview_render_clip(db, clip_id, at_ms)
+    return {"job": JobResponse.model_validate(job).model_dump(mode="json")}
 
 
 @router.post("/clips/{clip_id}/render")

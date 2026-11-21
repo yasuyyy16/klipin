@@ -1,12 +1,13 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { useQueryClient } from "@tanstack/react-query";
-import { ApiError } from "../api/client";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { api, ApiError } from "../api/client";
 import {
   approveClip, CLIP_CATEGORY_LABEL, CLIP_ORIGIN_LABEL, CLIP_STATUS_META,
-  patchClip, putClipRegions, renderClip, snapClipEdge, translateClipSubtitles,
-  useClipDetail, useClipSubtitles, useStreamTranscript,
+  clipPreviewUrl, patchClip, previewRenderClip, putClipRegions, renderClip, snapClipEdge,
+  translateClipSubtitles, useClipDetail, useClipSubtitles, useStreamTranscript,
   type ClipDetail, type SubtitleOverrides, type TranslatedLineItem,
 } from "../api/clips";
+import type { JobDetail } from "../api/jobs";
 import {
   useLayoutPresets, useStream, useStreamRegions,
   type CamRegion, type LayoutPresetCode, type LayoutPresetInfo,
@@ -126,6 +127,10 @@ function EditorBody({
   const [translating, setTranslating] = useState(false);
   const [approving, setApproving] = useState(false);
   const [rendering, setRendering] = useState(false);
+  const [previewStarting, setPreviewStarting] = useState(false);
+  const [previewJobId, setPreviewJobId] = useState<number | null>(null);
+  const [previewDismissedJobId, setPreviewDismissedJobId] = useState<number | null>(null);
+  const handledPreviewRef = useRef<number | null>(null);
   const retryActionRef = useRef<(() => Promise<void>) | null>(null);
   const titleTimerRef = useRef<number | undefined>(undefined);
   const pendingTitleRef = useRef<string | null>(null);
@@ -403,6 +408,57 @@ function EditorBody({
 
   const canRenderClip =
     (clip.status === "approved" || clip.status === "render_failed") && !sourceDeleted;
+  const canPreviewRender = !locked && !sourceDeleted;
+
+  const previewJobQuery = useQuery({
+    queryKey: ["job", previewJobId],
+    queryFn: () => api<JobDetail>(`/jobs/${previewJobId}`),
+    enabled: previewJobId !== null,
+    refetchInterval: (q) => {
+      const st = q.state.data?.status;
+      return !st || st === "queued" || st === "running" ? 600 : false;
+    },
+  });
+  const previewJob = previewJobQuery.data;
+  const previewBusy =
+    previewStarting ||
+    (previewJobId !== null && (!previewJob || previewJob.status === "queued" || previewJob.status === "running"));
+  const previewWindow = useMemo(() => {
+    if (!previewJob || previewJob.status !== "succeeded" || previewJob.id === previewDismissedJobId) {
+      return null;
+    }
+    const startMs = previewJob.preview_at_ms ?? draftStartMs;
+    const endMs = Math.min(draftEndMs, startMs + 5000);
+    return { startMs, endMs, version: previewJob.id };
+  }, [draftEndMs, draftStartMs, previewDismissedJobId, previewJob]);
+
+  useEffect(() => {
+    if (!previewJob || handledPreviewRef.current === previewJob.id) return;
+    if (previewJob.status === "succeeded") {
+      handledPreviewRef.current = previewJob.id;
+      playerRef.current?.pause();
+      toast("Pratinjau render 5 detik siap diputar.", "success");
+    } else if (previewJob.status === "failed") {
+      handledPreviewRef.current = previewJob.id;
+      toast(previewJob.error_message || "Gagal merender pratinjau.", "error");
+    }
+  }, [previewJob, toast]);
+
+  const handlePreviewRender = useCallback(async () => {
+    if (!canPreviewRender || previewBusy) return;
+    setPreviewStarting(true);
+    try {
+      await flushTitle();
+      const res = await previewRenderClip(clip.id, playheadMs);
+      setPreviewDismissedJobId(null);
+      setPreviewJobId(res.job.id);
+      await qc.invalidateQueries({ queryKey: ["jobs"] });
+    } catch (err) {
+      toast(errorText(err), "error");
+    } finally {
+      setPreviewStarting(false);
+    }
+  }, [canPreviewRender, clip.id, flushTitle, playheadMs, previewBusy, qc, toast]);
 
   const handleRender = useCallback(async () => {
     if (locked || rendering || !canRenderClip) return;
@@ -512,6 +568,14 @@ function EditorBody({
               </Button>
             )}
 
+            <Button
+              className="min-h-10"
+              disabled={!canPreviewRender || previewBusy || saveState === "saving"}
+              onClick={() => void handlePreviewRender()}
+            >
+              {previewBusy ? "Merender pratinjau…" : "Pratinjau render 5 detik"}
+            </Button>
+
             {canRenderClip && (
               <Button
                 className="min-h-10"
@@ -570,22 +634,50 @@ function EditorBody({
 
       <div className="grid grid-cols-1 gap-4 lg:grid-cols-[minmax(0,420px)_minmax(0,1fr)]">
         <div className="flex flex-col items-center">
-          <Player9x16
-            key={clip.source_stream_id}
-            ref={playerRef}
-            streamId={clip.source_stream_id}
-            durationMs={streamDurationMs}
-            sourceAvailable={!sourceDeleted}
-            sourceUnavailableText="Video sumber sudah dihapus."
-            clip={{ id: clip.id, start_ms: draftStartMs, end_ms: draftEndMs }}
-            preset={activePreset}
-            regions={draftRegions}
-            segments={transcriptQuery.data?.segments ?? []}
-            subtitles={subtitlesQuery.data ?? null}
-            subtitleStyle={activeSubtitleStyle}
-            playheadMs={playheadMs}
-            onPlayheadChange={setPlayheadMs}
-          />
+          {previewWindow && (
+            <div className="w-full max-w-[405px] space-y-3">
+              <div className="aspect-[9/16] w-full overflow-hidden rounded-card border border-primary bg-black">
+                <video
+                  key={previewWindow.version}
+                  src={clipPreviewUrl(clip.id, previewWindow.version)}
+                  controls
+                  autoPlay
+                  playsInline
+                  className="h-full w-full object-contain"
+                />
+              </div>
+              <div className="flex flex-wrap items-center justify-between gap-2 rounded-card border border-border bg-surface p-3">
+                <span className="font-mono text-xs text-text tabular-nums">
+                  Pratinjau render 5 detik · {formatClock(previewWindow.startMs)}–{formatClock(previewWindow.endMs)}
+                </span>
+                <Button
+                  className="min-h-9"
+                  onClick={() => setPreviewDismissedJobId(previewWindow.version)}
+                >
+                  Tutup hasil pratinjau
+                </Button>
+              </div>
+            </div>
+          )}
+
+          <div className={previewWindow ? "hidden" : "flex w-full flex-col items-center"}>
+            <Player9x16
+              key={clip.source_stream_id}
+              ref={playerRef}
+              streamId={clip.source_stream_id}
+              durationMs={streamDurationMs}
+              sourceAvailable={!sourceDeleted}
+              sourceUnavailableText="Video sumber sudah dihapus."
+              clip={{ id: clip.id, start_ms: draftStartMs, end_ms: draftEndMs }}
+              preset={activePreset}
+              regions={draftRegions}
+              segments={transcriptQuery.data?.segments ?? []}
+              subtitles={subtitlesQuery.data ?? null}
+              subtitleStyle={activeSubtitleStyle}
+              playheadMs={playheadMs}
+              onPlayheadChange={setPlayheadMs}
+            />
+          </div>
         </div>
 
         <section className="rounded-card border border-border bg-surface p-4">

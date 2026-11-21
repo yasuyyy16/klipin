@@ -10,8 +10,10 @@ from fastapi.responses import FileResponse, Response
 
 from klipin.api.deps import DbSession
 from klipin.api.errors import ApiError
+from klipin.config import get_config
 from klipin.db.models import Clip, SourceStream
 from klipin.media.probe import ffmpeg_bin
+from klipin.worker.handlers.render import preview_video_path
 
 log = structlog.get_logger(__name__)
 router = APIRouter(prefix="/api/v1/media", tags=["media"])
@@ -88,3 +90,20 @@ def clip_srt(clip_id: int, db: DbSession) -> FileResponse:
     """File subtitle .srt hasil render Klip."""
     srt = _rendered_clip_file(db, clip_id, "output_srt_path", "File subtitle .srt belum tersedia.")
     return FileResponse(srt, media_type="application/x-subrip", filename=srt.name)
+
+
+@router.get("/clips/{clip_id}/preview")
+def clip_preview(clip_id: int, db: DbSession) -> FileResponse:
+    """Video MP4 pratinjau 5 detik hasil render Klip (Range)."""
+    clip = db.get(Clip, clip_id)
+    if clip is None:
+        raise ApiError(404, "NOT_FOUND", "Klip tidak ditemukan.")
+    video = preview_video_path(get_config().klipin_home, clip.source_stream_id, clip.id)
+    if not video.is_file():
+        raise ApiError(404, "NOT_FOUND", "File pratinjau render belum tersedia.")
+    return FileResponse(
+        video,
+        media_type="video/mp4",
+        content_disposition_type="inline",
+        headers={"Cache-Control": "no-store"},
+    )

@@ -118,7 +118,7 @@
 ### US-012 Render
 - [x] **T-046** Handler `render` `purpose=final`: potong rentang, filtergraph preset/jalur crop, burn ASS, H.264/AAC 1080×1920 30 fps preset `veryfast`, `.srt`, penamaan file, progres FFmpeg, status Klip (`rendering → rendered/render_failed`, batal → `approved`). Endpoint `POST /clips/{id}/render` (idempoten), `POST /streams/{id}/clips/render-approved`, `GET /media/clips/{id}/video|srt`. _(FR-018, BR-007)_
   - Selesai jika: TC-037–TC-040 lulus; NFR-002 diukur.
-- [ ] **T-047** Render pratinjau `purpose=preview` (5 detik, Job ringan, tidak mengubah status, menimpa pratinjau lama) + `POST /clips/{id}/preview-render`, `GET /media/clips/{id}/preview`; tombol di P-05. _(FR-017)_
+- [x] **T-047** Render pratinjau `purpose=preview` (5 detik, Job ringan, tidak mengubah status, menimpa pratinjau lama) + `POST /clips/{id}/preview-render`, `GET /media/clips/{id}/preview`; tombol di P-05. _(FR-017)_
   - Selesai jika: TC-065 lulus.
 - [ ] **T-048** [P] `POST /system/open-folder` (Explorer/Finder) + tombol "Buka folder" & "Unduh MP4/.srt" di P-04. _(FR-018, FR-025)_
   - Selesai jika: TC-066 lulus.

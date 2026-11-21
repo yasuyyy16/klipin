@@ -15,6 +15,7 @@ from klipin.api.errors import ApiError
 from klipin.db.models import Clip, Job, LayoutPreset, SourceStream, SubtitleStyle, utcnow
 
 MIN_MS, MAX_MS = 15_000, 90_000  # BR-004
+PREVIEW_DURATION_MS = 5_000
 CLIP_STATUSES = {"candidate", "approved", "rejected", "rendering", "rendered", "render_failed"}
 MSG_DURATION = "Durasi klip harus 15–90 detik."
 MSG_LOCKED = "Klip sedang dirender. Tunggu sampai selesai."
@@ -379,3 +380,40 @@ def render_approved(session: Session, stream_id: int) -> dict[str, Any]:
         "jobs": [{"clip_id": c.id, "job_id": j.id} for c, j in queued],
         "skipped": skipped,
     }
+
+
+def preview_render_clip(session: Session, clip_id: int, at_ms: int | None = None) -> Job:
+    """Buat Job ringan `render` `purpose=preview` 5 detik tanpa mengubah status Klip (FR-017)."""
+    clip = get_clip(session, clip_id)
+    if clip.status == "rendering":
+        raise ApiError(409, "INVALID_STATE", MSG_LOCKED)
+    stream = get_stream(session, clip.source_stream_id)
+    if stream.source_deleted_at:
+        raise ApiError(409, "SOURCE_DELETED", MSG_SOURCE_DELETED)
+
+    raw_at = clip.start_ms if at_ms is None else int(at_ms)
+    latest_start = max(clip.start_ms, clip.end_ms - PREVIEW_DURATION_MS)
+    clamped_at = max(clip.start_ms, min(raw_at, latest_start))
+
+    now = utcnow()
+    session.execute(
+        text(
+            "UPDATE jobs SET status = 'cancelled', finished_at = :now, updated_at = :now "
+            "WHERE clip_id = :cid AND job_type = 'render' AND purpose = 'preview' "
+            "AND status = 'queued'"
+        ),
+        {"now": now, "cid": clip.id},
+    )
+    job = Job(
+        job_type="render",
+        status="queued",
+        source_stream_id=clip.source_stream_id,
+        clip_id=clip.id,
+        purpose="preview",
+        preview_at_ms=clamped_at,
+        is_heavy=0,
+    )
+    session.add(job)
+    session.commit()
+    session.refresh(job)
+    return job

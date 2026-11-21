@@ -1,4 +1,4 @@
-"""T-046: handler `render` (`purpose=final`), endpoint render, media video/srt. TC-037–TC-040."""
+"""T-046/T-047: handler `render` (`purpose=final|preview`), endpoint render & media. TC-037–TC-040, TC-065."""
 
 import json
 import subprocess
@@ -273,3 +273,74 @@ def test_render_podcast_dynamic_crop_pipeline(api, setup_stream):
     run_job(ctx)
     assert time.monotonic() - start_t < 60
     assert api.get("/api/v1/clips/3").json()["status"] == "rendered"
+
+
+def test_tc065_preview_render_5s_light_job_keeps_status_and_overwrites(api, setup_stream, home):
+    db, _ = setup_stream
+
+    assert api.get("/api/v1/media/clips/1/preview").status_code == 404
+
+    r1 = api.post("/api/v1/clips/1/preview-render", json={"at_ms": 10000})
+    assert r1.status_code == 202
+    j1 = r1.json()["job"]
+    assert j1["job_type"] == "render"
+    assert j1["purpose"] == "preview"
+    assert j1["is_heavy"] is False
+    assert j1["preview_at_ms"] == 10000
+    assert api.get("/api/v1/clips/1").json()["status"] == "approved"
+
+    # Pratinjau baru saat Job sebelumnya masih queued membatalkan Job lama + clamp ke [start, end-5000]
+    r2 = api.post("/api/v1/clips/1/preview-render", json={"at_ms": 58000})
+    assert r2.status_code == 202
+    j2 = r2.json()["job"]
+    assert j2["preview_at_ms"] == 55000
+    assert q(db, "SELECT status FROM jobs WHERE id = :id", id=j1["id"])[0][0] == "cancelled"
+
+    # Harus diklaim sebagai Job ringan (is_heavy=0), bukan heavy slot
+    assert claim(db, heavy=True) is None
+    ctx = claim(db, heavy=False)
+    assert ctx is not None and ctx.id == j2["id"]
+    run_job(ctx)
+
+    preview_path = home / "streams" / "1" / "previews" / "clip_1.mp4"
+    assert preview_path.is_file()
+    info = ffprobe_json(preview_path)
+    v_stream = next(s for s in info["streams"] if s["codec_type"] == "video")
+    a_stream = next(s for s in info["streams"] if s["codec_type"] == "audio")
+    assert (v_stream["width"], v_stream["height"]) == (1080, 1920)
+    assert v_stream["codec_name"] == "h264" and a_stream["codec_name"] == "aac"
+    assert abs(float(info["format"]["duration"]) - 5.0) <= 0.1
+
+    clip_row = q(db, "SELECT status, output_video_path, output_srt_path FROM clips WHERE id = 1")[0]
+    assert clip_row == ("approved", None, None)
+
+    media_ok = api.get(f"/api/v1/media/clips/1/preview?t={TOKEN}", headers={"X-Klipin-Token": ""})
+    assert media_ok.status_code == 200
+    assert media_ok.headers["content-type"] == "video/mp4"
+    assert media_ok.headers["cache-control"] == "no-store"
+    assert len(media_ok.content) == preview_path.stat().st_size
+
+    part = api.get("/api/v1/media/clips/1/preview", headers={"Range": "bytes=0-99"})
+    assert part.status_code == 206 and len(part.content) == 100
+
+    # Pratinjau ketiga pada detik awal menimpa file lama & memuat subtitle ASS
+    first_bytes = media_ok.content
+    r3 = api.post("/api/v1/clips/1/preview-render", json={"at_ms": 0})
+    assert r3.status_code == 202 and r3.json()["job"]["preview_at_ms"] == 0
+    ctx3 = claim(db, heavy=False)
+    assert ctx3 is not None and ctx3.id == r3.json()["job"]["id"]
+    run_job(ctx3)
+    assert preview_path.read_bytes() != first_bytes
+    assert api.get("/api/v1/clips/1").json()["status"] == "approved"
+
+    # Rendering dan SOURCE_DELETED ditolak 409
+    with db.begin() as conn:
+        conn.execute(text("UPDATE clips SET status = 'rendering' WHERE id = 1"))
+    busy = api.post("/api/v1/clips/1/preview-render", json={"at_ms": 1000})
+    assert busy.status_code == 409 and busy.json()["error"]["code"] == "INVALID_STATE"
+
+    with db.begin() as conn:
+        conn.execute(text("UPDATE clips SET status = 'approved' WHERE id = 1"))
+        conn.execute(text("UPDATE source_streams SET source_deleted_at = '2026-11-22T00:00:00Z' WHERE id = 1"))
+    deleted = api.post("/api/v1/clips/1/preview-render", json={"at_ms": 1000})
+    assert deleted.status_code == 409 and deleted.json()["error"]["code"] == "SOURCE_DELETED"

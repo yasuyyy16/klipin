@@ -1,4 +1,4 @@
-"""Job `render` (`purpose=final`): potong rentang, filtergraph preset/jalur crop, burn ASS, H.264/AAC."""
+"""Job `render` (`purpose=final|preview`): potong rentang, filtergraph preset/jalur crop, burn ASS, H.264/AAC."""
 
 import json
 import re
@@ -28,6 +28,12 @@ from klipin.worker.process import JobCancelled, kill_tree
 MSG_NO_SOURCE = "Video sumber tidak tersedia untuk render."
 MSG_CLIP_MISSING = "Klip tidak ditemukan."
 OUT_TIME_RE = re.compile(r"out_time_(?:us|ms)=(\d+)")
+PREVIEW_DURATION_MS = 5000
+
+
+def preview_video_path(klipin_home: Path, stream_id: int, clip_id: int) -> Path:
+    """Lokasi MP4 pratinjau 5 detik milik satu Klip."""
+    return klipin_home / "streams" / str(stream_id) / "previews" / f"clip_{clip_id}.mp4"
 
 
 def slugify(value: str, fallback: str) -> str:
@@ -143,7 +149,7 @@ def _build_layout_filter(
         )
         hard_cuts = True
 
-    cmd_file = render_dir / f"clip_{clip['id']}_cmd.txt"
+    cmd_file = render_dir / f"clip_{clip['id']}_{ctx.purpose}_{ctx.id}_cmd.txt"
     cmd_file.write_text(
         crop_path.sendcmd_text(path, duration_ms, hard_cuts=hard_cuts),
         encoding="utf-8",
@@ -263,47 +269,71 @@ def _load_render_inputs(ctx: JobContext) -> tuple[dict[str, Any], Any, dict[str,
     return clip, stream, preset, channel_name, style, out_setting
 
 
+def _render_window(clip: dict[str, Any], ctx: JobContext) -> tuple[int, int]:
+    clip_start = int(clip["start_ms"])
+    clip_end = int(clip["end_ms"])
+    if ctx.purpose == "final":
+        return clip_start, clip_end
+    raw_at = clip_start if ctx.preview_at_ms is None else int(ctx.preview_at_ms)
+    latest_start = max(clip_start, clip_end - PREVIEW_DURATION_MS)
+    start_ms = max(clip_start, min(raw_at, latest_start))
+    return start_ms, min(clip_end, start_ms + PREVIEW_DURATION_MS)
+
+
 @register("render")
 def run(ctx: JobContext) -> None:
-    if ctx.purpose != "final":
-        raise RuntimeError("Render pratinjau belum didukung di worker ini.")
+    if ctx.purpose not in ("final", "preview"):
+        raise RuntimeError(f"Tujuan render tidak didukung: {ctx.purpose}")
 
     ctx.progress(5, "Menyiapkan layout & subtitle")
     clip, stream, preset, channel_name, style, out_setting = _load_render_inputs(ctx)
     video = Path(str(stream["video_path"]))
     cfg = get_config()
-    out_dir = app_settings.output_dir(cfg.klipin_home, out_setting)
-    out_dir.mkdir(parents=True, exist_ok=True)
     render_dir = cfg.klipin_home / "streams" / str(stream["id"]) / "render"
     render_dir.mkdir(parents=True, exist_ok=True)
+    render_start_ms, render_end_ms = _render_window(clip, ctx)
+    clip_window = {**clip, "start_ms": render_start_ms, "end_ms": render_end_ms}
 
     with ctx.engine.connect() as conn:
-        stem = output_stem(conn, clip, stream, channel_name, out_dir)
         clip_ns = SimpleNamespace(**clip)
         built = subtitles.build_subtitles(conn, clip_ns, style)
+        render_lines = [
+            ln
+            for ln in built.lines
+            if int(ln.end_ms) > render_start_ms and int(ln.start_ms) < render_end_ms
+        ]
         src_w, src_h = _video_dims(video, stream["video_width"], stream["video_height"])
         layout_filter = _build_layout_filter(
-            ctx, conn, clip, stream, preset, video, src_w, src_h, render_dir
+            ctx, conn, clip_window, stream, preset, video, src_w, src_h, render_dir
         )
+        if ctx.purpose == "final":
+            out_dir = app_settings.output_dir(cfg.klipin_home, out_setting)
+            out_dir.mkdir(parents=True, exist_ok=True)
+            stem = output_stem(conn, clip, stream, channel_name, out_dir)
+            out_mp4 = out_dir / f"{stem}.mp4"
+            out_srt = out_dir / f"{stem}.srt"
+            tmp_mp4 = out_dir / f".{stem}.tmp_{ctx.id}.mp4"
+            srt_text = subtitles.to_srt(built.lines, clip_start_ms=clip["start_ms"])
+        else:
+            out_mp4 = preview_video_path(cfg.klipin_home, int(stream["id"]), int(clip["id"]))
+            out_mp4.parent.mkdir(parents=True, exist_ok=True)
+            out_srt = None
+            tmp_mp4 = out_mp4.parent / f".clip_{clip['id']}.tmp_{ctx.id}.mp4"
+            srt_text = None
 
-    ass_file = render_dir / f"clip_{clip['id']}.ass"
+    ass_file = render_dir / f"clip_{clip['id']}_{ctx.purpose}_{ctx.id}.ass"
     ass_file.write_text(
-        subtitles.to_ass(built.lines, style, clip_start_ms=clip["start_ms"], mode=built.mode),
+        subtitles.to_ass(render_lines, style, clip_start_ms=render_start_ms, mode=built.mode),
         encoding="utf-8",
     )
-    srt_text = subtitles.to_srt(built.lines, clip_start_ms=clip["start_ms"])
     filtergraph = _chain_ass(layout_filter, ass_file)
 
-    duration_ms = int(clip["end_ms"]) - int(clip["start_ms"])
-    start_s = int(clip["start_ms"]) / 1000
+    duration_ms = max(1, render_end_ms - render_start_ms)
+    start_s = render_start_ms / 1000
     duration_s = duration_ms / 1000
 
-    out_mp4 = out_dir / f"{stem}.mp4"
-    out_srt = out_dir / f"{stem}.srt"
-    tmp_mp4 = out_dir / f".{stem}.tmp_{ctx.id}.mp4"
-
-    ctx.progress(15, "Merender video")
-    ctx.log(f"render klip #{clip['id']} -> {out_mp4.name}")
+    ctx.progress(15, "Merender pratinjau" if ctx.purpose == "preview" else "Merender video")
+    ctx.log(f"render {ctx.purpose} klip #{clip['id']} -> {out_mp4.name}")
     args = [
         ffmpeg_bin(),
         "-hide_banner",
@@ -343,16 +373,17 @@ def run(ctx: JobContext) -> None:
 
     ctx.check_cancelled()
     tmp_mp4.replace(out_mp4)
-    out_srt.write_text(srt_text, encoding="utf-8")
 
-    with ctx.engine.begin() as conn:
-        now = utcnow()
-        conn.execute(
-            text(
-                "UPDATE clips SET status = 'rendered', output_video_path = :mp4, "
-                "output_srt_path = :srt, rendered_at = :now, render_error = NULL, "
-                "updated_at = :now WHERE id = :id"
-            ),
-            {"mp4": str(out_mp4), "srt": str(out_srt), "now": now, "id": clip["id"]},
-        )
+    if ctx.purpose == "final" and out_srt is not None and srt_text is not None:
+        out_srt.write_text(srt_text, encoding="utf-8")
+        with ctx.engine.begin() as conn:
+            now = utcnow()
+            conn.execute(
+                text(
+                    "UPDATE clips SET status = 'rendered', output_video_path = :mp4, "
+                    "output_srt_path = :srt, rendered_at = :now, render_error = NULL, "
+                    "updated_at = :now WHERE id = :id"
+                ),
+                {"mp4": str(out_mp4), "srt": str(out_srt), "now": now, "id": clip["id"]},
+            )
     ctx.progress(100, "Selesai")

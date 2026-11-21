@@ -237,6 +237,17 @@ export const clipVideoUrl = (clipId: number, download = false) =>
 export const clipSrtUrl = (clipId: number) =>
   `/api/v1/media/clips/${clipId}/srt?t=${encodeURIComponent(TOKEN)}`;
 
+export const clipPreviewUrl = (clipId: number, version?: number | string) =>
+  `/api/v1/media/clips/${clipId}/preview?t=${encodeURIComponent(TOKEN)}${
+    version !== undefined ? `&v=${encodeURIComponent(String(version))}` : ""
+  }`;
+
+export const previewRenderClip = (id: number, at_ms: number) =>
+  post<{ job: { id: number; status: string; preview_at_ms: number | null } }>(
+    `/clips/${id}/preview-render`,
+    { at_ms },
+  );
+
 export const renderClip = (id: number) =>
   post<{ clip: { id: number; status: ClipStatus }; job: { id: number; status: string } }>(`/clips/${id}/render`);
 
