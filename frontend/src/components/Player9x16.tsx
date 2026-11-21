@@ -1,9 +1,10 @@
 import {
   forwardRef, useCallback, useEffect, useImperativeHandle, useMemo, useRef, useState,
 } from "react";
-import type { TranscriptSegment } from "../api/clips";
+import type { ClipSubtitlesResponse, TranscriptSegment } from "../api/clips";
 import { streamSourceUrl } from "../api/clips";
 import type { CamRegion, LayoutPresetInfo } from "../api/streams";
+import type { SubtitleStyleItem } from "../api/styles";
 import { formatClock } from "../format";
 import { Button } from "./Button";
 
@@ -23,6 +24,8 @@ interface Player9x16Props {
   preset: LayoutPresetInfo | null;
   regions: CamRegion[];
   segments: TranscriptSegment[];
+  subtitles?: ClipSubtitlesResponse | null;
+  subtitleStyle?: SubtitleStyleItem | null;
   playheadMs: number;
   onPlayheadChange: (ms: number) => void;
 }
@@ -192,34 +195,72 @@ function computePanels(
   };
 }
 
-function activeSubtitleChunk(segments: TranscriptSegment[], playheadMs: number) {
+interface RenderSubtitleOverlay {
+  speaker: string | null;
+  words: { key: number; text: string; active: boolean }[];
+  fallbackText: string | null;
+}
+
+function activeWordIndex(words: { start_ms: number; end_ms: number }[], playheadMs: number): number {
+  const exact = words.findIndex((w) => playheadMs >= w.start_ms && playheadMs <= w.end_ms);
+  if (exact >= 0) return exact;
+  for (let i = words.length - 1; i >= 0; i--) {
+    if (words[i].start_ms <= playheadMs) return i;
+  }
+  return 0;
+}
+
+function activeSubtitleChunk(segments: TranscriptSegment[], playheadMs: number): RenderSubtitleOverlay | null {
   const seg = segments.find((s) => playheadMs >= s.start_ms && playheadMs <= s.end_ms);
   if (!seg) return null;
   if (!seg.words.length) return { speaker: seg.speaker, words: [], fallbackText: seg.text };
-  let activeIdx = seg.words.findIndex((w) => playheadMs >= w.start_ms && playheadMs <= w.end_ms);
-  if (activeIdx < 0) {
-    // Jika playhead berada di jeda singkat antar kata, tahan di kata terakhir yang sudah lewat.
-    for (let i = seg.words.length - 1; i >= 0; i--) {
-      if (seg.words[i].start_ms <= playheadMs) {
-        activeIdx = i;
-        break;
-      }
-    }
-    if (activeIdx < 0) activeIdx = 0;
-  }
+  const activeIdx = activeWordIndex(seg.words, playheadMs);
   const groupStart = Math.floor(activeIdx / 3) * 3;
   return {
     speaker: seg.speaker,
     words: seg.words.slice(groupStart, groupStart + 3).map((w, idx) => ({
-      ...w,
+      key: w.id,
+      text: w.word,
       active: groupStart + idx === activeIdx,
     })),
     fallbackText: null,
   };
 }
 
+function activeStyledSubtitle(
+  subtitles: ClipSubtitlesResponse,
+  segments: TranscriptSegment[],
+  playheadMs: number,
+): RenderSubtitleOverlay | null {
+  const seg = segments.find((s) => playheadMs >= s.start_ms && playheadMs <= s.end_ms);
+  const line = subtitles.lines.find((l) => playheadMs >= l.start_ms && playheadMs <= l.end_ms);
+  if (!line) return null;
+  if (subtitles.mode !== "word_highlight" || line.words.length === 0) {
+    return { speaker: seg?.speaker ?? null, words: [], fallbackText: line.text };
+  }
+  const activeIdx = activeWordIndex(line.words, playheadMs);
+  return {
+    speaker: seg?.speaker ?? null,
+    words: line.words.map((w, idx) => ({
+      key: w.word_id,
+      text: w.text,
+      active: idx === activeIdx,
+    })),
+    fallbackText: null,
+  };
+}
+
+function outlineShadow(color: string, widthPx: number): string | undefined {
+  if (widthPx <= 0) return undefined;
+  const r = Math.max(1, Math.round(widthPx * 0.45));
+  return `${-r}px ${-r}px 0 ${color}, ${r}px ${-r}px 0 ${color}, ${-r}px ${r}px 0 ${color}, ${r}px ${r}px 0 ${color}, 0 2px 6px rgba(0,0,0,0.85)`;
+}
+
 export const Player9x16 = forwardRef<Player9x16Handle, Player9x16Props>(function Player9x16(
-  { streamId, durationMs, sourceAvailable, sourceUnavailableText, clip, preset, regions, segments, playheadMs, onPlayheadChange },
+  {
+    streamId, durationMs, sourceAvailable, sourceUnavailableText, clip, preset,
+    regions, segments, subtitles, subtitleStyle, playheadMs, onPlayheadChange,
+  },
   ref,
 ) {
   const primaryRef = useRef<HTMLVideoElement | null>(null);
@@ -234,10 +275,17 @@ export const Player9x16 = forwardRef<Player9x16Handle, Player9x16Props>(function
   const rangeStart = clip ? clip.start_ms : 0;
   const rangeEnd = clip ? clip.end_ms : maxMs;
 
-  const subtitle = useMemo(() => activeSubtitleChunk(segments, playheadMs), [segments, playheadMs]);
+  const activeSpeaker = useMemo(
+    () => segments.find((s) => playheadMs >= s.start_ms && playheadMs <= s.end_ms)?.speaker ?? null,
+    [playheadMs, segments],
+  );
+  const subtitle = useMemo(
+    () => (subtitles ? activeStyledSubtitle(subtitles, segments, playheadMs) : activeSubtitleChunk(segments, playheadMs)),
+    [playheadMs, segments, subtitles],
+  );
   const { panels, fallbackNote } = useMemo(
-    () => computePanels(preset, regions, videoDims.w, videoDims.h, subtitle?.speaker ?? null),
-    [preset, regions, videoDims.w, videoDims.h, subtitle?.speaker],
+    () => computePanels(preset, regions, videoDims.w, videoDims.h, activeSpeaker),
+    [activeSpeaker, preset, regions, videoDims.w, videoDims.h],
   );
 
   const syncSecondary = useCallback((targetSec: number, shouldPlay?: boolean) => {
@@ -407,13 +455,39 @@ export const Player9x16 = forwardRef<Player9x16Handle, Player9x16Props>(function
             </div>
 
             {subtitle && (
-              <div className="pointer-events-none absolute inset-x-4 bottom-[16%] flex justify-center text-center">
-                <p className="rounded-input border border-white/15 bg-black/85 px-2.5 py-1 text-base font-bold leading-snug text-white">
+              <div
+                className="pointer-events-none absolute inset-x-4 flex -translate-y-1/2 justify-center text-center"
+                style={{ top: `${subtitleStyle?.position_pct ?? 70}%` }}
+              >
+                <p
+                  className="rounded-input px-2.5 py-1 font-bold leading-snug"
+                  style={{
+                    fontFamily: subtitleStyle ? `${subtitleStyle.font_family}, sans-serif` : undefined,
+                    fontSize: subtitleStyle
+                      ? `${Math.max(12, Math.round((subtitleStyle.font_size / 1920) * 560))}px`
+                      : "16px",
+                    color: subtitleStyle?.primary_color ?? "#FFFFFF",
+                    textTransform: subtitleStyle?.uppercase ? "uppercase" : undefined,
+                    textShadow: outlineShadow(
+                      subtitleStyle?.outline_color ?? "#000000",
+                      subtitleStyle?.outline_width ?? 4,
+                    ),
+                    backgroundColor: subtitleStyle ? undefined : "rgba(0,0,0,0.85)",
+                  }}
+                >
                   {subtitle.fallbackText ??
                     subtitle.words.map((w, i) => (
-                      <span key={w.id}>
+                      <span key={w.key}>
                         {i > 0 && " "}
-                        <span className={w.active ? "text-[#FFD400]" : "text-white"}>{w.word}</span>
+                        <span
+                          style={{
+                            color: w.active
+                              ? subtitleStyle?.highlight_color ?? "#FFD400"
+                              : subtitleStyle?.primary_color ?? "#FFFFFF",
+                          }}
+                        >
+                          {w.text}
+                        </span>
                       </span>
                     ))}
                 </p>

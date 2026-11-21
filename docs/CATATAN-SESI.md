@@ -4,21 +4,21 @@ Dibaca agent sebelum melanjutkan task di device mana pun. Riwayat percakapan dan
 tidak ikut ter-clone, jadi semua yang penting dicatat di sini. Spesifikasi di `docs/spec/`
 tetap sumber kebenaran; file ini hanya mencatat hal yang belum (atau tidak) masuk ke sana.
 
-Terakhir diperbarui: 2026-11-21, setelah T-044.
+Terakhir diperbarui: 2026-11-21, setelah T-045.
 
 ## Posisi kerja
 
 - Fase 0 (T-001–T-007) dan Fase 1 (T-008–T-020) selesai; Checkpoint 0 & 1 lulus.
-- Fase 2 dimulai atas permintaan pemilik (2026-11-21). T-021–T-044 selesai; task berikutnya: **T-045** (Gaya Subtitle & tab Subtitle P-05 / tab Gaya Subtitle P-07, plus font bawaan di `fonts/`).
+- Fase 2 dimulai atas permintaan pemilik (2026-11-21). T-021–T-045 selesai; task berikutnya: **T-046** (Handler `render` `purpose=final`, `POST /clips/{id}/render`, `render-approved`, `GET /media/clips/{id}/video|srt`).
 - Satu commit per task, format `T-0xx: ringkasan`. CI GitHub Actions (ubuntu + windows) wajib hijau.
-- Tes: `KLIPIN_PROVIDERS=fake uv run pytest` (436 tes setelah T-044); frontend `pnpm lint && pnpm build`.
+- Tes: `KLIPIN_PROVIDERS=fake uv run pytest` (438 tes setelah T-045); frontend `pnpm lint && pnpm build`.
 
 ## Keputusan di luar spesifikasi
 
 Keputusan baru dicatat di sini dengan status **Menunggu** (jangan diubah tanpa bertanya).
 Setelah pemilik menyetujui, isinya dipindah ke dokumen spesifikasi terkait (bagian
 "Keputusan implementasi", versi naik + baris Riwayat Perubahan) dan baris di sini tinggal
-indeks. Per 2026-11-21 keputusan #1–#35 sudah disetujui; #36–#39 berstatus **Menunggu**; nomor berikutnya: #40.
+indeks. Per 2026-11-21 keputusan #1–#35 sudah disetujui; #36–#40 berstatus **Menunggu**; nomor berikutnya: #41.
 
 | # | Ringkas | Status |
 |---|---|---|
@@ -61,6 +61,7 @@ indeks. Per 2026-11-21 keputusan #1–#35 sudah disetujui; #36–#39 berstatus *
 | 37 | P-05 (`P05EditorKlip.tsx`, `RegionCamEditor.tsx`, `ClipTrimmer.tsx`, `layouts.py`): slider parameter preset (`cam_height_pct`/`split_pct`/`top_pct`) hanya mengubah pratinjau CSS karena skema `clips`/`PATCH /clips/{id}` belum menyimpan parameter preset per Klip (disebut jujur di label UI); `set_clip_regions` membersihkan role region dari preset lain saat ganti preset agar `PUT /clips/{id}/regions` bisa bolak-balik antar preset; tab "Subtitle" (T-045) serta tombol "Render" (T-046) dan "Pratinjau render 5 detik" (T-047) belum ditampilkan sampai task terkait selesai (tanpa kontrol mati, selaras K-19) | Menunggu |
 | 38 | Modul `subtitles/` (`build.py`, `ass.py`, `srt.py`) & `GET /clips/{id}/subtitles`: baris sumber dikelompokkan mengikuti batas manual `line_breaks_after_word_ids`, batas `segment_id`, `max_words_per_line` (khusus `word_highlight`), dan `max_chars_per_line` (kata tersembunyi `""` memindahkan break ke kata terlihat sebelumnya); mode `word_highlight` di ASS menghasilkan satu event `Dialogue` per kata sepanjang `[word_i.start_ms, word_{i+1}.start_ms)` dengan tag `\pos(540,y)` + `\1c` warna highlight + `\k<durasi>` + `SecondaryColour` highlight agar perubahan warna kata tepat saat `start_ms` di libass; respons `GET /clips/{id}/subtitles` selalu menyertakan `text` di tiap objek baris | Menunggu |
 | 39 | Terjemahan EN→ID (`providers/llm/anthropic_translate.py`, `subtitles/translate.py`, `POST /clips/{id}/translate`): `AnthropicTranslator` memakai `max_tokens=1024`, `effort=low`, timeout `20s`, maks. 2 percobaan per request sinkron (`backoff=1s + jitter 0,25s` agar total di bawah batas 45 dtk), dengan indeks baris `0..N-1` wajib utuh agar memetakan 1:1 ke timestamp `source_lines`; respons terjemahan juga menyertakan `mode="sentence"` dan `warnings`; bila API key/model belum diisi (`409 SECRET_MISSING`) atau gagal setelah 2 percobaan (`502 UPSTREAM_ERROR`), `clips.subtitle_language` yang terlanjur `"id"` dikembalikan ke `"source"` secara atomik; saat sukses pada Klip `rendered`/`render_failed`, status beralih ke `approved` (`needs_rerender=true`) | Menunggu |
+| 40 | Gaya Subtitle & editor Subtitle (`subtitles/styles.py`, `api/routes/styles.py`, `fonts/`, `TabGayaSubtitle.tsx`, `SubtitleEditor.tsx`): `Montserrat.ttf` (SIL OFL 1.1) dibundel di `fonts/` untuk `libass` via `default_fonts_dir()`; `POST /subtitle-styles` menerima `source_style_id` untuk duplikasi gaya, nama dicek unik case-insensitive, rename gaya default ikut memperbarui `settings.default_subtitle_style`, dan hapus gaya bawaan atau yang dipakai Klip/`default_subtitle_style` ditolak `409 INVALID_STATE`; pratinjau 9:16 `Player9x16.tsx` di P-05 memakai baris efektif `GET /clips/{id}/subtitles` beserta warna/posisi/kapitalisasi Gaya Subtitle aktif, dan tab Subtitle mempertahankan daftar "Kata disembunyikan" untuk memulihkan kata `""` | Menunggu |
 
 ## Sengaja ditunda ke task tertentu
 
@@ -69,7 +70,7 @@ indeks. Per 2026-11-21 keputusan #1–#35 sudah disetujui; #36–#39 berstatus *
 | `providers/*.json` (respons rekaman per penyedia) dibuat dari dokumentasi resmi bersama adapternya (Deepgram T-028, AssemblyAI T-029, Anthropic judge T-038, translate T-044 sudah) | T-056 |
 | Status Klip saat Job `render` sukses/gagal (pipeline baru menangani stream) | T-046 |
 | `cancel` pada `record_live` = `stop` (gabung segmen) ; event `live.position` | T-051 |
-| Tab P-07 Akun Unggah, Caption, Gaya Subtitle (sengaja belum ditampilkan) | v1.1, T-050, T-045 |
+| Tab P-07 Akun Unggah dan Caption (sengaja belum ditampilkan) | v1.1, T-050 |
 | Analisis live per blok (scope transcribe/score) | v1.1 (FR-013) |
 | `POST /streams` mode `live` sementara ditolak 400 "Rekam live belum tersedia di versi ini."; tombol Rekam Live & checkbox "Analisis selama live" di P-01 | T-051, T-053 |
 | Transkripsi rentang (Penanda Live) belum mencegah kata ganda dengan transkripsi seluruh stream sesudahnya ("hanya rentang yang belum ditranskripsi") | T-051, T-052 |
@@ -77,7 +78,7 @@ indeks. Per 2026-11-21 keputusan #1–#35 sudah disetujui; #36–#39 berstatus *
 | Aksi "Hapus video sumber" / "Hapus stream" di P-02 | T-055 |
 | Badge "Kanal dikenal: preset X tersimpan" | T-034 |
 | Tombol "Render", "Render semua yang disetujui", "Unduh MP4", "Buka folder", dan "Unggah" (pintasan `R`/`U`) di P-04 | T-046, T-048, T-050 |
-| Tab "Subtitle", tombol "Pratinjau render 5 detik", dan tombol "Render" di P-05 | T-045, T-046, T-047 |
+| Tombol "Pratinjau render 5 detik" dan tombol "Render" di P-05 | T-046, T-047 |
 | Simpan parameter preset per Klip dari slider P-05 (bila diperlukan di luar nilai bawaan `layout_presets`) | T-046 / pasca-MVP |
 
 ## Cara kerja yang sudah berjalan

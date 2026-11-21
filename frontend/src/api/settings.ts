@@ -19,6 +19,7 @@ export interface Settings {
   llm_provider: "anthropic";
   llm_models: { judge_highlight: string | null; translate_lines: string | null; write_captions: string | null };
   kick_live_chat_enabled: boolean;
+  default_subtitle_style: string;
   upload_default_mode: "manual" | "auto";
   output_dir: string;
   download_max_height: number;

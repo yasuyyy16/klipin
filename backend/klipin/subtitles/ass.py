@@ -4,10 +4,17 @@ from collections.abc import Mapping, Sequence
 from pathlib import Path
 from typing import Any
 
+from klipin.config import ROOT_DIR
 from klipin.subtitles.build import ClipLike, StyleLike, SubtitleLine
 
 PLAY_RES_X = 1080
 PLAY_RES_Y = 1920
+FONTS_DIR = ROOT_DIR / "fonts"
+
+
+def default_fonts_dir() -> Path | None:
+    """Kembalikan folder `fonts/` bawaan jika tersedia."""
+    return FONTS_DIR if FONTS_DIR.is_dir() else None
 
 
 def _attr(obj: StyleLike | Mapping[str, Any] | ClipLike, key: str) -> Any:

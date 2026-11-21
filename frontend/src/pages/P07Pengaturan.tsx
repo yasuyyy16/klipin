@@ -8,6 +8,7 @@ import {
 import { Button } from "../components/Button";
 import { ConfirmDialog } from "../components/ConfirmDialog";
 import { Field, inputClass } from "../components/Field";
+import { TabGayaSubtitle } from "../components/TabGayaSubtitle";
 import { useToast } from "../components/Toast";
 import { useLocation } from "../router";
 
@@ -15,6 +16,7 @@ const TABS = [
   { id: "umum", label: "Umum" },
   { id: "api", label: "API & Penyedia" },
   { id: "skor", label: "Skor Highlight" },
+  { id: "gaya-subtitle", label: "Gaya Subtitle" },
   { id: "sistem", label: "Sistem" },
 ] as const;
 
@@ -480,6 +482,7 @@ export default function P07Pengaturan() {
             {data && tab === "umum" && <TabUmum s={data} />}
             {data && tab === "api" && <TabApi s={data} />}
             {data && tab === "skor" && <TabSkor s={data} />}
+            {data && tab === "gaya-subtitle" && <TabGayaSubtitle s={data} />}
           </>
         )}
       </div>

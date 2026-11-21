@@ -112,7 +112,7 @@
   - Selesai jika: unit test ASS/SRT; TC-031 (bagian subtitle) & TC-036 lulus.
 - [x] **T-044** Terjemahan EN→ID: `Translator` (Anthropic), `POST /clips/{id}/translate`, cache `translated_lines`, paksa mode `sentence` (BR-008). _(FR-016)_
   - Selesai jika: TC-033, TC-034, TC-035 lulus.
-- [ ] **T-045** Gaya Subtitle: `GET/POST/PATCH/DELETE /subtitle-styles`, P-07 tab Gaya Subtitle, P-05 tab Subtitle (pemilih gaya & Bahasa Tampil, edit kata/sembunyikan/pemisah baris, sorot confidence rendah, kembalikan ke asli). Font bawaan dibundel di `fonts/`. _(FR-015, FR-016, FR-017)_
+- [x] **T-045** Gaya Subtitle: `GET/POST/PATCH/DELETE /subtitle-styles`, P-07 tab Gaya Subtitle, P-05 tab Subtitle (pemilih gaya & Bahasa Tampil, edit kata/sembunyikan/pemisah baris, sorot confidence rendah, kembalikan ke asli). Font bawaan dibundel di `fonts/`. _(FR-015, FR-016, FR-017)_
   - Selesai jika: edit kata di P-05 tercermin di pratinjau & `GET /clips/{id}/subtitles`; gaya bawaan tidak bisa dihapus.
 
 ### US-012 Render

@@ -32,6 +32,37 @@ export interface ClipSummary {
   uploads: ClipUploadBadge[];
 }
 
+export interface SubtitleOverrides {
+  words: Record<string, string>;
+  line_breaks_after_word_ids: number[];
+}
+
+export interface TranslatedLineItem {
+  start_ms: number;
+  end_ms: number;
+  text: string;
+}
+
+export interface SubtitleWordItem {
+  word_id: number;
+  text: string;
+  start_ms: number;
+  end_ms: number;
+}
+
+export interface SubtitleLineItem {
+  start_ms: number;
+  end_ms: number;
+  text: string;
+  words: SubtitleWordItem[];
+}
+
+export interface ClipSubtitlesResponse {
+  language: "source" | "id";
+  mode: "sentence" | "word_highlight";
+  lines: SubtitleLineItem[];
+}
+
 export interface ClipDetail extends ClipSummary {
   score_breakdown: {
     audio: number | null;
@@ -46,6 +77,8 @@ export interface ClipDetail extends ClipSummary {
   };
   subtitle_style_id: number;
   subtitle_language: "source" | "id";
+  subtitle_overrides: SubtitleOverrides | null;
+  translated_lines: TranslatedLineItem[] | null;
   available_languages: string[];
   detected_language: string | null;
   render_error: string | null;
@@ -208,7 +241,23 @@ export interface ClipPatchInput {
   subtitle_style_id?: number;
   subtitle_language?: "source" | "id";
   title?: string;
+  subtitle_overrides?: SubtitleOverrides | null;
+  translated_lines?: TranslatedLineItem[] | null;
 }
+
+export function useClipSubtitles(clipId: number | null) {
+  return useQuery({
+    queryKey: ["clips", "subtitles", clipId],
+    queryFn: () => api<ClipSubtitlesResponse>(`/clips/${clipId}/subtitles`),
+    enabled: clipId !== null && Number.isFinite(clipId) && clipId > 0,
+  });
+}
+
+export const translateClipSubtitles = (id: number, force = false) =>
+  post<{ translated_lines: TranslatedLineItem[]; mode: "sentence"; warnings?: string[] }>(
+    `/clips/${id}/translate`,
+    { target: "id", force },
+  );
 
 export interface WaveformData {
   from_ms: number;

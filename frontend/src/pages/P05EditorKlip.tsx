@@ -3,13 +3,15 @@ import { useQueryClient } from "@tanstack/react-query";
 import { ApiError } from "../api/client";
 import {
   approveClip, CLIP_CATEGORY_LABEL, CLIP_ORIGIN_LABEL, CLIP_STATUS_META,
-  patchClip, putClipRegions, snapClipEdge, useClipDetail, useStreamTranscript,
-  type ClipDetail,
+  patchClip, putClipRegions, snapClipEdge, translateClipSubtitles,
+  useClipDetail, useClipSubtitles, useStreamTranscript,
+  type ClipDetail, type SubtitleOverrides, type TranslatedLineItem,
 } from "../api/clips";
 import {
   useLayoutPresets, useStream, useStreamRegions,
   type CamRegion, type LayoutPresetCode, type LayoutPresetInfo,
 } from "../api/streams";
+import { useSubtitleStyles, type SubtitleStyleItem } from "../api/styles";
 import { Button } from "../components/Button";
 import { ClipTrimmer } from "../components/ClipTrimmer";
 import { inputClass } from "../components/Field";
@@ -18,6 +20,7 @@ import {
   RegionCamEditor, requiredRolesForPreset, seedRegionsForPreset,
 } from "../components/RegionCamEditor";
 import { isTyping } from "../components/Shortcuts";
+import { SubtitleEditor } from "../components/SubtitleEditor";
 import { useToast } from "../components/Toast";
 import { formatClock } from "../format";
 import { navigate } from "../router";
@@ -88,6 +91,7 @@ function EditorBody({
   streamChannel,
   sourceDeleted,
   presets,
+  subtitleStyles,
   streamFallbackRegions,
 }: {
   clip: ClipDetail;
@@ -96,13 +100,14 @@ function EditorBody({
   streamChannel: { id: number; name: string } | null;
   sourceDeleted: boolean;
   presets: LayoutPresetInfo[];
+  subtitleStyles: SubtitleStyleItem[];
   streamFallbackRegions: CamRegion[];
 }) {
   const qc = useQueryClient();
   const toast = useToast();
   const playerRef = useRef<Player9x16Handle | null>(null);
 
-  const [activeTab, setActiveTab] = useState<"layout" | "info">("layout");
+  const [activeTab, setActiveTab] = useState<"layout" | "subtitle" | "info">("layout");
   const [anchorRange] = useState({ start: clip.start_ms, end: clip.end_ms });
   const [draftStartMs, setDraftStartMs] = useState(clip.start_ms);
   const [draftEndMs, setDraftEndMs] = useState(clip.end_ms);
@@ -118,6 +123,7 @@ function EditorBody({
 
   const [saveState, setSaveState] = useState<"saved" | "saving" | "error">("saved");
   const [savingRegions, setSavingRegions] = useState(false);
+  const [translating, setTranslating] = useState(false);
   const [approving, setApproving] = useState(false);
   const retryActionRef = useRef<(() => Promise<void>) | null>(null);
   const titleTimerRef = useRef<number | undefined>(undefined);
@@ -142,6 +148,11 @@ function EditorBody({
   const txFrom = Math.max(0, draftStartMs - 5000);
   const txTo = Math.min(draftEndMs + 5000, txFrom + 29 * 60_000);
   const transcriptQuery = useStreamTranscript(clip.source_stream_id, txFrom, txTo, true);
+  const subtitlesQuery = useClipSubtitles(clip.id);
+  const activeSubtitleStyle = useMemo(
+    () => subtitleStyles.find((s) => s.id === clip.subtitle_style_id) ?? null,
+    [clip.subtitle_style_id, subtitleStyles],
+  );
 
   const runSave = useCallback(
     async (task: () => Promise<void>) => {
@@ -171,12 +182,71 @@ function EditorBody({
       await runSave(async () => {
         const updated = await patchClip(clip.id, body);
         qc.setQueryData(["clips", "detail", clip.id], updated);
+        await qc.invalidateQueries({ queryKey: ["clips", "subtitles", clip.id] });
         await qc.invalidateQueries({ queryKey: ["clips", "stream", clip.source_stream_id] });
         await qc.invalidateQueries({ queryKey: ["clips", "timeline", clip.source_stream_id] });
       });
     },
     [clip.id, clip.source_stream_id, qc, runSave],
   );
+
+  const handleSelectLanguage = async (lang: "source" | "id") => {
+    if (locked || translating || lang === clip.subtitle_language) return;
+    if (lang === "source") {
+      await commitPatch({ subtitle_language: "source" });
+      return;
+    }
+    setTranslating(true);
+    setSaveState("saving");
+    try {
+      const updated = await patchClip(clip.id, { subtitle_language: "id" });
+      qc.setQueryData(["clips", "detail", clip.id], updated);
+      if (updated.warnings?.length) {
+        toast(updated.warnings[0], "info");
+      }
+      if (!updated.translated_lines || updated.translated_lines.length === 0) {
+        await translateClipSubtitles(clip.id, false);
+      }
+      await qc.invalidateQueries({ queryKey: ["clips", "detail", clip.id] });
+      await qc.invalidateQueries({ queryKey: ["clips", "subtitles", clip.id] });
+      setSaveState("saved");
+    } catch (err) {
+      await qc.invalidateQueries({ queryKey: ["clips", "detail", clip.id] });
+      await qc.invalidateQueries({ queryKey: ["clips", "subtitles", clip.id] });
+      setSaveState("saved");
+      toast(err instanceof ApiError ? err.message : "Terjemahan gagal, subtitle memakai bahasa asli.", "error");
+    } finally {
+      setTranslating(false);
+    }
+  };
+
+  const handleRetranslate = async () => {
+    if (locked || translating) return;
+    setTranslating(true);
+    setSaveState("saving");
+    try {
+      await translateClipSubtitles(clip.id, true);
+      await qc.invalidateQueries({ queryKey: ["clips", "detail", clip.id] });
+      await qc.invalidateQueries({ queryKey: ["clips", "subtitles", clip.id] });
+      setSaveState("saved");
+      toast("Terjemahan diperbarui.", "success");
+    } catch (err) {
+      await qc.invalidateQueries({ queryKey: ["clips", "detail", clip.id] });
+      await qc.invalidateQueries({ queryKey: ["clips", "subtitles", clip.id] });
+      setSaveState("saved");
+      toast(err instanceof ApiError ? err.message : "Terjemahan gagal, subtitle memakai bahasa asli.", "error");
+    } finally {
+      setTranslating(false);
+    }
+  };
+
+  const handleChangeOverrides = (next: SubtitleOverrides) => {
+    void commitPatch({ subtitle_overrides: next });
+  };
+
+  const handleSaveTranslatedLines = (next: TranslatedLineItem[]) => {
+    void commitPatch({ translated_lines: next });
+  };
 
   const flushTitle = useCallback(async () => {
     if (titleTimerRef.current !== undefined) {
@@ -462,6 +532,8 @@ function EditorBody({
             preset={activePreset}
             regions={draftRegions}
             segments={transcriptQuery.data?.segments ?? []}
+            subtitles={subtitlesQuery.data ?? null}
+            subtitleStyle={activeSubtitleStyle}
             playheadMs={playheadMs}
             onPlayheadChange={setPlayheadMs}
           />
@@ -472,6 +544,7 @@ function EditorBody({
             {(
               [
                 ["layout", "Layout"],
+                ["subtitle", "Subtitle"],
                 ["info", "Info"],
               ] as const
             ).map(([id, label]) => (
@@ -571,6 +644,35 @@ function EditorBody({
               onChangeFrameMs={setFrameMs}
               onDraftChange={setDraftRegions}
               onCommit={(next, opts) => void handleCommitRegions(next, opts)}
+            />
+          </div>
+
+          <div
+            id="panel-subtitle"
+            role="tabpanel"
+            aria-labelledby="tab-subtitle"
+            hidden={activeTab !== "subtitle"}
+            className="mt-4"
+          >
+            <SubtitleEditor
+              clip={clip}
+              startMs={draftStartMs}
+              endMs={draftEndMs}
+              playheadMs={playheadMs}
+              styles={subtitleStyles}
+              subtitles={subtitlesQuery.data ?? null}
+              segments={transcriptQuery.data?.segments ?? []}
+              disabled={locked}
+              translating={translating}
+              onSeek={(ms) => {
+                setPlayheadMs(ms);
+                playerRef.current?.seekTo(ms);
+              }}
+              onSelectStyle={(styleId) => void commitPatch({ subtitle_style_id: styleId })}
+              onSelectLanguage={(lang) => void handleSelectLanguage(lang)}
+              onRetranslate={() => void handleRetranslate()}
+              onChangeOverrides={handleChangeOverrides}
+              onSaveTranslatedLines={handleSaveTranslatedLines}
             />
           </div>
 
@@ -678,6 +780,7 @@ export default function P05EditorKlip({ params }: { params: Record<string, strin
   const clip = clipQuery.data;
   const streamQuery = useStream(clip?.source_stream_id ?? 0);
   const presetsQuery = useLayoutPresets();
+  const stylesQuery = useSubtitleStyles();
   const regionsQuery = useStreamRegions(clip?.source_stream_id ?? 0);
 
   if (clipQuery.isLoading) {
@@ -701,6 +804,7 @@ export default function P05EditorKlip({ params }: { params: Record<string, strin
       streamChannel={streamQuery.data?.channel ?? null}
       sourceDeleted={streamQuery.data?.storage.source_deleted ?? false}
       presets={presetsQuery.data?.items ?? []}
+      subtitleStyles={stylesQuery.data?.items ?? []}
       streamFallbackRegions={regionsQuery.data?.regions ?? []}
     />
   );
