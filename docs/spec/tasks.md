@@ -108,7 +108,7 @@
   - Selesai jika: koreksi Region Cam tersimpan & tampil di pratinjau ≤ 3 detik; validasi Region Cam berfungsi.
 
 ### US-010 / US-011 Subtitle
-- [ ] **T-043** Modul `subtitles/`: bangun baris dari Kata Transkrip + `subtitle_overrides` (BR-011), aturan per baris (`max_words_per_line`, `max_chars_per_line`), generator ASS (`word_highlight` per kata, `sentence`) & SRT; endpoint `GET /clips/{id}/subtitles`. _(FR-016, FR-017)_
+- [x] **T-043** Modul `subtitles/`: bangun baris dari Kata Transkrip + `subtitle_overrides` (BR-011), aturan per baris (`max_words_per_line`, `max_chars_per_line`), generator ASS (`word_highlight` per kata, `sentence`) & SRT; endpoint `GET /clips/{id}/subtitles`. _(FR-016, FR-017)_
   - Selesai jika: unit test ASS/SRT; TC-031 (bagian subtitle) & TC-036 lulus.
 - [ ] **T-044** Terjemahan EN→ID: `Translator` (Anthropic), `POST /clips/{id}/translate`, cache `translated_lines`, paksa mode `sentence` (BR-008). _(FR-016)_
   - Selesai jika: TC-033, TC-034, TC-035 lulus.

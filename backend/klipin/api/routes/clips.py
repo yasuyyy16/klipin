@@ -4,7 +4,7 @@ from typing import Annotated
 
 from fastapi import APIRouter, Query
 
-from klipin import clips
+from klipin import clips, subtitles
 from klipin.api.deps import DbSession
 from klipin.api.errors import ApiError
 from klipin.api.routes.media import stream_video
@@ -77,6 +77,12 @@ def unapprove(clip_id: int, db: DbSession) -> dict:
 @router.post("/clips/{clip_id}/snap")
 def snap(clip_id: int, body: SnapRequest, db: DbSession) -> dict:
     return clips.snap(db, clip_id, body.edge, body.position_ms)
+
+
+@router.get("/clips/{clip_id}/subtitles")
+def clip_subtitles(clip_id: int, db: DbSession) -> dict:
+    clip = clips.get_clip(db, clip_id)
+    return subtitles.build_subtitles(db.connection(), clip).to_dict()
 
 
 @router.get("/streams/{stream_id}/transcript")

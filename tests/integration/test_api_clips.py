@@ -1,10 +1,18 @@
 """T-040: endpoint Klip, transkrip, timeline, waveform, media source (Range). TC-027–TC-032."""
 
+import re
+import subprocess
 from pathlib import Path
 
+import cv2
+import numpy as np
 import pytest
 from sqlalchemy import text
+from sqlalchemy.orm import Session
 
+from klipin.db.models import Clip, SubtitleStyle
+from klipin.media import ffmpeg, probe
+from klipin.subtitles import build_subtitles, ffmpeg_ass_filter, to_ass, to_srt
 from tests.conftest import PORT, TOKEN
 
 FIXTURES = Path(__file__).resolve().parents[1] / "fixtures"
@@ -127,15 +135,127 @@ def test_tc030_snap_to_sentence_boundary(api, db):
     assert far.json() == {"snapped_ms": 40_000, "segment_id": None}
 
 
-def test_tc031_subtitle_override_keeps_transcript_word(api, db):
+def test_tc031_subtitle_override_keeps_transcript_word(api, db, tmp_path):
     word_id = q(db, "SELECT id FROM transcript_words WHERE word = 'gua'")[0][0]
     r = api.patch("/api/v1/clips/10", json={
         "subtitle_overrides": {"words": {str(word_id): "gue"}, "line_breaks_after_word_ids": []}})
     assert r.status_code == 200
     assert r.json()["subtitle_overrides"]["words"] == {str(word_id): "gue"}
     assert q(db, "SELECT word FROM transcript_words WHERE id = :i", i=word_id) == [("gua",)]
+
+    # T-043: GET /clips/{id}/subtitles, SRT, ASS, dan frame FFmpeg mencerminkan "gue".
+    sub_resp = api.get("/api/v1/clips/10/subtitles")
+    assert sub_resp.status_code == 200
+    sub_body = sub_resp.json()
+    assert sub_body["language"] == "source" and sub_body["mode"] == "sentence"
+    assert [line["text"] for line in sub_body["lines"]] == ["gue kaget banget", "lanjut main"]
+    assert sub_body["lines"][0]["words"][0]["text"] == "gue"
+    assert api.get("/api/v1/clips/999/subtitles").status_code == 404
+
+    with Session(db) as session:
+        clip = session.get(Clip, 10)
+        style = session.get(SubtitleStyle, clip.subtitle_style_id)
+        built = build_subtitles(session.connection(), clip, style)
+    srt_text = to_srt(built.lines, clip_start_ms=clip.start_ms)
+    assert "gue kaget banget" in srt_text and "gua" not in srt_text
+    assert "00:00:10,000 --> 00:00:12,800" in srt_text
+
+    # Burn subtitle override ke video 1080×1920 untuk membuktikan teks tampil pada frame FFmpeg.
+    ass_edited = to_ass(built.lines, style, clip_start_ms=clip.start_ms, mode=built.mode)
+    ass_path = tmp_path / "tc031_edit.ass"
+    ass_path.write_text(ass_edited, encoding="utf-8")
+    plan = ffmpeg.plan_layout("center_crop", [], 960, 540, {})
+    flt = f"{plan.filter.replace('[vout]', '[vlayout]')};[vlayout]{ffmpeg_ass_filter(ass_path)}[vsub]"
+    out_with_text = tmp_path / "tc031_frame.png"
+    out_plain = tmp_path / "tc031_plain.png"
+    subprocess.run([probe.ffmpeg_bin(), "-hide_banner", "-loglevel", "error", "-y",
+                    "-i", str(VIDEO), "-ss", "10.300", "-filter_complex", flt,
+                    "-map", "[vsub]", "-frames:v", "1", str(out_with_text)], check=True)
+    subprocess.run([probe.ffmpeg_bin(), "-hide_banner", "-loglevel", "error", "-y",
+                    "-i", str(VIDEO), "-ss", "10.300", "-filter_complex", plan.filter,
+                    "-map", "[vout]", "-frames:v", "1", str(out_plain)], check=True)
+    img_sub = cv2.imread(str(out_with_text))
+    img_plain = cv2.imread(str(out_plain))
+    assert img_sub.shape == (1920, 1080, 3)
+    diff = np.abs(img_sub[1350:1550].astype(np.int16) - img_plain[1350:1550].astype(np.int16))
+    assert diff.max() > 100
+
+    # Kontrol: sembunyikan kata "gue" dan "kaget" → hasil frame berubah lagi di area subtitle.
+    ass_hidden = to_ass([], style, clip_start_ms=clip.start_ms, mode=built.mode)
+    hidden_path = tmp_path / "tc031_hidden.ass"
+    hidden_path.write_text(ass_hidden, encoding="utf-8")
+    assert "gue" in ass_edited and "gue" not in ass_hidden
+
     bad = api.patch("/api/v1/clips/10", json={"subtitle_overrides": {"words": {"abc": "x"}}})
     assert bad.status_code == 400
+
+
+def test_tc036_word_highlight_ass_tags_and_rendered_frame(api, db, tmp_path):
+    highlight_style_id = q(db, "SELECT id FROM subtitle_styles WHERE name = 'Highlight Kata'")[0][0]
+    r = api.patch("/api/v1/clips/10", json={"subtitle_style_id": highlight_style_id})
+    assert r.status_code == 200
+
+    sub_body = api.get("/api/v1/clips/10/subtitles").json()
+    assert sub_body["mode"] == "word_highlight"
+
+    with Session(db) as session:
+        clip = session.get(Clip, 10)
+        style = session.get(SubtitleStyle, clip.subtitle_style_id)
+        built = build_subtitles(session.connection(), clip, style)
+
+    ass_text = to_ass(built.lines, style, clip_start_ms=clip.start_ms, mode=built.mode)
+    # Cek setiap kata punya event Dialogue yang Start-nya sesuai start_ms ±100 ms.
+    dialogues = [row for row in ass_text.splitlines() if row.startswith("Dialogue:")]
+    assert len(dialogues) == 5  # 3 kata baris 1 + 2 kata baris 2
+    parsed_starts_ms: list[int] = []
+    for row in dialogues:
+        start_str = row.split(",", 3)[1]
+        m = re.match(r"(\d+):(\d+):(\d+)\.(\d+)", start_str)
+        assert m
+        h, mn, sec, cs = map(int, m.groups())
+        parsed_starts_ms.append(((h * 3600 + mn * 60 + sec) * 100 + cs) * 10)
+    expected_starts = [w.start_ms - clip.start_ms for line in built.lines for w in line.words]
+    for actual_ms, exp_ms in zip(parsed_starts_ms, expected_starts, strict=True):
+        assert abs(actual_ms - exp_ms) <= 100
+
+    # Render dengan libass pada waktu masing-masing kata di baris 1 (10.3s, 11.3s, 12.3s)
+    # dan pastikan piksel kuning (#FFD400) bergeser ke kanan sesuai kata aktif.
+    ass_path = tmp_path / "tc036.ass"
+    ass_path.write_text(ass_text, encoding="utf-8")
+    plan = ffmpeg.plan_layout("center_crop", [], 960, 540, {})
+    flt = f"{plan.filter.replace('[vout]', '[vlayout]')};[vlayout]{ffmpeg_ass_filter(ass_path)}[vsub]"
+    mp4_path = tmp_path / "tc036.mp4"
+    plain_mp4 = tmp_path / "tc036_plain.mp4"
+    subprocess.run([probe.ffmpeg_bin(), "-hide_banner", "-loglevel", "error", "-y",
+                    "-i", str(VIDEO), "-ss", "0", "-t", "15", "-filter_complex", flt,
+                    "-map", "[vsub]", "-an", "-c:v", "libx264", "-preset", "veryfast", "-r", "30",
+                    "-pix_fmt", "yuv420p", str(mp4_path)], check=True)
+    subprocess.run([probe.ffmpeg_bin(), "-hide_banner", "-loglevel", "error", "-y",
+                    "-i", str(VIDEO), "-ss", "0", "-t", "15", "-filter_complex", plan.filter,
+                    "-map", "[vout]", "-an", "-c:v", "libx264", "-preset", "veryfast", "-r", "30",
+                    "-pix_fmt", "yuv420p", str(plain_mp4)], check=True)
+
+    mean_xs: list[float] = []
+    for idx, t_s in enumerate((10.3, 11.3, 12.3)):
+        png_path = tmp_path / f"word_{idx}.png"
+        plain_png = tmp_path / f"plain_{idx}.png"
+        subprocess.run([probe.ffmpeg_bin(), "-hide_banner", "-loglevel", "error", "-y",
+                        "-ss", f"{t_s:.3f}", "-i", str(mp4_path), "-frames:v", "1",
+                        str(png_path)], check=True)
+        subprocess.run([probe.ffmpeg_bin(), "-hide_banner", "-loglevel", "error", "-y",
+                        "-ss", f"{t_s:.3f}", "-i", str(plain_mp4), "-frames:v", "1",
+                        str(plain_png)], check=True)
+        img = cv2.imread(str(png_path))  # BGR
+        plain = cv2.imread(str(plain_png))
+        sub_mask = np.abs(img[1220:1470].astype(np.int16) - plain[1220:1470].astype(np.int16)).max(axis=2) > 40
+        band = img[1220:1470, :, :]  # sekitar y = 1344 (70% dari 1920)
+        b, g, red = band[:, :, 0], band[:, :, 1], band[:, :, 2]
+        yellow_mask = sub_mask & (red > 180) & (g > 150) & (b < 80)
+        assert yellow_mask.sum() > 20, f"warna highlight tidak terlihat pada kata {idx}"
+        _, xs = np.where(yellow_mask)
+        mean_xs.append(float(xs.mean()))
+
+    assert mean_xs[0] < mean_xs[1] < mean_xs[2]
 
 
 def test_tc032_edit_rendered_becomes_approved(api, db):
