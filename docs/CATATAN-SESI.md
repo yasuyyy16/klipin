@@ -4,21 +4,21 @@ Dibaca agent sebelum melanjutkan task di device mana pun. Riwayat percakapan dan
 tidak ikut ter-clone, jadi semua yang penting dicatat di sini. Spesifikasi di `docs/spec/`
 tetap sumber kebenaran; file ini hanya mencatat hal yang belum (atau tidak) masuk ke sana.
 
-Terakhir diperbarui: 2026-11-21, setelah T-041.
+Terakhir diperbarui: 2026-11-21, setelah T-042.
 
 ## Posisi kerja
 
 - Fase 0 (T-001–T-007) dan Fase 1 (T-008–T-020) selesai; Checkpoint 0 & 1 lulus.
-- Fase 2 dimulai atas permintaan pemilik (2026-11-21). T-021–T-041 selesai; task berikutnya: **T-042** (P-05 Editor Klip tab Layout & Info, frontend).
+- Fase 2 dimulai atas permintaan pemilik (2026-11-21). T-021–T-042 selesai; task berikutnya: **T-043** (modul `subtitles/`, generator ASS & SRT, `GET /clips/{id}/subtitles`).
 - Satu commit per task, format `T-0xx: ringkasan`. CI GitHub Actions (ubuntu + windows) wajib hijau.
-- Tes: `KLIPIN_PROVIDERS=fake uv run pytest` (413 tes setelah T-041); frontend `pnpm lint && pnpm build`.
+- Tes: `KLIPIN_PROVIDERS=fake uv run pytest` (414 tes setelah T-042); frontend `pnpm lint && pnpm build`.
 
 ## Keputusan di luar spesifikasi
 
 Keputusan baru dicatat di sini dengan status **Menunggu** (jangan diubah tanpa bertanya).
 Setelah pemilik menyetujui, isinya dipindah ke dokumen spesifikasi terkait (bagian
 "Keputusan implementasi", versi naik + baris Riwayat Perubahan) dan baris di sini tinggal
-indeks. Per 2026-11-21 keputusan #1–#35 sudah disetujui; #36 berstatus **Menunggu**; nomor berikutnya: #37.
+indeks. Per 2026-11-21 keputusan #1–#35 sudah disetujui; #36–#37 berstatus **Menunggu**; nomor berikutnya: #38.
 
 | # | Ringkas | Status |
 |---|---|---|
@@ -58,6 +58,7 @@ indeks. Per 2026-11-21 keputusan #1–#35 sudah disetujui; #36 berstatus **Menun
 | 34 | score_highlights | Disetujui 2026-11-21, isi lengkap di `02-requirements.md v1.3` § Keputusan implementasi |
 | 35 | Endpoint Klip (clips | Disetujui 2026-11-21, isi lengkap di `06-api.md v1.3` § Keputusan implementasi |
 | 36 | P-04 (`P04ReviewKlip.tsx`, `Player9x16.tsx`, `TimelineHeatmap.tsx`): pratinjau 9:16 memakai tiruan CSS *cover-crop* setara `media/ffmpeg.py` (2 `<video>` tersinkron untuk preset 2 panel `gaming`/`split_two`/`custom`, crop penuh-tinggi mengikuti pembicara aktif `S1`/`S2` pada `podcast` atau wajah pada `irl`, overlay subtitle 3 kata dari `/transcript` dengan sorot `#FFD400`); pembuatan Klip manual dari timeline selain seret mouse juga menyediakan input `Mulai`/`Selesai` + "Ambil 30 dtk di playhead" untuk aksesibilitas keyboard (R-32); tombol "Render", "Render semua yang disetujui", "Unduh MP4", "Buka folder", dan "Unggah" (`R`/`U`) belum ditampilkan sampai T-046, T-048, T-050 (tanpa kontrol mati, selaras K-19) | Menunggu |
+| 37 | P-05 (`P05EditorKlip.tsx`, `RegionCamEditor.tsx`, `ClipTrimmer.tsx`, `layouts.py`): slider parameter preset (`cam_height_pct`/`split_pct`/`top_pct`) hanya mengubah pratinjau CSS karena skema `clips`/`PATCH /clips/{id}` belum menyimpan parameter preset per Klip (disebut jujur di label UI); `set_clip_regions` membersihkan role region dari preset lain saat ganti preset agar `PUT /clips/{id}/regions` bisa bolak-balik antar preset; tab "Subtitle" (T-045) serta tombol "Render" (T-046) dan "Pratinjau render 5 detik" (T-047) belum ditampilkan sampai task terkait selesai (tanpa kontrol mati, selaras K-19) | Menunggu |
 
 ## Sengaja ditunda ke task tertentu
 
@@ -74,6 +75,8 @@ indeks. Per 2026-11-21 keputusan #1–#35 sudah disetujui; #36 berstatus **Menun
 | Aksi "Hapus video sumber" / "Hapus stream" di P-02 | T-055 |
 | Badge "Kanal dikenal: preset X tersimpan" | T-034 |
 | Tombol "Render", "Render semua yang disetujui", "Unduh MP4", "Buka folder", dan "Unggah" (pintasan `R`/`U`) di P-04 | T-046, T-048, T-050 |
+| Tab "Subtitle", tombol "Pratinjau render 5 detik", dan tombol "Render" di P-05 | T-045, T-046, T-047 |
+| Simpan parameter preset per Klip dari slider P-05 (bila diperlukan di luar nilai bawaan `layout_presets`) | T-046 / pasca-MVP |
 
 ## Cara kerja yang sudah berjalan
 

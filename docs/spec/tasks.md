@@ -104,7 +104,7 @@
   - Selesai jika: TC-027–TC-032 lulus.
 - [x] **T-041** P-04 Review Klip: tiga kolom, kartu Klip (skor, kategori, alasan, badge), filter/urut, rincian Sinyal, timeline heatmap (klik lompat, seret buat Klip), pratinjau 9:16 tiruan CSS sesuai preset & Region Cam, pintasan `J/K/A/X/E/Spasi/←/→`, banner pipeline & konfirmasi pemakaian. _(FR-012, FR-014)_
   - Selesai jika: review 10 Klip hanya dengan keyboard (NFR-009); state kosong/memuat/error sesuai 08-ui-ux.md.
-- [ ] **T-042** P-05 Editor Klip tab Layout & Info: trimmer (filmstrip + waveform, jepret batas kalimat, `[`/`]`), kartu Preset Layout, editor Region Cam drag/resize di atas frame sumber, opsi simpan default Kanal, simpan otomatis. _(FR-007, FR-008, FR-015)_
+- [x] **T-042** P-05 Editor Klip tab Layout & Info: trimmer (filmstrip + waveform, jepret batas kalimat, `[`/`]`), kartu Preset Layout, editor Region Cam drag/resize di atas frame sumber, opsi simpan default Kanal, simpan otomatis. _(FR-007, FR-008, FR-015)_
   - Selesai jika: koreksi Region Cam tersimpan & tampil di pratinjau ≤ 3 detik; validasi Region Cam berfungsi.
 
 ### US-010 / US-011 Subtitle

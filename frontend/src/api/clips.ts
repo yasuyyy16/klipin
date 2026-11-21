@@ -1,5 +1,5 @@
 import { useQuery } from "@tanstack/react-query";
-import { api, post, TOKEN } from "./client";
+import { api, patch, post, put, TOKEN } from "./client";
 import type { CamRegion, LayoutPresetInfo } from "./streams";
 
 export type ClipStatus = "candidate" | "approved" | "rejected" | "rendering" | "rendered" | "render_failed";
@@ -200,3 +200,57 @@ export const restoreClip = (id: number) => post<{ id: number; status: ClipStatus
 export const unapproveClip = (id: number) => post<{ id: number; status: ClipStatus }>(`/clips/${id}/unapprove`);
 export const createManualClip = (streamId: number, start_ms: number, end_ms: number) =>
   post<ClipDetail>(`/streams/${streamId}/clips`, { start_ms, end_ms });
+
+export interface ClipPatchInput {
+  start_ms?: number;
+  end_ms?: number;
+  layout_preset_id?: number;
+  subtitle_style_id?: number;
+  subtitle_language?: "source" | "id";
+  title?: string;
+}
+
+export interface WaveformData {
+  from_ms: number;
+  to_ms: number;
+  peaks: number[];
+}
+
+export function useStreamWaveform(
+  streamId: number,
+  fromMs: number,
+  toMs: number,
+  enabled: boolean,
+  points = 240,
+) {
+  const safeFrom = Math.max(0, Math.floor(fromMs));
+  const safeTo = Math.min(safeFrom + 600_000, Math.max(safeFrom + 1, Math.ceil(toMs)));
+  return useQuery({
+    queryKey: ["clips", "waveform", streamId, safeFrom, safeTo, points],
+    queryFn: () =>
+      api<WaveformData>(
+        `/streams/${streamId}/waveform?from_ms=${safeFrom}&to_ms=${safeTo}&points=${points}`,
+      ),
+    enabled: enabled && Number.isFinite(streamId) && streamId > 0 && safeTo > safeFrom,
+    staleTime: 60_000,
+  });
+}
+
+export const patchClip = (id: number, body: ClipPatchInput) =>
+  patch<ClipDetail & { warnings?: string[] }>(`/clips/${id}`, body);
+
+export const snapClipEdge = (id: number, edge: "start" | "end", position_ms: number) =>
+  post<{ snapped_ms: number; segment_id: number | null }>(`/clips/${id}/snap`, { edge, position_ms });
+
+export const putClipRegions = (
+  id: number,
+  body: {
+    regions: CamRegion[];
+    save_as_channel_default: boolean;
+    apply_to_stream_clips: boolean;
+  },
+) =>
+  put<{ clip_id: number; regions_source: "clip"; affected_clip_ids: number[] }>(
+    `/clips/${id}/regions`,
+    body,
+  );

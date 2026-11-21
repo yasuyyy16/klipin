@@ -181,6 +181,20 @@ def test_rendered_becomes_approved_and_rendering_is_locked(api, db):
     assert api.put("/api/v1/clips/999/regions", json={"regions": [CAM, CONTENT]}).status_code == 404
 
 
+def test_switch_preset_replaces_stale_region_roles(api, db):
+    face_a = {"role": "face_a", "x": 0.05, "y": 0.1, "w": 0.4, "h": 0.7}
+    face_b = {"role": "face_b", "x": 0.55, "y": 0.1, "w": 0.4, "h": 0.7}
+    assert api.patch("/api/v1/clips/10", json={"layout_preset_id": preset_id(db, "split_two")}).status_code == 200
+    assert api.put("/api/v1/clips/10/regions", json={
+        "regions": [face_a, face_b], "save_as_channel_default": True}).status_code == 200
+    assert api.patch("/api/v1/clips/10", json={"layout_preset_id": preset_id(db, "gaming")}).status_code == 200
+    r = api.put("/api/v1/clips/10/regions", json={
+        "regions": [CAM, CONTENT], "save_as_channel_default": True})
+    assert r.status_code == 200
+    assert {row[0] for row in q(db, "SELECT role FROM cam_regions WHERE clip_id = 10")} == {"cam", "content"}
+    assert {row[0] for row in q(db, "SELECT role FROM cam_regions WHERE channel_id = 4")} == {"cam", "content"}
+
+
 def test_frame_jpeg(api, db):
     r = api.get("/api/v1/media/streams/1/frame", params={"t_ms": 5000, "w": 320})
     assert r.status_code == 200

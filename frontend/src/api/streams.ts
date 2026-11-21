@@ -1,5 +1,5 @@
 import { useQuery } from "@tanstack/react-query";
-import { api, post } from "./client";
+import { api, patch, post, TOKEN } from "./client";
 import type { Job, JobList } from "./jobs";
 
 export type StreamStatus = "queued" | "downloading" | "recording" | "processing" | "ready" | "failed";
@@ -113,6 +113,38 @@ export function useStreamRegions(id: number) {
     enabled: Number.isFinite(id) && id > 0,
   });
 }
+
+export interface ChannelItem {
+  id: number;
+  platform: "youtube" | "kick" | "local";
+  external_id: string | null;
+  name: string;
+  default_layout_preset: LayoutPresetInfo | null;
+  default_regions: CamRegion[];
+  stream_count: number;
+}
+
+export const streamFrameUrl = (streamId: number, tMs: number, w = 640) =>
+  `/api/v1/media/streams/${streamId}/frame?t_ms=${Math.max(0, Math.round(tMs))}&w=${w}&t=${encodeURIComponent(TOKEN)}`;
+
+export function useLayoutPresets() {
+  return useQuery({
+    queryKey: ["layout-presets"],
+    queryFn: () => api<{ items: LayoutPresetInfo[] }>("/layout-presets"),
+    staleTime: 60_000,
+  });
+}
+
+export function useChannels() {
+  return useQuery({
+    queryKey: ["channels"],
+    queryFn: () => api<{ items: ChannelItem[]; total: number }>("/channels"),
+  });
+}
+
+export const createChannel = (name: string) => post<ChannelItem>("/channels", { name });
+export const assignStreamChannel = (streamId: number, channelId: number) =>
+  patch<{ stream: Stream }>(`/streams/${streamId}/channel`, { channel_id: channelId });
 
 /** Semua Job satu Stream Sumber; ikut diperbarui SSE `job.updated` (kunci ["jobs", …]). */
 export function useStreamJobs(id: number) {

@@ -162,8 +162,12 @@ def _check_roles(code: str, roles: list[str], existing: set[str]) -> None:
         raise ApiError(400, "VALIDATION_ERROR", msg, {"regions": msg})
 
 
-def _upsert(session: Session, owner: dict[str, int], regions: list[dict[str, Any]]) -> None:
+def _upsert(session: Session, owner: dict[str, int], regions: list[dict[str, Any]],
+            keep_roles: set[str]) -> None:
     (column, value), = owner.items()
+    for role in [r.role for r in _regions(session, **owner) if r.role not in keep_roles]:
+        session.execute(text(f"DELETE FROM cam_regions WHERE {column} = :v AND role = :role"),
+                        {"v": value, "role": role})
     for r in regions:
         session.execute(text(f"DELETE FROM cam_regions WHERE {column} = :v AND role = :role"),
                         {"v": value, "role": r["role"]})
@@ -178,19 +182,21 @@ def set_clip_regions(session: Session, clip_id: int, regions: list[dict[str, Any
     if clip.status not in EDITABLE_CLIP:
         raise ApiError(409, "INVALID_STATE", "Klip sedang dirender. Tunggu sampai selesai.")
     preset = session.get(LayoutPreset, clip.layout_preset_id)
-    existing = {r.role for r in _regions(session, clip_id=clip.id)}
+    allowed = ROLES_BY_PRESET[preset.code]
+    existing = {r.role for r in _regions(session, clip_id=clip.id) if r.role in allowed}
     _check_roles(preset.code, [r["role"] for r in regions], existing)
     stream = session.get(SourceStream, clip.source_stream_id)
     if save_as_channel_default and stream.channel_id is None:
         raise ApiError(409, "INVALID_STATE", MSG_PICK_CHANNEL)
 
-    _upsert(session, {"clip_id": clip.id}, regions)
+    keep_roles = {r["role"] for r in regions} if preset.code == "custom" else allowed
+    _upsert(session, {"clip_id": clip.id}, regions, keep_roles)
     if clip.status in ("rendered", "render_failed"):  # 03-user-flow §4.3: edit → approved
         clip.status = "approved"
     clip.updated_at = utcnow()
 
     if save_as_channel_default:
-        _upsert(session, {"channel_id": stream.channel_id}, regions)
+        _upsert(session, {"channel_id": stream.channel_id}, regions, keep_roles)
         channel = session.get(Channel, stream.channel_id)
         channel.default_layout_preset_id = clip.layout_preset_id
         channel.updated_at = utcnow()
