@@ -4,21 +4,21 @@ Dibaca agent sebelum melanjutkan task di device mana pun. Riwayat percakapan dan
 tidak ikut ter-clone, jadi semua yang penting dicatat di sini. Spesifikasi di `docs/spec/`
 tetap sumber kebenaran; file ini hanya mencatat hal yang belum (atau tidak) masuk ke sana.
 
-Terakhir diperbarui: 2026-11-21, setelah T-040.
+Terakhir diperbarui: 2026-11-21, setelah T-041.
 
 ## Posisi kerja
 
 - Fase 0 (T-001–T-007) dan Fase 1 (T-008–T-020) selesai; Checkpoint 0 & 1 lulus.
-- Fase 2 dimulai atas permintaan pemilik (2026-11-21). T-021–T-040 selesai; task berikutnya: **T-041** (P-04 Review Klip, frontend).
+- Fase 2 dimulai atas permintaan pemilik (2026-11-21). T-021–T-041 selesai; task berikutnya: **T-042** (P-05 Editor Klip tab Layout & Info, frontend).
 - Satu commit per task, format `T-0xx: ringkasan`. CI GitHub Actions (ubuntu + windows) wajib hijau.
-- Tes: `KLIPIN_PROVIDERS=fake uv run pytest` (413 tes setelah T-040); frontend `pnpm lint && pnpm build`.
+- Tes: `KLIPIN_PROVIDERS=fake uv run pytest` (413 tes setelah T-041); frontend `pnpm lint && pnpm build`.
 
 ## Keputusan di luar spesifikasi
 
 Keputusan baru dicatat di sini dengan status **Menunggu** (jangan diubah tanpa bertanya).
 Setelah pemilik menyetujui, isinya dipindah ke dokumen spesifikasi terkait (bagian
 "Keputusan implementasi", versi naik + baris Riwayat Perubahan) dan baris di sini tinggal
-indeks. Per 2026-11-21 semua keputusan #1–#35 sudah disetujui; nomor berikutnya: #36.
+indeks. Per 2026-11-21 keputusan #1–#35 sudah disetujui; #36 berstatus **Menunggu**; nomor berikutnya: #37.
 
 | # | Ringkas | Status |
 |---|---|---|
@@ -57,6 +57,7 @@ indeks. Per 2026-11-21 semua keputusan #1–#35 sudah disetujui; nomor berikutny
 | 33 | HighlightJudge (providers/llm/) | Disetujui 2026-11-21, isi lengkap di `07-integrasi.md v2.4` § Keputusan implementasi |
 | 34 | score_highlights | Disetujui 2026-11-21, isi lengkap di `02-requirements.md v1.3` § Keputusan implementasi |
 | 35 | Endpoint Klip (clips | Disetujui 2026-11-21, isi lengkap di `06-api.md v1.3` § Keputusan implementasi |
+| 36 | P-04 (`P04ReviewKlip.tsx`, `Player9x16.tsx`, `TimelineHeatmap.tsx`): pratinjau 9:16 memakai tiruan CSS *cover-crop* setara `media/ffmpeg.py` (2 `<video>` tersinkron untuk preset 2 panel `gaming`/`split_two`/`custom`, crop penuh-tinggi mengikuti pembicara aktif `S1`/`S2` pada `podcast` atau wajah pada `irl`, overlay subtitle 3 kata dari `/transcript` dengan sorot `#FFD400`); pembuatan Klip manual dari timeline selain seret mouse juga menyediakan input `Mulai`/`Selesai` + "Ambil 30 dtk di playhead" untuk aksesibilitas keyboard (R-32); tombol "Render", "Render semua yang disetujui", "Unduh MP4", "Buka folder", dan "Unggah" (`R`/`U`) belum ditampilkan sampai T-046, T-048, T-050 (tanpa kontrol mati, selaras K-19) | Menunggu |
 
 ## Sengaja ditunda ke task tertentu
 
@@ -72,6 +73,7 @@ indeks. Per 2026-11-21 semua keputusan #1–#35 sudah disetujui; nomor berikutny
 | Tombol "Pilih file dari komputer" di P-01 | T-054 |
 | Aksi "Hapus video sumber" / "Hapus stream" di P-02 | T-055 |
 | Badge "Kanal dikenal: preset X tersimpan" | T-034 |
+| Tombol "Render", "Render semua yang disetujui", "Unduh MP4", "Buka folder", dan "Unggah" (pintasan `R`/`U`) di P-04 | T-046, T-048, T-050 |
 
 ## Cara kerja yang sudah berjalan
 
@@ -99,7 +101,7 @@ indeks. Per 2026-11-21 semua keputusan #1–#35 sudah disetujui; nomor berikutny
 - Ruff di proyek ini mengaktifkan aturan tambahan (FURB, BLE, SIM, ISC); Python minimal 3.11
   (jangan pakai sintaks generik 3.12).
 - Di perangkat dengan repo di `D:\Projects\klipin`, awalnya tidak ada `uv`/`pnpm` di PATH: `uv` dipasang lewat
-  `python -m pip install --user uv` (biner di `%APPDATA%\Python\Python312\Scripts`). FFmpeg ada di
+  `python -m pip install --user uv` (biner di `%APPDATA%\Python\Python312\Scripts`, atau di mesin ini `%LOCALAPPDATA%\hermes\tools\uv-0.13.5-win32-x64\uv.exe`). FFmpeg ada di
   `D:\App klip\ffmpeg-8.1.1-essentials_build\bin`.
 - Mode `fake` (dev/E2E) kini menjalankan `transcribe` asli: butuh FFmpeg di PATH dan API key
   transkripsi terisi (nilai sembarang) di Pengaturan; tanpa key Job gagal sesuai TC-014.

@@ -1,0 +1,202 @@
+import { useQuery } from "@tanstack/react-query";
+import { api, post, TOKEN } from "./client";
+import type { CamRegion, LayoutPresetInfo } from "./streams";
+
+export type ClipStatus = "candidate" | "approved" | "rejected" | "rendering" | "rendered" | "render_failed";
+export type ClipOrigin = "auto" | "live_marker" | "manual";
+export type ClipCategory = "lucu" | "hype" | "kontroversial" | "informatif" | "emosional" | "lainnya";
+export type UploadPlatform = "youtube" | "tiktok" | "instagram" | "facebook";
+export type UploadBadgeStatus = "pending" | "uploading" | "uploaded" | "failed";
+
+export interface ClipUploadBadge {
+  platform: UploadPlatform;
+  mode: "manual" | "auto";
+  status: UploadBadgeStatus;
+}
+
+export interface ClipSummary {
+  id: number;
+  source_stream_id: number;
+  origin: ClipOrigin;
+  status: ClipStatus;
+  start_ms: number;
+  end_ms: number;
+  duration_ms: number;
+  score: number | null;
+  score_partial: boolean;
+  category: ClipCategory | null;
+  reason: string | null;
+  title: string | null;
+  layout_preset_id: number;
+  needs_rerender: boolean;
+  uploads: ClipUploadBadge[];
+}
+
+export interface ClipDetail extends ClipSummary {
+  score_breakdown: {
+    audio: number | null;
+    chat: number | null;
+    llm: number | null;
+    partial: boolean;
+  };
+  layout_preset: LayoutPresetInfo;
+  regions: {
+    source: "clip" | "channel" | "stream" | null;
+    items: CamRegion[];
+  };
+  subtitle_style_id: number;
+  subtitle_language: "source" | "id";
+  available_languages: string[];
+  detected_language: string | null;
+  render_error: string | null;
+  output: {
+    video_url: string;
+    srt_url: string;
+    rendered_at: string | null;
+  } | null;
+}
+
+export interface ClipList {
+  items: ClipSummary[];
+  total: number;
+}
+
+export interface TimelineBucket {
+  start_ms: number;
+  audio: number;
+  chat: number | null;
+  llm: number | null;
+}
+
+export interface TimelineClip {
+  id: number;
+  start_ms: number;
+  end_ms: number;
+  status: ClipStatus;
+}
+
+export interface TimelineData {
+  buckets: TimelineBucket[];
+  clips: TimelineClip[];
+}
+
+export interface TranscriptWord {
+  id: number;
+  start_ms: number;
+  end_ms: number;
+  word: string;
+  confidence: number | null;
+}
+
+export interface TranscriptSegment {
+  id: number;
+  start_ms: number;
+  end_ms: number;
+  speaker: string | null;
+  text: string;
+  words: TranscriptWord[];
+}
+
+export interface TranscriptData {
+  segments: TranscriptSegment[];
+}
+
+export const CLIP_STATUS_META: Record<ClipStatus, { symbol: string; label: string; className: string }> = {
+  candidate: { symbol: "○", label: "Kandidat", className: "text-muted" },
+  approved: { symbol: "✓", label: "Disetujui", className: "text-success" },
+  rejected: { symbol: "✕", label: "Ditolak", className: "text-danger" },
+  rendering: { symbol: "◐", label: "Dirender…", className: "text-primary" },
+  rendered: { symbol: "✓", label: "Dirender", className: "text-success" },
+  render_failed: { symbol: "✕", label: "Render gagal", className: "text-danger" },
+};
+
+export const CLIP_ORIGIN_LABEL: Record<ClipOrigin, string> = {
+  auto: "Auto",
+  live_marker: "Penanda Live",
+  manual: "Manual",
+};
+
+export const CLIP_CATEGORY_LABEL: Record<ClipCategory, string> = {
+  lucu: "Lucu",
+  hype: "Hype",
+  kontroversial: "Kontroversial",
+  informatif: "Informatif",
+  emosional: "Emosional",
+  lainnya: "Lainnya",
+};
+
+export const PRESET_LABEL: Record<LayoutPresetInfo["code"], string> = {
+  gaming: "Gaming (cam atas)",
+  podcast: "Podcast (pembicara aktif)",
+  irl: "IRL (ikuti wajah)",
+  split_two: "Dua Orang (atas-bawah)",
+  center_crop: "Crop Tengah",
+  custom: "Kustom",
+};
+
+export const REGION_SOURCE_LABEL: Record<"clip" | "channel" | "stream", string> = {
+  clip: "khusus klip ini",
+  channel: "dari Kanal",
+  stream: "hasil deteksi",
+};
+
+export const UPLOAD_PLATFORM_LABEL: Record<UploadPlatform, string> = {
+  youtube: "YT",
+  tiktok: "TT",
+  instagram: "IG",
+  facebook: "FB",
+};
+
+export const UPLOAD_STATUS_META: Record<UploadBadgeStatus, { symbol: string; label: string; className: string }> = {
+  uploaded: { symbol: "✓", label: "Terposting", className: "border-success/50 text-success" },
+  pending: { symbol: "◔", label: "Menunggu ditandai", className: "border-warning/50 text-warning" },
+  uploading: { symbol: "◐", label: "Mengunggah", className: "border-primary/50 text-primary" },
+  failed: { symbol: "!", label: "Gagal", className: "border-danger/50 text-danger" },
+};
+
+export const streamSourceUrl = (streamId: number) =>
+  `/api/v1/media/streams/${streamId}/source?t=${encodeURIComponent(TOKEN)}`;
+
+export function useStreamClips(streamId: number, statusFilter: string, sort: "score" | "start") {
+  return useQuery({
+    queryKey: ["clips", "stream", streamId, statusFilter, sort],
+    queryFn: () =>
+      api<ClipList>(
+        `/streams/${streamId}/clips?limit=200&sort=${sort}${statusFilter ? `&status=${encodeURIComponent(statusFilter)}` : ""}`,
+      ),
+    enabled: Number.isFinite(streamId) && streamId > 0,
+  });
+}
+
+export function useClipDetail(clipId: number | null) {
+  return useQuery({
+    queryKey: ["clips", "detail", clipId],
+    queryFn: () => api<ClipDetail>(`/clips/${clipId}`),
+    enabled: clipId !== null && Number.isFinite(clipId) && clipId > 0,
+  });
+}
+
+export function useStreamTimeline(streamId: number) {
+  return useQuery({
+    queryKey: ["clips", "timeline", streamId],
+    queryFn: () => api<TimelineData>(`/streams/${streamId}/timeline?bucket_ms=30000`),
+    enabled: Number.isFinite(streamId) && streamId > 0,
+  });
+}
+
+export function useStreamTranscript(streamId: number, fromMs: number, toMs: number, enabled: boolean) {
+  const safeFrom = Math.max(0, Math.floor(fromMs));
+  const safeTo = Math.max(safeFrom + 1, Math.ceil(toMs));
+  return useQuery({
+    queryKey: ["clips", "transcript", streamId, safeFrom, safeTo],
+    queryFn: () => api<TranscriptData>(`/streams/${streamId}/transcript?from_ms=${safeFrom}&to_ms=${safeTo}`),
+    enabled: enabled && Number.isFinite(streamId) && streamId > 0 && safeTo - safeFrom <= 30 * 60_000,
+  });
+}
+
+export const approveClip = (id: number) => post<{ id: number; status: ClipStatus }>(`/clips/${id}/approve`);
+export const rejectClip = (id: number) => post<{ id: number; status: ClipStatus }>(`/clips/${id}/reject`);
+export const restoreClip = (id: number) => post<{ id: number; status: ClipStatus }>(`/clips/${id}/restore`);
+export const unapproveClip = (id: number) => post<{ id: number; status: ClipStatus }>(`/clips/${id}/unapprove`);
+export const createManualClip = (streamId: number, start_ms: number, end_ms: number) =>
+  post<ClipDetail>(`/streams/${streamId}/clips`, { start_ms, end_ms });

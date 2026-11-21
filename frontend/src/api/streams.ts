@@ -39,6 +39,35 @@ export interface StreamDetail extends Stream {
   active_jobs: Pick<Job, "id" | "job_type" | "status" | "progress_pct" | "stage" | "awaiting_confirmation">[];
 }
 
+export type CamRegionRole = "cam" | "content" | "face_a" | "face_b";
+
+export interface CamRegion {
+  role: CamRegionRole;
+  x: number;
+  y: number;
+  w: number;
+  h: number;
+  confidence?: number;
+}
+
+export type LayoutPresetCode = "gaming" | "podcast" | "irl" | "split_two" | "center_crop" | "custom";
+
+export interface LayoutPresetInfo {
+  id: number;
+  code: LayoutPresetCode;
+  name?: string;
+  params: Record<string, number>;
+}
+
+export interface StreamRegions {
+  stream_id: number;
+  detected: boolean;
+  suggested_layout_preset: LayoutPresetInfo | null;
+  regions: CamRegion[];
+  channel: { id: number; name: string } | null;
+  message: string | null;
+}
+
 export interface StreamList {
   items: Stream[];
   total: number;
@@ -58,6 +87,7 @@ export const PLATFORM_LABEL: Record<string, string> = { youtube: "YouTube", kick
 export const inspectStream = (url: string) => post<InspectResult>("/streams/inspect", { url });
 export const importVod = (url: string) =>
   post<{ stream: Stream; job: Job }>("/streams", { url, mode: "vod" });
+export const rescoreStream = (id: number) => post<{ job: Job }>(`/streams/${id}/rescore`);
 
 export function useStreams(limit = 50, status = "", offset = 0) {
   return useQuery({
@@ -69,7 +99,19 @@ export function useStreams(limit = 50, status = "", offset = 0) {
 }
 
 export function useStream(id: number) {
-  return useQuery({ queryKey: ["streams", id], queryFn: () => api<StreamDetail>(`/streams/${id}`) });
+  return useQuery({
+    queryKey: ["streams", id],
+    queryFn: () => api<StreamDetail>(`/streams/${id}`),
+    enabled: Number.isFinite(id) && id > 0,
+  });
+}
+
+export function useStreamRegions(id: number) {
+  return useQuery({
+    queryKey: ["streams", id, "regions"],
+    queryFn: () => api<StreamRegions>(`/streams/${id}/regions`),
+    enabled: Number.isFinite(id) && id > 0,
+  });
 }
 
 /** Semua Job satu Stream Sumber; ikut diperbarui SSE `job.updated` (kunci ["jobs", …]). */
@@ -77,5 +119,6 @@ export function useStreamJobs(id: number) {
   return useQuery({
     queryKey: ["jobs", "stream", id],
     queryFn: () => api<JobList>(`/jobs?source_stream_id=${id}&limit=200`),
+    enabled: Number.isFinite(id) && id > 0,
   });
 }
