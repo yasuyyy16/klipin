@@ -3,6 +3,8 @@ import { api, del, patch, post, put } from "./client";
 
 export type SecretName = "transcriber_api_key" | "llm_api_key";
 
+export type SettingsPlatform = "youtube" | "tiktok" | "instagram" | "facebook";
+
 export interface Settings {
   score_weights: { audio: number; chat: number; llm: number };
   score_min_threshold: number;
@@ -21,6 +23,9 @@ export interface Settings {
   kick_live_chat_enabled: boolean;
   default_subtitle_style: string;
   upload_default_mode: "manual" | "auto";
+  upload_platforms_enabled: SettingsPlatform[];
+  caption_templates: Record<SettingsPlatform, string>;
+  manual_upload_urls: Record<SettingsPlatform, string>;
   output_dir: string;
   download_max_height: number;
   secrets: Record<SecretName, { set: boolean; masked: string | null }>;

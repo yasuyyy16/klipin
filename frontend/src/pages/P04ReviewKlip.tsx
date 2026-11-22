@@ -18,6 +18,7 @@ import { Player9x16, type Player9x16Handle } from "../components/Player9x16";
 import { isTyping } from "../components/Shortcuts";
 import { TimelineHeatmap } from "../components/TimelineHeatmap";
 import { useToast } from "../components/Toast";
+import { UploadDialog } from "../components/UploadDialog";
 import { UsageConfirmDialog } from "../components/UsageConfirmDialog";
 import { formatClock } from "../format";
 import { navigate } from "../router";
@@ -175,6 +176,7 @@ function ClipDetailsPanel({
   onRestore,
   onUnapprove,
   onRender,
+  onUpload,
   onOpenFolder,
   onCloseDrawer,
 }: {
@@ -189,6 +191,7 @@ function ClipDetailsPanel({
   onRestore: (clip: ClipDetail) => void;
   onUnapprove: (clip: ClipDetail) => void;
   onRender: (clip: ClipDetail) => void;
+  onUpload: (clip: ClipDetail) => void;
   onOpenFolder: (clip: ClipDetail) => void;
   onCloseDrawer?: () => void;
 }) {
@@ -379,6 +382,12 @@ function ClipDetailsPanel({
           </Button>
         )}
 
+        {detail.status === "rendered" && (
+          <Button variant="primary" className="min-h-10 w-full" disabled={busy} onClick={() => onUpload(detail)}>
+            Unggah (U)
+          </Button>
+        )}
+
         {detail.output && (
           <div className="space-y-2">
             <div className="flex flex-wrap gap-2">
@@ -423,6 +432,7 @@ function ClipDetailsPanel({
         <kbd className="rounded bg-bg px-1 font-mono">X</kbd> tolak ·{" "}
         <kbd className="rounded bg-bg px-1 font-mono">E</kbd> edit ·{" "}
         <kbd className="rounded bg-bg px-1 font-mono">R</kbd> render ·{" "}
+        <kbd className="rounded bg-bg px-1 font-mono">U</kbd> unggah ·{" "}
         <kbd className="rounded bg-bg px-1 font-mono">Spasi</kbd> putar ·{" "}
         <kbd className="rounded bg-bg px-1 font-mono">?</kbd> semua
       </p>
@@ -438,6 +448,7 @@ export default function P04ReviewKlip({ params }: { params: Record<string, strin
   const cardRefs = useRef<Map<number, HTMLButtonElement>>(new Map());
 
   const [confirming, setConfirming] = useState(false);
+  const [uploadClip, setUploadClip] = useState<{ id: number; title: string | null } | null>(null);
   const [statusFilter, setStatusFilter] = useState<string>("");
   const [sortBy, setSortBy] = useState<"score" | "start">("score");
   const [categoryFilter, setCategoryFilter] = useState<"" | ClipCategory>("");
@@ -677,6 +688,9 @@ export default function P04ReviewKlip({ params }: { params: Record<string, strin
       ) {
         e.preventDefault();
         void handleRender(selectedSummary);
+      } else if (key === "u" && selectedSummary.status === "rendered") {
+        e.preventDefault();
+        setUploadClip({ id: selectedSummary.id, title: selectedSummary.title });
       }
     };
     window.addEventListener("keydown", onKeyDown);
@@ -1061,6 +1075,7 @@ export default function P04ReviewKlip({ params }: { params: Record<string, strin
             onRestore={handleRestore}
             onUnapprove={handleUnapprove}
             onRender={handleRender}
+            onUpload={(clip) => setUploadClip({ id: clip.id, title: clip.title })}
             onOpenFolder={handleOpenFolder}
             onCloseDrawer={drawerOpen ? () => setDrawerOpen(false) : undefined}
           />
@@ -1094,6 +1109,13 @@ export default function P04ReviewKlip({ params }: { params: Record<string, strin
       <UsageConfirmDialog
         job={confirming && held ? { id: held.id, stream_title: stream.title } : null}
         onClose={() => setConfirming(false)}
+      />
+
+      <UploadDialog
+        open={uploadClip !== null}
+        clipId={uploadClip?.id ?? null}
+        clipTitle={uploadClip?.title ?? null}
+        onClose={() => setUploadClip(null)}
       />
     </section>
   );

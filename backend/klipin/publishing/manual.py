@@ -117,15 +117,20 @@ def _auto_blocker_message(platform: str, blockers: list[str]) -> str:
     return f"Unggah otomatis ke {label} belum tersedia."
 
 
+def _render_template(template: str, channel_name: str | None) -> str:
+    rendered = template.strip()
+    if rendered and channel_name:
+        rendered = rendered.replace("{kanal}", channel_name).replace("{Kanal}", channel_name)
+    return rendered
+
+
 def format_caption_full(
     caption: str,
     hashtags: list[str],
     template: str = "",
     channel_name: str | None = None,
 ) -> str:
-    rendered_tpl = template.strip()
-    if rendered_tpl and channel_name:
-        rendered_tpl = rendered_tpl.replace("{kanal}", channel_name).replace("{Kanal}", channel_name)
+    rendered_tpl = _render_template(template, channel_name)
     parts = [p for p in (caption.strip(), " ".join(hashtags).strip(), rendered_tpl) if p]
     return "\n\n".join(parts)
 
@@ -288,6 +293,15 @@ def get_upload_dialog(session: Session, clip_id: int) -> dict[str, Any]:
             }
         )
 
+    raw_templates = settings_map.get("caption_templates") or {}
+    caption_templates = {
+        p: _render_template(str(raw_templates.get(p) or ""), channel_name) for p in PLATFORMS
+    }
+    manual_upload_urls = {
+        **DEFAULT_MANUAL_UPLOAD_URLS,
+        **(settings_map.get("manual_upload_urls") or {}),
+    }
+
     return {
         "clip": {
             "id": clip.id,
@@ -299,6 +313,8 @@ def get_upload_dialog(session: Session, clip_id: int) -> dict[str, Any]:
         },
         "platforms": platforms_info,
         "caption_drafts": effective_drafts(clip, channel_name),
+        "caption_templates": caption_templates,
+        "manual_upload_urls": manual_upload_urls,
         "default_mode": settings_map.get("upload_default_mode") or "manual",
     }
 

@@ -62,6 +62,8 @@ def test_tc049_manual_upload_package_and_upload_dialog(api, setup_rendered, home
     assert by_p["youtube"]["auto_blockers"] == ["ACCOUNT_NOT_CONNECTED"]
     assert by_p["tiktok"]["auto_blockers"] == ["PLATFORM_NOT_CONFIGURED"]
     assert body["caption_drafts"]["youtube"]["title"] == "Jumpscare Brutal"
+    assert body["manual_upload_urls"]["tiktok"] == "https://www.tiktok.com/upload"
+    assert body["caption_templates"] == {"youtube": "", "tiktok": "", "instagram": "", "facebook": ""}
 
     # Template caption per platform ikut digabungkan di package.caption_full
     patch_res = api.patch(
@@ -69,6 +71,7 @@ def test_tc049_manual_upload_package_and_upload_dialog(api, setup_rendered, home
         json={"caption_templates": {"youtube": "", "tiktok": "Klip dari {kanal}", "instagram": "", "facebook": ""}},
     )
     assert patch_res.status_code == 200
+    assert api.get("/api/v1/clips/1/upload-dialog").json()["caption_templates"]["tiktok"] == "Klip dari NamaStreamer"
 
     res = api.post(
         "/api/v1/clips/1/uploads",

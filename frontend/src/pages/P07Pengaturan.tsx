@@ -3,8 +3,9 @@ import { useQueryClient } from "@tanstack/react-query";
 import { ApiError } from "../api/client";
 import {
   deleteSecret, saveSecret, saveSettings, settingsKey, testSecret, updateYtdlp, useHealth, useSettings,
-  type SecretName, type SecretTest, type Settings,
+  type SecretName, type SecretTest, type Settings, type SettingsPlatform,
 } from "../api/settings";
+import { PLATFORM_FULL_LABEL, UPLOAD_PLATFORMS } from "../api/uploads";
 import { Button } from "../components/Button";
 import { ConfirmDialog } from "../components/ConfirmDialog";
 import { Field, inputClass } from "../components/Field";
@@ -16,6 +17,7 @@ const TABS = [
   { id: "umum", label: "Umum" },
   { id: "api", label: "API & Penyedia" },
   { id: "skor", label: "Skor Highlight" },
+  { id: "caption", label: "Caption" },
   { id: "gaya-subtitle", label: "Gaya Subtitle" },
   { id: "sistem", label: "Sistem" },
 ] as const;
@@ -386,6 +388,69 @@ function TabSkor({ s }: { s: Settings }) {
   );
 }
 
+function TabCaption({ s }: { s: Settings }) {
+  const { save, errors, saving } = useSave();
+  const [templates, setTemplates] = useState<Record<SettingsPlatform, string>>(s.caption_templates);
+  const [urls, setUrls] = useState<Record<SettingsPlatform, string>>(s.manual_upload_urls);
+
+  return (
+    <form
+      className="space-y-5"
+      onSubmit={(e) => {
+        e.preventDefault();
+        void save({ caption_templates: templates, manual_upload_urls: urls });
+      }}
+    >
+      <p className="text-sm text-muted">
+        Atur teks tetap yang ditambahkan di akhir caption dan halaman upload resmi yang dibuka pada mode manual.
+      </p>
+      <div className="space-y-4">
+        {UPLOAD_PLATFORMS.map((platform) => (
+          <fieldset key={platform} className="space-y-3 rounded-card border border-border p-4">
+            <legend className="px-1 font-medium text-text">{PLATFORM_FULL_LABEL[platform]}</legend>
+            <Field
+              label="Template tetap"
+              hint="Ditambahkan otomatis di akhir caption. Gunakan {kanal} untuk menyisipkan nama Kanal."
+              error={errors[`caption_templates.${platform}`]}
+            >
+              {(p) => (
+                <textarea
+                  {...p}
+                  rows={2}
+                  maxLength={2000}
+                  className={inputClass}
+                  placeholder="mis. Klip dari {kanal}"
+                  value={templates[platform] ?? ""}
+                  onChange={(e) =>
+                    setTemplates((prev) => ({ ...prev, [platform]: e.target.value }))
+                  }
+                />
+              )}
+            </Field>
+            <Field
+              label="URL halaman upload manual"
+              hint="Harus diawali https://."
+              error={errors[`manual_upload_urls.${platform}`]}
+            >
+              {(p) => (
+                <input
+                  {...p}
+                  type="url"
+                  required
+                  className={inputClass}
+                  value={urls[platform] ?? ""}
+                  onChange={(e) => setUrls((prev) => ({ ...prev, [platform]: e.target.value }))}
+                />
+              )}
+            </Field>
+          </fieldset>
+        ))}
+      </div>
+      <SaveBar saving={saving} />
+    </form>
+  );
+}
+
 function TabSistem() {
   const { data, isLoading, isError, refetch, isFetching } = useHealth();
   const toast = useToast();
@@ -482,6 +547,7 @@ export default function P07Pengaturan() {
             {data && tab === "umum" && <TabUmum s={data} />}
             {data && tab === "api" && <TabApi s={data} />}
             {data && tab === "skor" && <TabSkor s={data} />}
+            {data && tab === "caption" && <TabCaption s={data} />}
             {data && tab === "gaya-subtitle" && <TabGayaSubtitle s={data} />}
           </>
         )}
