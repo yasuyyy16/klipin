@@ -4,14 +4,14 @@ Dibaca agent sebelum melanjutkan task di device mana pun. Riwayat percakapan dan
 tidak ikut ter-clone, jadi semua yang penting dicatat di sini. Spesifikasi di `docs/spec/`
 tetap sumber kebenaran; file ini hanya mencatat hal yang belum (atau tidak) masuk ke sana.
 
-Terakhir diperbarui: 2026-11-22, setelah T-057.
+Terakhir diperbarui: 2026-11-22, setelah T-058.
 
 ## Posisi kerja
 
-- Fase 0 (T-001–T-007), Fase 1 (T-008–T-020), Fase 2 MVP-1 (T-021–T-050, T-063), Fase 3 MVP-2 (T-051–T-056), dan T-057 (Fase 4) selesai; Checkpoint 0, 1, 2, dan 3 lulus.
-- Task berikutnya: **T-058** (Uji keamanan lokal TC-070–TC-076 otomatis, kecuali TC-072 manual).
+- Fase 0 (T-001–T-007), Fase 1 (T-008–T-020), Fase 2 MVP-1 (T-021–T-050, T-063), Fase 3 MVP-2 (T-051–T-056), serta T-057 dan T-058 (Fase 4) selesai; Checkpoint 0, 1, 2, dan 3 lulus.
+- Task berikutnya: **T-059** (Uji non-fungsional NFR-001, NFR-002, NFR-003, NFR-008, NFR-009, NFR-010 dan catat hasil di `09-testing.md`).
 - Satu commit per task, format `T-0xx: ringkasan`. CI GitHub Actions (ubuntu + windows) wajib hijau.
-- Tes: `KLIPIN_PROVIDERS=fake uv run pytest` (481 tes); frontend `pnpm lint && pnpm build && pnpm test:e2e`.
+- Tes: `KLIPIN_PROVIDERS=fake uv run pytest` (492+ tes setelah T-058); frontend `pnpm lint && pnpm build && pnpm test:e2e`.
 
 ## Keputusan di luar spesifikasi
 

@@ -160,7 +160,7 @@
 ## Fase 4: Pengujian & rilis pribadi
 - [x] **T-057** Tes E2E Playwright UF-01, UF-03, UF-04 (manual) dengan `KLIPIN_PROVIDERS=fake`, masuk CI. _(semua FR Must)_
   - Selesai jika: E2E hijau di CI ubuntu & windows.
-- [ ] **T-058** Uji keamanan lokal TC-070–TC-076 otomatis (kecuali TC-072 manual). _(NFR-005, NFR-006)_
+- [x] **T-058** Uji keamanan lokal TC-070–TC-076 otomatis (kecuali TC-072 manual). _(NFR-005, NFR-006)_
   - Selesai jika: semua lulus; grep rahasia di log/DB/respons bersih.
 - [ ] **T-059** Uji non-fungsional di laptop acuan: NFR-001, NFR-002, NFR-003, NFR-008, NFR-009, NFR-010 (09-testing.md §4.1). _(NFR)_
   - Selesai jika: hasil dicatat di `docs/spec/09-testing.md` (Riwayat Perubahan) dan target terpenuhi atau dicatat sebagai item roadmap.
