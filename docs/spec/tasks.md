@@ -120,7 +120,7 @@
   - Selesai jika: TC-037–TC-040 lulus; NFR-002 diukur.
 - [x] **T-047** Render pratinjau `purpose=preview` (5 detik, Job ringan, tidak mengubah status, menimpa pratinjau lama) + `POST /clips/{id}/preview-render`, `GET /media/clips/{id}/preview`; tombol di P-05. _(FR-017)_
   - Selesai jika: TC-065 lulus.
-- [ ] **T-048** [P] `POST /system/open-folder` (Explorer/Finder) + tombol "Buka folder" & "Unduh MP4/.srt" di P-04. _(FR-018, FR-025)_
+- [x] **T-048** [P] `POST /system/open-folder` (Explorer/Finder) + tombol "Buka folder" & "Unduh MP4/.srt" di P-04. _(FR-018, FR-025)_
   - Selesai jika: TC-066 lulus.
 
 ### US-017 / US-018 Paket Unggah manual

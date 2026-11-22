@@ -2,9 +2,9 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useQueryClient } from "@tanstack/react-query";
 import { ApiError } from "../api/client";
 import {
-  approveClip, CLIP_CATEGORY_LABEL, CLIP_ORIGIN_LABEL, CLIP_STATUS_META, createManualClip,
-  PRESET_LABEL, REGION_SOURCE_LABEL, rejectClip, renderApprovedClips, renderClip,
-  restoreClip, unapproveClip, UPLOAD_PLATFORM_LABEL, UPLOAD_STATUS_META,
+  approveClip, CLIP_CATEGORY_LABEL, CLIP_ORIGIN_LABEL, CLIP_STATUS_META, clipSrtUrl, clipVideoUrl,
+  createManualClip, openFolder, PRESET_LABEL, REGION_SOURCE_LABEL, rejectClip, renderApprovedClips,
+  renderClip, restoreClip, unapproveClip, UPLOAD_PLATFORM_LABEL, UPLOAD_STATUS_META,
   useClipDetail, useStreamClips, useStreamTimeline, useStreamTranscript,
   type ClipCategory, type ClipDetail, type ClipSummary,
 } from "../api/clips";
@@ -175,6 +175,7 @@ function ClipDetailsPanel({
   onRestore,
   onUnapprove,
   onRender,
+  onOpenFolder,
   onCloseDrawer,
 }: {
   detail: ClipDetail | undefined;
@@ -188,6 +189,7 @@ function ClipDetailsPanel({
   onRestore: (clip: ClipDetail) => void;
   onUnapprove: (clip: ClipDetail) => void;
   onRender: (clip: ClipDetail) => void;
+  onOpenFolder: (clip: ClipDetail) => void;
   onCloseDrawer?: () => void;
 }) {
   if (loading) {
@@ -375,6 +377,30 @@ function ClipDetailsPanel({
           <Button variant="primary" className="min-h-10 w-full" disabled={busy} onClick={() => onRestore(detail)}>
             Pulihkan ke Kandidat
           </Button>
+        )}
+
+        {detail.output && (
+          <div className="space-y-2">
+            <div className="flex flex-wrap gap-2">
+              <a
+                href={clipVideoUrl(detail.id, true)}
+                download
+                className="inline-flex min-h-10 flex-1 items-center justify-center rounded-input border border-border bg-surface-2 px-3 py-1.5 font-medium text-text transition hover:border-muted active:bg-surface"
+              >
+                Unduh MP4
+              </a>
+              <a
+                href={clipSrtUrl(detail.id)}
+                download
+                className="inline-flex min-h-10 flex-1 items-center justify-center rounded-input border border-border bg-surface-2 px-3 py-1.5 font-medium text-text transition hover:border-muted active:bg-surface"
+              >
+                Unduh .srt
+              </a>
+            </div>
+            <Button className="min-h-10 w-full" disabled={busy} onClick={() => onOpenFolder(detail)}>
+              Buka folder
+            </Button>
+          </div>
         )}
 
         {canEdit ? (
@@ -575,6 +601,21 @@ export default function P04ReviewKlip({ params }: { params: Record<string, strin
       }
     },
     [invalidateReviewQueries, qc, toast],
+  );
+
+  const handleOpenFolder = useCallback(
+    async (clip: ClipDetail) => {
+      setActionBusy(true);
+      try {
+        await openFolder({ target: "clip", clip_id: clip.id });
+        toast("Folder output dibuka.", "success");
+      } catch (err) {
+        toast(errorText(err), "error");
+      } finally {
+        setActionBusy(false);
+      }
+    },
+    [toast],
   );
 
   const stream = streamQuery.data;
@@ -1020,6 +1061,7 @@ export default function P04ReviewKlip({ params }: { params: Record<string, strin
             onRestore={handleRestore}
             onUnapprove={handleUnapprove}
             onRender={handleRender}
+            onOpenFolder={handleOpenFolder}
             onCloseDrawer={drawerOpen ? () => setDrawerOpen(false) : undefined}
           />
         </aside>

@@ -255,6 +255,14 @@ export const renderApprovedClips = (streamId: number) =>
   post<{ jobs: { clip_id: number; job_id: number }[]; skipped: { clip_id: number; reason: string }[] }>(
     `/streams/${streamId}/clips/render-approved`,
   );
+
+export type OpenFolderTarget =
+  | { target: "output" }
+  | { target: "clip"; clip_id: number }
+  | { target: "stream"; stream_id: number };
+
+export const openFolder = (body: OpenFolderTarget) =>
+  post<{ opened: boolean }>("/system/open-folder", body);
 export const createManualClip = (streamId: number, start_ms: number, end_ms: number) =>
   post<ClipDetail>(`/streams/${streamId}/clips`, { start_ms, end_ms });
 

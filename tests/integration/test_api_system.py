@@ -1,8 +1,9 @@
-"""T-020: GET /system/health, POST /system/update-ytdlp (tanpa jaringan sungguhan)."""
+"""T-020 / T-048: GET /system/health, POST /system/update-ytdlp, POST /system/open-folder (TC-066)."""
 
 import subprocess
 
 import pytest
+from sqlalchemy import text
 
 from klipin import system
 from klipin.config import get_config
@@ -51,3 +52,83 @@ def test_update_ytdlp_failure_is_502(api, real_mode, monkeypatch):
     assert resp.status_code == 502
     assert resp.json()["error"]["code"] == "UPSTREAM_ERROR"
     assert "network unreachable" not in resp.text  # detail teknis hanya di log
+
+
+def test_file_manager_command_per_os(tmp_path):
+    target_file = tmp_path / "out" / "klip.mp4"
+    target_dir = target_file.parent
+    win_file = system.file_manager_command(target_file, select_file=True, platform="win32")
+    assert win_file == ["explorer.exe", f"/select,{target_file.resolve()}"]
+    assert system.file_manager_command(target_dir, select_file=False, platform="win32") == [
+        "explorer.exe",
+        str(target_dir.resolve()),
+    ]
+    assert system.file_manager_command(target_file, select_file=True, platform="darwin") == [
+        "open",
+        "-R",
+        str(target_file.resolve()),
+    ]
+    assert system.file_manager_command(target_dir, select_file=False, platform="darwin") == [
+        "open",
+        str(target_dir.resolve()),
+    ]
+    assert system.file_manager_command(target_file, select_file=True, platform="linux") == [
+        "xdg-open",
+        str(target_dir.resolve()),
+    ]
+
+
+def test_tc066_open_folder_for_rendered_and_unrendered_clip(api, engine, home, monkeypatch):
+    out_dir = home / "output"
+    out_dir.mkdir(parents=True, exist_ok=True)
+    rendered_file = out_dir / "hasil.mp4"
+    rendered_file.write_bytes(b"mp4-dummy")
+
+    with engine.begin() as conn:
+        conn.execute(
+            text(
+                "INSERT INTO source_streams (id, source_type, platform, source_url, title, status) "
+                "VALUES (1, 'vod_url', 'youtube', 'https://youtu.be/uji', 'Stream Uji', 'ready')"
+            )
+        )
+        conn.execute(
+            text(
+                "INSERT INTO clips (id, source_stream_id, origin, status, start_ms, end_ms, "
+                "layout_preset_id, subtitle_style_id, output_video_path) VALUES "
+                "(1, 1, 'auto', 'rendered', 0, 20000, 1, 1, :mp4), "
+                "(2, 1, 'auto', 'approved', 0, 20000, 1, 1, NULL)"
+            ),
+            {"mp4": str(rendered_file)},
+        )
+
+    # Klip belum dirender & ID tidak ada ditolak 404; payload tanpa clip_id ditolak 400
+    assert api.post("/api/v1/system/open-folder", json={"target": "clip", "clip_id": 2}).status_code == 404
+    assert api.post("/api/v1/system/open-folder", json={"target": "clip", "clip_id": 999}).status_code == 404
+    bad = api.post("/api/v1/system/open-folder", json={"target": "clip"})
+    assert bad.status_code == 400 and bad.json()["error"]["code"] == "VALIDATION_ERROR"
+
+    # Dalam mode fake, open-folder tetap 200 tanpa memunculkan proses file manager OS
+    monkeypatch.setattr(subprocess, "Popen", lambda *a, **k: pytest.fail("Popen tidak boleh dipanggil di mode fake"))
+    assert api.post("/api/v1/system/open-folder", json={"target": "clip", "clip_id": 1}).json() == {"opened": True}
+
+    # Dalam mode real, perintah OS dipanggil lewat _spawn_file_manager
+    monkeypatch.setenv("KLIPIN_PROVIDERS", "real")
+    get_config.cache_clear()
+    calls: list[list[str]] = []
+    monkeypatch.setattr(system, "_spawn_file_manager", calls.append)
+
+    r_clip = api.post("/api/v1/system/open-folder", json={"target": "clip", "clip_id": 1})
+    assert r_clip.status_code == 200 and r_clip.json() == {"opened": True}
+    assert len(calls) == 1 and str(rendered_file.resolve()) in calls[0][-1]
+
+    r_out = api.post("/api/v1/system/open-folder", json={"target": "output"})
+    assert r_out.status_code == 200 and r_out.json() == {"opened": True}
+    assert len(calls) == 2 and calls[1][-1] == str(out_dir.resolve())
+
+    # Target stream: 404 jika folder stream belum ada, 200 setelah ada
+    assert api.post("/api/v1/system/open-folder", json={"target": "stream", "stream_id": 1}).status_code == 404
+    stream_dir = home / "streams" / "1"
+    stream_dir.mkdir(parents=True)
+    r_stream = api.post("/api/v1/system/open-folder", json={"target": "stream", "stream_id": 1})
+    assert r_stream.status_code == 200 and r_stream.json() == {"opened": True}
+    assert len(calls) == 3 and calls[2][-1] == str(stream_dir.resolve())
