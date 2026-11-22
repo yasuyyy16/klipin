@@ -10,7 +10,7 @@ from typing import Any
 from sqlalchemy import Connection, func, select, text
 from sqlalchemy.orm import Session
 
-from klipin import app_settings, layouts
+from klipin import app_settings, layouts, render_manifest
 from klipin.api.errors import ApiError
 from klipin.db.models import Clip, Job, LayoutPreset, SourceStream, SubtitleStyle, utcnow
 
@@ -58,17 +58,17 @@ def _uploads(session: Session, clip_ids: list[int]) -> dict[int, list[dict]]:
     return out
 
 
-def summary(c: Clip, uploads: list[dict]) -> dict[str, Any]:
+def summary(c: Clip, uploads: list[dict], conn: Connection | None = None) -> dict[str, Any]:
     return {"id": c.id, "source_stream_id": c.source_stream_id, "origin": c.origin,
             "status": c.status, "start_ms": c.start_ms, "end_ms": c.end_ms,
             "duration_ms": c.end_ms - c.start_ms, "score": c.score,
             "score_partial": bool(c.score_partial), "category": c.category, "reason": c.reason,
             "title": c.title, "layout_preset_id": c.layout_preset_id,
-            "needs_rerender": needs_rerender(c), "uploads": uploads}
+            "needs_rerender": needs_rerender(c, conn), "uploads": uploads}
 
 
-def needs_rerender(c: Clip) -> bool:
-    return c.output_video_path is not None and c.status != "rendered"
+def needs_rerender(c: Clip, conn: Connection | None = None) -> bool:
+    return render_manifest.is_rerender_needed(conn, c)
 
 
 def list_clips(session: Session, stream_id: int, statuses: list[str] | None, sort: str,
@@ -82,13 +82,15 @@ def list_clips(session: Session, stream_id: int, statuses: list[str] | None, sor
              else (Clip.score.desc().nulls_last(), Clip.start_ms, Clip.id))
     items = list(session.scalars(query.order_by(*order).limit(limit).offset(offset)))
     uploads = _uploads(session, [c.id for c in items])
-    return [summary(c, uploads[c.id]) for c in items], total
+    conn = session.connection()
+    return [summary(c, uploads[c.id], conn) for c in items], total
 
 
 def detail(session: Session, c: Clip) -> dict[str, Any]:
     stream = session.get(SourceStream, c.source_stream_id)
     preset = session.get(LayoutPreset, c.layout_preset_id)
-    source, regions = layouts.effective_regions(session.connection(), c.id)
+    conn = session.connection()
+    source, regions = layouts.effective_regions(conn, c.id)
     language = stream.detected_language
     languages = ["source"] + (["id"] if language and language != "id" else [])
     output = None
@@ -96,7 +98,7 @@ def detail(session: Session, c: Clip) -> dict[str, Any]:
         output = {"video_url": f"/api/v1/media/clips/{c.id}/video",
                   "srt_url": f"/api/v1/media/clips/{c.id}/srt", "rendered_at": c.rendered_at}
     return {
-        **summary(c, _uploads(session, [c.id])[c.id]),
+        **summary(c, _uploads(session, [c.id])[c.id], conn),
         "score_breakdown": {"audio": c.score_audio, "chat": c.score_chat, "llm": c.score_llm,
                             "partial": bool(c.score_partial)},
         "layout_preset": {"id": preset.id, "code": preset.code, "params": preset.params or {}},
@@ -104,7 +106,7 @@ def detail(session: Session, c: Clip) -> dict[str, Any]:
         "subtitle_style_id": c.subtitle_style_id, "subtitle_language": c.subtitle_language,
         "available_languages": languages, "detected_language": language,
         "subtitle_overrides": c.subtitle_overrides, "translated_lines": c.translated_lines,
-        "render_error": c.render_error, "output": output,
+        "render_error": c.render_error, "render_manifest": c.render_manifest, "output": output,
     }
 
 
@@ -303,7 +305,8 @@ def render_clip(session: Session, clip_id: int) -> tuple[Clip, Job, bool]:
     active = _active_render_job(session, clip.id)
     if active is not None:
         return clip, active, False
-    if clip.status not in ("approved", "render_failed"):
+    can_rerender = clip.status == "rendered" and needs_rerender(clip, session.connection())
+    if clip.status not in ("approved", "render_failed") and not can_rerender:
         raise ApiError(409, "INVALID_STATE", MSG_APPROVE_FIRST)
     stream = get_stream(session, clip.source_stream_id)
     if stream.source_deleted_at:
@@ -330,18 +333,20 @@ def render_clip(session: Session, clip_id: int) -> tuple[Clip, Job, bool]:
 
 
 def render_approved(session: Session, stream_id: int) -> dict[str, Any]:
-    """Antrekan render final untuk seluruh Klip `approved`/`render_failed` di Stream Sumber."""
+    """Antrekan render final untuk seluruh Klip `approved`/`render_failed`/butuh render ulang."""
     stream = get_stream(session, stream_id)
-    targets = list(
+    conn = session.connection()
+    candidates = list(
         session.scalars(
             select(Clip)
             .where(
                 Clip.source_stream_id == stream_id,
-                Clip.status.in_(("approved", "render_failed")),
+                Clip.status.in_(("approved", "render_failed", "rendered")),
             )
             .order_by(Clip.score.desc().nulls_last(), Clip.start_ms, Clip.id)
         )
     )
+    targets = [c for c in candidates if c.status != "rendered" or needs_rerender(c, conn)]
     if stream.source_deleted_at:
         return {
             "jobs": [],

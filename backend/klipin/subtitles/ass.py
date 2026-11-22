@@ -1,8 +1,10 @@
-"""Generator file Advanced SubStation Alpha (.ass) untuk render FFmpeg libass (FR-017, ADR-005)."""
+"""Generator file Advanced SubStation Alpha (.ass) memakai pysubs2 untuk render FFmpeg libass (FR-017, ADR-005)."""
 
 from collections.abc import Mapping, Sequence
 from pathlib import Path
 from typing import Any
+
+import pysubs2
 
 from klipin.config import ROOT_DIR
 from klipin.subtitles.build import ClipLike, StyleLike, SubtitleLine
@@ -21,16 +23,24 @@ def _attr(obj: StyleLike | Mapping[str, Any] | ClipLike, key: str) -> Any:
     return obj[key] if isinstance(obj, Mapping) else getattr(obj, key)
 
 
-def hex_to_ass_color(hex_color: str, *, inline: bool = False) -> str:
-    """Konversi warna hex `#RRGGBB` ke format BGR ASS (`&H00BBGGRR` atau `&HBBGGRR&`)."""
+def _rgb_from_hex(hex_color: str) -> tuple[int, int, int]:
     raw = hex_color.strip().lstrip("#")
     if len(raw) != 6:
         raise ValueError(f"Format warna hex tidak valid: {hex_color!r}")
-    int(raw, 16)
-    rr, gg, bb = raw[0:2].upper(), raw[2:4].upper(), raw[4:6].upper()
+    return int(raw[0:2], 16), int(raw[2:4], 16), int(raw[4:6], 16)
+
+
+def _pysubs2_color(hex_color: str, alpha: int = 0) -> pysubs2.Color:
+    r, g, b = _rgb_from_hex(hex_color)
+    return pysubs2.Color(r, g, b, alpha)
+
+
+def hex_to_ass_color(hex_color: str, *, inline: bool = False) -> str:
+    """Konversi warna hex `#RRGGBB` ke format BGR ASS (`&H00BBGGRR` atau `&HBBGGRR&`)."""
+    r, g, b = _rgb_from_hex(hex_color)
     if inline:
-        return f"&H{bb}{gg}{rr}&"
-    return f"&H00{bb}{gg}{rr}"
+        return f"&H{b:02X}{g:02X}{r:02X}&"
+    return f"&H00{b:02X}{g:02X}{r:02X}"
 
 
 def format_timestamp(ms: int) -> str:
@@ -97,7 +107,7 @@ def to_ass(
     clip_start_ms: int = 0,
     mode: str | None = None,
 ) -> str:
-    """Konversi baris subtitle Klip ke dokumen ASS lengkap pada kanvas 1080×1920."""
+    """Konversi baris subtitle Klip ke dokumen ASS memakai pysubs2 pada kanvas 1080×1920."""
     actual_mode = mode or str(_attr(style, "mode"))
     font_family = str(_attr(style, "font_family"))
     font_size = int(_attr(style, "font_size"))
@@ -111,38 +121,33 @@ def to_ass(
     y_pos = round(PLAY_RES_Y * position_pct / 100)
     margin_v = max(0, PLAY_RES_Y - y_pos)
 
-    primary_style = hex_to_ass_color(primary_hex)
-    secondary_style = hex_to_ass_color(highlight_hex)
-    outline_style = hex_to_ass_color(outline_hex)
     primary_inline = hex_to_ass_color(primary_hex, inline=True)
     highlight_inline = hex_to_ass_color(highlight_hex, inline=True)
 
-    header = [
-        "[Script Info]",
-        "ScriptType: v4.00+",
-        f"PlayResX: {PLAY_RES_X}",
-        f"PlayResY: {PLAY_RES_Y}",
-        "WrapStyle: 2",
-        "ScaledBorderAndShadow: yes",
-        "",
-        "[V4+ Styles]",
-        (
-            "Format: Name, Fontname, Fontsize, PrimaryColour, SecondaryColour, "
-            "OutlineColour, BackColour, Bold, Italic, Underline, StrikeOut, ScaleX, "
-            "ScaleY, Spacing, Angle, BorderStyle, Outline, Shadow, Alignment, "
-            "MarginL, MarginR, MarginV, Encoding"
-        ),
-        (
-            f"Style: Default,{font_family},{font_size},{primary_style},{secondary_style},"
-            f"{outline_style},&H80000000,-1,0,0,0,100,100,0,0,1,{outline_width},0,2,"
-            f"60,60,{margin_v},1"
-        ),
-        "",
-        "[Events]",
-        "Format: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text",
-    ]
+    subs = pysubs2.SSAFile()
+    subs.info["WrapStyle"] = "2"
+    subs.info["ScaledBorderAndShadow"] = "yes"
+    subs.info["PlayResX"] = str(PLAY_RES_X)
+    subs.info["PlayResY"] = str(PLAY_RES_Y)
 
-    events: list[str] = []
+    subs.styles["Default"] = pysubs2.SSAStyle(
+        fontname=font_family,
+        fontsize=font_size,
+        primarycolor=_pysubs2_color(primary_hex),
+        secondarycolor=_pysubs2_color(highlight_hex),
+        outlinecolor=_pysubs2_color(outline_hex),
+        backcolor=pysubs2.Color(0, 0, 0, 128),
+        bold=True,
+        borderstyle=1,
+        outline=float(outline_width),
+        shadow=0.0,
+        alignment=pysubs2.Alignment.BOTTOM_CENTER,
+        marginl=60,
+        marginr=60,
+        marginv=margin_v,
+        encoding=1,
+    )
+
     pos_tag = f"{{\\an5\\pos({PLAY_RES_X // 2},{y_pos})}}"
 
     for line in lines:
@@ -171,17 +176,21 @@ def to_ass(
                     uppercase,
                     y_pos,
                 )
-                events.append(
-                    f"Dialogue: 0,{format_timestamp(start_rel)},{format_timestamp(end_rel)},"
-                    f"Default,,0,0,0,,{text}"
+                subs.events.append(
+                    pysubs2.SSAEvent(start=start_rel, end=end_rel, style="Default", text=text)
                 )
         else:
             start_rel = max(0, int(line.start_ms) - int(clip_start_ms))
             end_rel = max(start_rel + 10, int(line.end_ms) - int(clip_start_ms))
             rendered_text = _format_word(line.text, uppercase)
-            events.append(
-                f"Dialogue: 0,{format_timestamp(start_rel)},{format_timestamp(end_rel)},"
-                f"Default,,0,0,0,,{pos_tag}{rendered_text}"
+            subs.events.append(
+                pysubs2.SSAEvent(
+                    start=start_rel,
+                    end=end_rel,
+                    style="Default",
+                    text=f"{pos_tag}{rendered_text}",
+                )
             )
 
-    return "\n".join(header + events) + "\n"
+    rendered = subs.to_string("ass")
+    return rendered if rendered.endswith("\n") else rendered + "\n"

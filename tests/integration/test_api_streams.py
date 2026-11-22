@@ -253,10 +253,10 @@ def seeded(engine, tmp_path):
             "NULL, 0, '2026-11-02T00:00:00Z')")
         conn.exec_driver_sql(
             "INSERT INTO clips (source_stream_id, origin, status, start_ms, end_ms, "
-            "layout_preset_id, subtitle_style_id, output_video_path) VALUES "
-            "(1, 'auto', 'candidate', 0, 30000, 1, 1, NULL), "
-            "(1, 'auto', 'candidate', 40000, 70000, 1, 1, NULL), "
-            f"(1, 'auto', 'rendered', 80000, 110000, 1, 1, '{out}')")
+            "layout_preset_id, subtitle_style_id, output_video_path, render_manifest) VALUES "
+            "(1, 'auto', 'candidate', 0, 30000, 1, 1, NULL, NULL), "
+            "(1, 'auto', 'candidate', 40000, 70000, 1, 1, NULL, NULL), "
+            f"(1, 'auto', 'rendered', 80000, 110000, 1, 1, '{out}', '{{\"manifest_version\":1}}')")
         conn.exec_driver_sql("INSERT INTO jobs (job_type, source_stream_id, status, progress_pct)"
                              " VALUES ('download', 2, 'running', 40)")
     return engine

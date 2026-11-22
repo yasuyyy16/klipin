@@ -120,7 +120,7 @@
   - Selesai jika: TC-037–TC-040, TC-067 lulus; NFR-002 diukur.
 - [x] **T-047** Render pratinjau `purpose=preview` (5 detik, Job ringan, tidak mengubah status, TIDAK menulis Manifest Render, menimpa pratinjau lama) + `POST /clips/{id}/preview-render`, `GET /media/clips/{id}/preview`; tombol di P-05. _(FR-017)_
   - Selesai jika: TC-065 lulus.
-- [ ] **T-063** [P] Perintah dev `uv run klipin qa-sheet <clip_id>` yang membuat dua gambar di `{KLIPIN_HOME}/qa/`: (1) kontak sheet FFmpeg 1 frame/detik ditambah frame ±100 ms di sekitar setiap pergantian baris subtitle dan pergantian crop/layout; (2) versi yang diperkecil ke 360×640 untuk cek keterbacaan di HP. _(FR-017, FR-018)_
+- [x] **T-063** [P] Perintah dev `uv run klipin qa-sheet <clip_id>` yang membuat dua gambar di `{KLIPIN_HOME}/qa/`: (1) kontak sheet FFmpeg 1 frame/detik ditambah frame ±100 ms di sekitar setiap pergantian baris subtitle dan pergantian crop/layout; (2) versi yang diperkecil ke 360×640 untuk cek keterbacaan di HP. _(FR-017, FR-018)_
   - Selesai jika: perintah menghasilkan kedua file untuk Klip `rendered` dan memberi pesan error jelas untuk Klip yang belum dirender (TC-068, TC-069 lulus).
 - [x] **T-048** [P] `POST /system/open-folder` (Explorer/Finder) + tombol "Buka folder" & "Unduh MP4/.srt" di P-04. _(FR-018, FR-025)_
   - Selesai jika: TC-066 lulus.

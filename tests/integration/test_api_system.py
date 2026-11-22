@@ -94,11 +94,11 @@ def test_tc066_open_folder_for_rendered_and_unrendered_clip(api, engine, home, m
         conn.execute(
             text(
                 "INSERT INTO clips (id, source_stream_id, origin, status, start_ms, end_ms, "
-                "layout_preset_id, subtitle_style_id, output_video_path) VALUES "
-                "(1, 1, 'auto', 'rendered', 0, 20000, 1, 1, :mp4), "
-                "(2, 1, 'auto', 'approved', 0, 20000, 1, 1, NULL)"
+                "layout_preset_id, subtitle_style_id, output_video_path, render_manifest) VALUES "
+                "(1, 1, 'auto', 'rendered', 0, 20000, 1, 1, :mp4, :rm), "
+                "(2, 1, 'auto', 'approved', 0, 20000, 1, 1, NULL, NULL)"
             ),
-            {"mp4": str(rendered_file)},
+            {"mp4": str(rendered_file), "rm": '{"manifest_version":1}'},
         )
 
     # Klip belum dirender & ID tidak ada ditolak 404; payload tanpa clip_id ditolak 400

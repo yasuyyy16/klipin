@@ -154,9 +154,10 @@ def test_tc026_rescore_replaces_candidates_only(api, db, monkeypatch):
                      {"i": original[0].id})
         conn.execute(text(
             "INSERT INTO clips (id, source_stream_id, origin, status, start_ms, end_ms, "
-            "layout_preset_id, subtitle_style_id, output_video_path) VALUES "
-            "(900, 1, 'live_marker', 'candidate', 100000, 130000, 1, 1, NULL), "
-            "(901, 1, 'auto', 'rendered', 1200000, 1230000, 1, 1, 'x.mp4')"))
+            "layout_preset_id, subtitle_style_id, output_video_path, render_manifest) VALUES "
+            "(900, 1, 'live_marker', 'candidate', 100000, 130000, 1, 1, NULL, NULL), "
+            "(901, 1, 'auto', 'rendered', 1200000, 1230000, 1, 1, 'x.mp4', :rm)"),
+            {"rm": '{"manifest_version":1}'})
         conn.execute(text("UPDATE settings SET value = '{\"audio\": 0.6, \"chat\": 0.2, "
                           "\"llm\": 0.2}' WHERE key = 'score_weights'"))
     kept_before = q(db, "SELECT id, status, start_ms, end_ms FROM clips WHERE id IN (:a, 900, 901)",

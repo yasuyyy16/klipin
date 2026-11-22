@@ -196,6 +196,7 @@ class Clip(Base):
     output_srt_path: Mapped[str | None] = mapped_column(Text)
     rendered_at: Mapped[str | None] = mapped_column(Text)
     render_error: Mapped[str | None] = mapped_column(Text)
+    render_manifest: Mapped[Any] = mapped_column(JsonText, nullable=True)
     created_at: Mapped[str] = created()
     updated_at: Mapped[str] = updated()
 

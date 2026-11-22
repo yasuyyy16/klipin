@@ -33,13 +33,15 @@ def setup_rendered(engine, home):
         conn.execute(
             text(
                 "INSERT INTO clips (id, source_stream_id, origin, status, start_ms, end_ms, "
-                "layout_preset_id, subtitle_style_id, title, output_video_path, output_srt_path, rendered_at) "
+                "layout_preset_id, subtitle_style_id, title, output_video_path, output_srt_path, "
+                "rendered_at, render_manifest) "
                 "VALUES "
-                "(1, 1, 'auto', 'rendered', 0, 30000, 1, 2, 'Jumpscare Brutal', :mp4, :srt, '2026-11-22T00:00:00Z'), "
-                "(2, 1, 'auto', 'approved', 30000, 60000, 1, 2, 'Klip Disetujui', NULL, NULL, NULL), "
-                "(3, 1, 'auto', 'candidate', 60000, 85000, 1, 2, 'Klip Kandidat', NULL, NULL, NULL)"
+                "(1, 1, 'auto', 'rendered', 0, 30000, 1, 2, 'Jumpscare Brutal', :mp4, :srt, "
+                "'2026-11-22T00:00:00Z', :rm), "
+                "(2, 1, 'auto', 'approved', 30000, 60000, 1, 2, 'Klip Disetujui', NULL, NULL, NULL, NULL), "
+                "(3, 1, 'auto', 'candidate', 60000, 85000, 1, 2, 'Klip Kandidat', NULL, NULL, NULL, NULL)"
             ),
-            {"mp4": str(mp4), "srt": str(srt)},
+            {"mp4": str(mp4), "srt": str(srt), "rm": '{"manifest_version":1}'},
         )
     return engine, mp4, srt
 

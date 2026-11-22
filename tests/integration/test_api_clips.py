@@ -44,11 +44,13 @@ def db(engine):
         for cid, origin, status, a, b, score in rows:
             conn.execute(text(
                 "INSERT INTO clips (id, source_stream_id, origin, status, start_ms, end_ms, score, "
-                "layout_preset_id, subtitle_style_id, output_video_path, rendered_at, title) "
-                "VALUES (:id, 1, :o, :st, :a, :b, :sc, 1, 1, :out, :ra, 'Judul')"),
+                "layout_preset_id, subtitle_style_id, output_video_path, rendered_at, "
+                "render_manifest, title) "
+                "VALUES (:id, 1, :o, :st, :a, :b, :sc, 1, 1, :out, :ra, :rm, 'Judul')"),
                 {"id": cid, "o": origin, "st": status, "a": a, "b": b, "sc": score,
                  "out": "x.mp4" if status == "rendered" else None,
-                 "ra": "2026-11-21T00:00:00Z" if status == "rendered" else None})
+                 "ra": "2026-11-21T00:00:00Z" if status == "rendered" else None,
+                 "rm": '{"manifest_version":1}' if status == "rendered" else None})
         conn.execute(text("INSERT INTO transcription_chunks (id, source_stream_id, chunk_index, "
                           "start_ms, end_ms, status) VALUES (1, 1, 0, 0, 600000, 'done')"))
         for sid, a, b, words in [(1, 10_000, 14_000, ["gua", "kaget", "banget"]),

@@ -1,4 +1,4 @@
-"""CLI `klipin`: start | api | worker | doctor | update-ytdlp."""
+"""CLI `klipin`: start | api | worker | doctor | update-ytdlp | qa-sheet."""
 
 import argparse
 import socket
@@ -117,6 +117,27 @@ def cmd_update_ytdlp(args: argparse.Namespace) -> int:
     return 0
 
 
+def cmd_qa_sheet(args: argparse.Namespace) -> int:
+    from klipin.config import get_config
+    from klipin.db.backup import prepare_database
+    from klipin.db.session import make_engine
+    from klipin.qa_sheet import QaSheetError, generate_qa_sheets
+
+    cfg = get_config()
+    eng = make_engine(cfg.klipin_home)
+    try:
+        prepare_database(eng, cfg.klipin_home)
+        res = generate_qa_sheets(eng, cfg.klipin_home, args.clip_id)
+    except QaSheetError as exc:
+        print(str(exc), file=sys.stderr)
+        return 1
+    finally:
+        eng.dispose()
+    print(f"Kontak sheet: {res.contact_sheet_path}")
+    print(f"Pratinjau HP (360x640): {res.mobile_path}")
+    return 0
+
+
 def build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(prog="klipin", description="Klipin: livestream ke klip 9:16")
     sub = parser.add_subparsers(dest="command", required=True, metavar="PERINTAH")
@@ -127,6 +148,9 @@ def build_parser() -> argparse.ArgumentParser:
     sub.add_parser("worker", help="jalankan Worker saja").set_defaults(func=cmd_worker)
     sub.add_parser("doctor", help="cek prasyarat").set_defaults(func=cmd_doctor)
     sub.add_parser("update-ytdlp", help="perbarui yt-dlp").set_defaults(func=cmd_update_ytdlp)
+    qa = sub.add_parser("qa-sheet", help="buat kontak sheet & pratinjau 360x640 Klip rendered")
+    qa.add_argument("clip_id", type=int, help="ID Klip yang sudah dirender")
+    qa.set_defaults(func=cmd_qa_sheet)
     return parser
 
 

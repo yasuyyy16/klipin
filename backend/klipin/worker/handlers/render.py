@@ -14,7 +14,7 @@ from typing import Any
 import cv2
 from sqlalchemy import Connection, text
 
-from klipin import app_settings, layouts, subtitles
+from klipin import app_settings, layouts, render_manifest, subtitles
 from klipin.config import get_config
 from klipin.db.models import utcnow
 from klipin.layout import crop_path
@@ -378,12 +378,24 @@ def run(ctx: JobContext) -> None:
         out_srt.write_text(srt_text, encoding="utf-8")
         with ctx.engine.begin() as conn:
             now = utcnow()
+            manifest = render_manifest.build_manifest(
+                conn,
+                int(clip["id"]),
+                rendered_at=now,
+                duration_ms=duration_ms,
+            )
             conn.execute(
                 text(
                     "UPDATE clips SET status = 'rendered', output_video_path = :mp4, "
                     "output_srt_path = :srt, rendered_at = :now, render_error = NULL, "
-                    "updated_at = :now WHERE id = :id"
+                    "render_manifest = :manifest, updated_at = :now WHERE id = :id"
                 ),
-                {"mp4": str(out_mp4), "srt": str(out_srt), "now": now, "id": clip["id"]},
+                {
+                    "mp4": str(out_mp4),
+                    "srt": str(out_srt),
+                    "now": now,
+                    "manifest": json.dumps(manifest, ensure_ascii=False),
+                    "id": clip["id"],
+                },
             )
     ctx.progress(100, "Selesai")

@@ -108,12 +108,14 @@ CREATE TABLE clips (
   output_srt_path     TEXT,
   rendered_at         TEXT,
   render_error        TEXT,
+  render_manifest     TEXT CHECK (render_manifest IS NULL OR json_valid(render_manifest)),
   created_at          TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%SZ','now')),
   updated_at          TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%SZ','now')),
   -- BR-004: durasi 15–90 detik wajib untuk status setelah review
   CHECK (status IN ('candidate','rejected') OR (end_ms - start_ms) BETWEEN 15000 AND 90000),
   CHECK (origin = 'live_marker' OR live_marker_id IS NULL),
-  CHECK (status <> 'rendered' OR output_video_path IS NOT NULL)
+  CHECK (status <> 'rendered' OR output_video_path IS NOT NULL),
+  CHECK (status <> 'rendered' OR render_manifest IS NOT NULL)
 );
 CREATE INDEX ix_clips_stream ON clips(source_stream_id, status, score DESC);
 CREATE INDEX ix_clips_preset ON clips(layout_preset_id);

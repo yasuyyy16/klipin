@@ -4,21 +4,21 @@ Dibaca agent sebelum melanjutkan task di device mana pun. Riwayat percakapan dan
 tidak ikut ter-clone, jadi semua yang penting dicatat di sini. Spesifikasi di `docs/spec/`
 tetap sumber kebenaran; file ini hanya mencatat hal yang belum (atau tidak) masuk ke sana.
 
-Terakhir diperbarui: 2026-11-22, setelah T-051.
+Terakhir diperbarui: 2026-11-22, setelah T-063 (termasuk penyelarasan pysubs2 & Manifest Render).
 
 ## Posisi kerja
 
-- Fase 0 (T-001–T-007), Fase 1 (T-008–T-020), Fase 2 MVP-1 (T-021–T-050), dan T-051 (Fase 3) selesai; Checkpoint 0, 1, dan 2 lulus.
+- Fase 0 (T-001–T-007), Fase 1 (T-008–T-020), Fase 2 MVP-1 (T-021–T-050, T-063), dan T-051 (Fase 3) selesai; Checkpoint 0, 1, dan 2 lulus.
 - Task berikutnya: **T-052** (Penanda Live: `POST /streams/{id}/markers`, `PATCH /markers/{id}`, `GET /streams/{id}/markers`, Klip `live_marker` + Job `transcribe` rentang `is_heavy=0`).
 - Satu commit per task, format `T-0xx: ringkasan`. CI GitHub Actions (ubuntu + windows) wajib hijau.
-- Tes: `KLIPIN_PROVIDERS=fake uv run pytest` (457 tes setelah T-051); frontend `pnpm lint && pnpm build`.
+- Tes: `KLIPIN_PROVIDERS=fake uv run pytest` (461 tes setelah T-063); frontend `pnpm lint && pnpm build`.
 
 ## Keputusan di luar spesifikasi
 
 Keputusan baru dicatat di sini dengan status **Menunggu** (jangan diubah tanpa bertanya).
 Setelah pemilik menyetujui, isinya dipindah ke dokumen spesifikasi terkait (bagian
 "Keputusan implementasi", versi naik + baris Riwayat Perubahan) dan baris di sini tinggal
-indeks. Per 2026-11-22 keputusan #1–#35 sudah disetujui; #36–#46 berstatus **Menunggu**; nomor berikutnya: #47.
+indeks. Per 2026-11-22 keputusan #1–#35 sudah disetujui; #36–#47 berstatus **Menunggu**; nomor berikutnya: #48.
 
 | # | Ringkas | Status |
 |---|---|---|
@@ -68,6 +68,7 @@ indeks. Per 2026-11-22 keputusan #1–#35 sudah disetujui; #36–#46 berstatus *
 | 44 | Dialog unggah & Paket Unggah manual (`publishing/manual.py`, `api/schemas/uploads.py`, `api/routes/uploads.py`, `api/app.py`): `GET /clips/{id}/upload-dialog` mengembalikan seluruh 4 platform dengan `limits` (`caption_max`, khusus YouTube `title_max`) serta fallback draf template ketika `clip.caption_drafts` belum dibuat T-056 (`#shorts` default untuk YouTube); `POST /clips/{id}/uploads` menyalin fallback draf bila `title`/`caption`/`hashtags` dihilangkan, melakukan `session.flush()` per baris agar aman dari batasan sentinel SQLAlchemy 2.0 saat multi-insert `pk()` `nullable=True`, memaksa `visibility=None` pada mode `manual` (CHECK SQLite), memperbarui `clip.caption_drafts`, dan menyisipkan `{kanal}`/`{Kanal}` pada `settings.caption_templates` ke `package.caption_full`; `DELETE /uploads/{id}` mensyaratkan `?confirm=true` untuk status `uploaded` dan menolak `auto` `pending`/`uploading` dengan `409 INVALID_STATE` | Menunggu |
 | 45 | P-08 Dialog Unggah manual & P-07 Tab Caption (`publishing/manual.py`, `api/uploads.ts`, `api/settings.ts`, `UploadDialog.tsx`, `P07Pengaturan.tsx`, `P04ReviewKlip.tsx`): `GET /clips/{id}/upload-dialog` menyertakan `caption_templates` (sudah substitusi `{kanal}`) dan `manual_upload_urls`; fallback salin clipboard di dalam modal `<dialog>` memasang `<textarea>` sementara di dalam elemen `<dialog>` aktif agar tidak terhalang focus trap `showModal()`; hapus riwayat `uploaded` memakai konfirmasi 2 langkah sebaris (tanpa modal bersarang); tombol `Otomatis` nonaktif menautkan `#/settings` selama tab `Akun Unggah` ditunda ke v1.1 | Menunggu |
 | 46 | Rekam live (`worker/handlers/record_live.py`, `media/ytdlp.py`, `media/fake.py`, `media/probe.py`, `streams.py`, `jobs.py`, `api/routes/streams.py`, `api/routes/media.py`, `api/routes/events.py`): `record_live` menyaring segmen hulu per ambang `0.85 * live_segment_seconds` ke `.ts` lokal via FFmpeg (URI `file:` diubah ke path POSIX agar aman di Windows) dan menulis playlist sementara `segments/live.m3u8` secara atomik; `POST /streams/{id}/stop` serta `POST /jobs/{id}/cancel` pada Job `record_live` yang berjalan menandai `checkpoint.stop_requested = true` tanpa mematikan `cancel_event` agar segmen tetap digabung ke `source.mp4`, folder `segments/` dikosongkan (`NFR-011`), dan pipeline lanjut ke `processing`; putus >= 60 detik bila sudah ada segmen ikut menggabungkan segmen tersimpan; `GET /media/streams/{id}/live.m3u8` meneruskan token query `?t=` ke URL segmen dan `ChangeTracker` mengirim `live.position` dari `checkpoint` selama `ended` bernilai salah | Menunggu |
+| 47 | Penyelarasan pysubs2, Manifest Render & QA kontak sheet (`subtitles/ass.py`, `render_manifest.py`, `clips.py`, `worker/handlers/render.py`, `qa_sheet.py`, `__main__.py`): `render_manifest` disimpan pada `0001_schema.sql` + `models.py`; `is_rerender_needed` mengabaikan perbandingan hash bila `source_deleted_at` sudah terisi atau baris lama belum punya `input_hash`; `render_clip` dan `render_approved` menerima Klip `rendered` bila `needs_rerender = true`; perintah CLI `klipin qa-sheet <clip_id>` membuat engine DB terpisah (langsung `dispose()`) lalu mengekstrak tile `270x480` (maks 6 kolom) lewat seek FFmpeg dan `scale` + `tile` (tanpa ketergantungan `drawtext`) serta gambar `360x640` pada titik tengah baris subtitle pertama ke `{KLIPIN_HOME}/qa/clip_{id}_contact_sheet.png` dan `clip_{id}_mobile_360x640.png` (dengan deduplikasi stempel waktu dalam jarak 40 ms) | Menunggu |
 
 ## Sengaja ditunda ke task tertentu
 

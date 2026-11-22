@@ -35,9 +35,10 @@ def base_rows(engine):
 
 def insert_clip(engine, status, start_ms, end_ms, clip_id=None):
     run(engine, "INSERT INTO clips (id, source_stream_id, origin, status, start_ms, end_ms, "
-                "layout_preset_id, subtitle_style_id, output_video_path) "
-                "VALUES (?, 1, 'auto', ?, ?, ?, 1, 1, ?)",
-        clip_id, status, start_ms, end_ms, "out.mp4" if status == "rendered" else None)
+                "layout_preset_id, subtitle_style_id, output_video_path, render_manifest) "
+                "VALUES (?, 1, 'auto', ?, ?, ?, 1, 1, ?, ?)",
+        clip_id, status, start_ms, end_ms, "out.mp4" if status == "rendered" else None,
+        '{"manifest_version":1}' if status == "rendered" else None)
 
 
 def test_upgrade_from_zero_creates_all_tables(engine):
@@ -77,6 +78,19 @@ def test_clip_duration_check(base_rows, status, dur_ms, ok):
     else:
         with pytest.raises(IntegrityError):
             insert_clip(base_rows, status, 1_000, 1_000 + dur_ms)
+
+
+def test_clip_render_manifest_check(base_rows):
+    with pytest.raises(IntegrityError):
+        run(base_rows,
+            "INSERT INTO clips (source_stream_id, origin, status, start_ms, end_ms, "
+            "layout_preset_id, subtitle_style_id, output_video_path, render_manifest) "
+            "VALUES (1, 'auto', 'rendered', 0, 30000, 1, 1, 'out.mp4', NULL)")
+    with pytest.raises(IntegrityError):
+        run(base_rows,
+            "INSERT INTO clips (source_stream_id, origin, status, start_ms, end_ms, "
+            "layout_preset_id, subtitle_style_id, output_video_path, render_manifest) "
+            "VALUES (1, 'auto', 'rendered', 0, 30000, 1, 1, 'out.mp4', '{bad json}')")
 
 
 def test_br009_one_active_upload_per_platform(base_rows):

@@ -152,6 +152,13 @@ def test_tc037_render_approved_60s_clip_produces_mp4_and_srt(api, setup_stream, 
 
     detail = api.get("/api/v1/clips/1").json()
     assert detail["status"] == "rendered"
+    assert detail["needs_rerender"] is False
+    assert detail["render_manifest"]["manifest_version"] == 1
+    assert detail["render_manifest"]["output"]["encoder_settings"] == {
+        "video_codec": "libx264",
+        "preset": "veryfast",
+        "audio_codec": "aac",
+    }
     assert detail["render_error"] is None
     assert detail["output"]["video_url"] == "/api/v1/media/clips/1/video"
     assert detail["output"]["srt_url"] == "/api/v1/media/clips/1/srt"
@@ -311,8 +318,8 @@ def test_tc065_preview_render_5s_light_job_keeps_status_and_overwrites(api, setu
     assert v_stream["codec_name"] == "h264" and a_stream["codec_name"] == "aac"
     assert abs(float(info["format"]["duration"]) - 5.0) <= 0.1
 
-    clip_row = q(db, "SELECT status, output_video_path, output_srt_path FROM clips WHERE id = 1")[0]
-    assert clip_row == ("approved", None, None)
+    clip_row = q(db, "SELECT status, output_video_path, output_srt_path, render_manifest FROM clips WHERE id = 1")[0]
+    assert clip_row == ("approved", None, None, None)
 
     media_ok = api.get(f"/api/v1/media/clips/1/preview?t={TOKEN}", headers={"X-Klipin-Token": ""})
     assert media_ok.status_code == 200
@@ -344,3 +351,47 @@ def test_tc065_preview_render_5s_light_job_keeps_status_and_overwrites(api, setu
         conn.execute(text("UPDATE source_streams SET source_deleted_at = '2026-11-22T00:00:00Z' WHERE id = 1"))
     deleted = api.post("/api/v1/clips/1/preview-render", json={"at_ms": 1000})
     assert deleted.status_code == 409 and deleted.json()["error"]["code"] == "SOURCE_DELETED"
+
+
+def test_tc067_render_manifest_and_needs_rerender_when_style_changes(api, setup_stream):
+    db, _ = setup_stream
+
+    # Buat Gaya Subtitle kustom lalu pasang ke Klip 3
+    created_style = api.post(
+        "/api/v1/subtitle-styles",
+        json={"name": "Kustom Manifest", "source_style_id": 2},
+    )
+    assert created_style.status_code == 201
+    style_id = created_style.json()["id"]
+    assert api.patch("/api/v1/clips/3", json={"subtitle_style_id": style_id}).status_code == 200
+
+    # Render final pertama -> manifest tersimpan, needs_rerender=false
+    r1 = api.post("/api/v1/clips/3/render")
+    assert r1.status_code == 202
+    run_job(claim(db, heavy=True))
+
+    d1 = api.get("/api/v1/clips/3").json()
+    assert d1["status"] == "rendered"
+    assert d1["needs_rerender"] is False
+    assert d1["render_manifest"] is not None
+    first_hash = d1["render_manifest"]["input_hash"]
+    assert d1["render_manifest"]["inputs"]["subtitle_style"]["id"] == style_id
+
+    # Ubah Gaya Subtitle yang dipakai -> status Klip tetap rendered, needs_rerender jadi true
+    patched_style = api.patch(f"/api/v1/subtitle-styles/{style_id}", json={"font_size": 76})
+    assert patched_style.status_code == 200
+
+    d2 = api.get("/api/v1/clips/3").json()
+    assert d2["status"] == "rendered"
+    assert d2["needs_rerender"] is True
+
+    # Render ulang -> manifest baru dengan input_hash terbaru, needs_rerender kembali false
+    r2 = api.post("/api/v1/clips/3/render")
+    assert r2.status_code == 202
+    run_job(claim(db, heavy=True))
+
+    d3 = api.get("/api/v1/clips/3").json()
+    assert d3["status"] == "rendered"
+    assert d3["needs_rerender"] is False
+    assert d3["render_manifest"]["input_hash"] != first_hash
+    assert d3["render_manifest"]["inputs"]["subtitle_style"]["font_size"] == 76

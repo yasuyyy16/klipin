@@ -42,10 +42,11 @@ def db(engine):
                                  (13, 1, "rendered"), (20, 2, "candidate"), (30, 3, "candidate")]:
             conn.execute(text(
                 "INSERT INTO clips (id, source_stream_id, origin, status, start_ms, end_ms, "
-                "layout_preset_id, subtitle_style_id, output_video_path) "
-                "VALUES (:id, :s, 'auto', :st, 0, 20000, :p, 1, :out)"),
+                "layout_preset_id, subtitle_style_id, output_video_path, render_manifest) "
+                "VALUES (:id, :s, 'auto', :st, 0, 20000, :p, 1, :out, :rm)"),
                 {"id": cid, "s": sid, "st": status, "p": gaming,
-                 "out": "x.mp4" if status == "rendered" else None})
+                 "out": "x.mp4" if status == "rendered" else None,
+                 "rm": '{"manifest_version":1}' if status == "rendered" else None})
         # override lama di Klip 11 & 12, region deteksi stream A
         for owner, value in (("clip_id", 11), ("clip_id", 12), ("source_stream_id", 1)):
             conn.execute(text(f"INSERT INTO cam_regions ({owner}, role, x, y, w, h) "
