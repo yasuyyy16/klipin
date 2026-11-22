@@ -1,0 +1,38 @@
+"""Endpoint dialog unggah, Paket Unggah manual, mark-posted, & riwayat unggahan (FR-025, FR-026)."""
+
+from fastapi import APIRouter
+
+from klipin.api.deps import DbSession
+from klipin.api.schemas.uploads import CreateUploadsRequest, MarkPostedRequest
+from klipin.publishing import manual
+
+router = APIRouter(prefix="/api/v1", tags=["uploads"])
+
+
+@router.get("/clips/{clip_id}/upload-dialog")
+def get_upload_dialog(clip_id: int, db: DbSession) -> dict:
+    return manual.get_upload_dialog(db, clip_id)
+
+
+@router.post("/clips/{clip_id}/uploads", status_code=201)
+def create_uploads(clip_id: int, body: CreateUploadsRequest, db: DbSession) -> dict:
+    return manual.create_uploads(db, clip_id, [item.model_dump() for item in body.items])
+
+
+@router.get("/clips/{clip_id}/uploads")
+def list_clip_uploads(clip_id: int, db: DbSession) -> dict:
+    return manual.list_clip_uploads(db, clip_id)
+
+
+@router.post("/uploads/{upload_id}/mark-posted")
+def mark_upload_posted(
+    upload_id: int,
+    db: DbSession,
+    body: MarkPostedRequest | None = None,
+) -> dict:
+    return manual.mark_upload_posted(db, upload_id, body.external_url if body is not None else None)
+
+
+@router.delete("/uploads/{upload_id}")
+def delete_upload(upload_id: int, db: DbSession, confirm: bool = False) -> dict:
+    return manual.delete_upload(db, upload_id, confirm=confirm)

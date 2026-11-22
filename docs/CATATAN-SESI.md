@@ -4,21 +4,21 @@ Dibaca agent sebelum melanjutkan task di device mana pun. Riwayat percakapan dan
 tidak ikut ter-clone, jadi semua yang penting dicatat di sini. Spesifikasi di `docs/spec/`
 tetap sumber kebenaran; file ini hanya mencatat hal yang belum (atau tidak) masuk ke sana.
 
-Terakhir diperbarui: 2026-11-22, setelah T-048.
+Terakhir diperbarui: 2026-11-22, setelah T-049.
 
 ## Posisi kerja
 
 - Fase 0 (T-001–T-007) dan Fase 1 (T-008–T-020) selesai; Checkpoint 0 & 1 lulus.
-- Fase 2 dimulai atas permintaan pemilik (2026-11-21). T-021–T-048 selesai; task berikutnya: **T-049** (`GET /clips/{id}/upload-dialog`, `POST /clips/{id}/uploads`, `GET /clips/{id}/uploads`, `POST /uploads/{id}/mark-posted`, `DELETE /uploads/{id}`).
+- Fase 2 dimulai atas permintaan pemilik (2026-11-21). T-021–T-049 selesai; task berikutnya: **T-050** (P-08 Dialog Unggah mode manual, badge unggah di P-04, P-07 tab Caption, toggle Otomatis nonaktif).
 - Satu commit per task, format `T-0xx: ringkasan`. CI GitHub Actions (ubuntu + windows) wajib hijau.
-- Tes: `KLIPIN_PROVIDERS=fake uv run pytest` (446 tes setelah T-048); frontend `pnpm lint && pnpm build`.
+- Tes: `KLIPIN_PROVIDERS=fake uv run pytest` (453 tes setelah T-049); frontend `pnpm lint && pnpm build`.
 
 ## Keputusan di luar spesifikasi
 
 Keputusan baru dicatat di sini dengan status **Menunggu** (jangan diubah tanpa bertanya).
 Setelah pemilik menyetujui, isinya dipindah ke dokumen spesifikasi terkait (bagian
 "Keputusan implementasi", versi naik + baris Riwayat Perubahan) dan baris di sini tinggal
-indeks. Per 2026-11-22 keputusan #1–#35 sudah disetujui; #36–#43 berstatus **Menunggu**; nomor berikutnya: #44.
+indeks. Per 2026-11-22 keputusan #1–#35 sudah disetujui; #36–#44 berstatus **Menunggu**; nomor berikutnya: #45.
 
 | # | Ringkas | Status |
 |---|---|---|
@@ -65,6 +65,7 @@ indeks. Per 2026-11-22 keputusan #1–#35 sudah disetujui; #36–#43 berstatus *
 | 41 | Render `purpose=final` & endpoint media (`worker/handlers/render.py`, `worker/loop.py`, `worker/pipeline.py`, `clips.py`, `api/routes/clips.py`, `api/routes/media.py`, `P04ReviewKlip.tsx`, `P05EditorKlip.tsx`, `test_api_security.py`): kolom JSON mentah (`layout_presets.params`, `clips.subtitle_overrides`, `clips.translated_lines`) didekode saat muat input; preset dinamis (`irl`, `podcast`) menghitung jalur crop dari `FaceDetector` 5 fps dan `transcript_segments` lewat `crop_path`; FFmpeg memakai input seek `-ss`, durasi `-t`, `-movflags +faststart`, dan artifak sementara `.ass`/`_cmd.txt` di subfolder `render/`; file keluaran `{YYYY-MM-DD}_{kanal}_{judul-slug}` ditambah akhiran `_{clip_id}` saat bentrok dan ditulis atomik lewat `.tmp_{job_id}.mp4`; `_finish`/`pipeline.on_failed` menjaga transisi status Klip dengan syarat `WHERE status = 'rendering'`; route uji di `test_api_security.py` dipindah ke `/media/probe` agar tidak bentrok dengan route asli `/media/clips/{id}/video`; pengukuran NFR-002 (10 render 60 dtk 1080x1920 H.264/AAC + ASS + SRT): median keseluruhan 9,86 detik (`gaming` 8,87 detik, `podcast` 10,82 detik, rentang 8,61-11,82 detik) | Menunggu |
 | 42 | Render pratinjau 5 detik (`subtitles/ass.py`, `worker/handlers/render.py`, `clips.py`, `api/routes/clips.py`, `api/routes/media.py`, `api/schemas/jobs.py`, `api/schemas/clips.py`, `api/clips.ts`, `api/jobs.ts`, `P05EditorKlip.tsx`): `POST /clips/{id}/preview-render` menerima `at_ms` opsional (default `clip.start_ms`) yang di-clamp ke `[start_ms, max(start_ms, end_ms - 5000)]`, menolak Klip `rendering` dengan `409 INVALID_STATE` (`MSG_LOCKED`), dan membatalkan Job `preview` `queued` sebelumnya; `JobResponse` menyertakan `preview_at_ms`; `to_ass` melewati baris/kata yang sudah berakhir sebelum `clip_start_ms`; `GET /media/clips/{id}/preview` mengirim `Cache-Control: no-store`; P-05 memutar hasil render `<video>` 9:16 dengan cache-bust `&v={job_id}` dan tombol "Tutup hasil pratinjau" tanpa melepas DOM `Player9x16` | Menunggu |
 | 43 | Buka folder OS & kontrol unduh P-04 (`system.py`, `api/routes/system.py`, `api/clips.ts`, `P04ReviewKlip.tsx`): `file_manager_command` membangun argumen `explorer.exe /select,...` (Windows), `open -R` (macOS), atau `xdg-open` folder induk (Linux); pemanggilan `_spawn_file_manager` dilewati ketika `KLIPIN_PROVIDERS=fake` agar tes otomatis tidak membuka jendela Explorer di desktop; pada P-04 Rincian Klip, tombol `"Unduh MP4"`, `"Unduh .srt"`, dan `"Buka folder"` tampil saat `detail.output !== null` | Menunggu |
+| 44 | Dialog unggah & Paket Unggah manual (`publishing/manual.py`, `api/schemas/uploads.py`, `api/routes/uploads.py`, `api/app.py`): `GET /clips/{id}/upload-dialog` mengembalikan seluruh 4 platform dengan `limits` (`caption_max`, khusus YouTube `title_max`) serta fallback draf template ketika `clip.caption_drafts` belum dibuat T-056 (`#shorts` default untuk YouTube); `POST /clips/{id}/uploads` menyalin fallback draf bila `title`/`caption`/`hashtags` dihilangkan, melakukan `session.flush()` per baris agar aman dari batasan sentinel SQLAlchemy 2.0 saat multi-insert `pk()` `nullable=True`, memaksa `visibility=None` pada mode `manual` (CHECK SQLite), memperbarui `clip.caption_drafts`, dan menyisipkan `{kanal}`/`{Kanal}` pada `settings.caption_templates` ke `package.caption_full`; `DELETE /uploads/{id}` mensyaratkan `?confirm=true` untuk status `uploaded` dan menolak `auto` `pending`/`uploading` dengan `409 INVALID_STATE` | Menunggu |
 
 ## Sengaja ditunda ke task tertentu
 

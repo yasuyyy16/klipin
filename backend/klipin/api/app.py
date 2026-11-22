@@ -18,6 +18,7 @@ from klipin.api.routes import settings as settings_routes
 from klipin.api.routes import streams as streams_routes
 from klipin.api.routes import styles as styles_routes
 from klipin.api.routes import system as system_routes
+from klipin.api.routes import uploads as uploads_routes
 from klipin.api.security import LocalOnlyMiddleware
 from klipin.config import get_config
 
@@ -37,7 +38,7 @@ def create_app(token: str | None = None, dist_dir: Path = DIST_DIR,
     for router in (settings_routes.router, secrets_routes.router, jobs_routes.router,
                    events_routes.router, system_routes.router, streams_routes.router,
                    layouts_routes.router, styles_routes.router, media_routes.router,
-                   clips_routes.router, *routers):
+                   clips_routes.router, uploads_routes.router, *routers):
         app.include_router(router)
 
     @app.get("/", include_in_schema=False)

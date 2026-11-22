@@ -124,7 +124,7 @@
   - Selesai jika: TC-066 lulus.
 
 ### US-017 / US-018 Paket Unggah manual
-- [ ] **T-049** `GET /clips/{id}/upload-dialog` (kesiapan per platform; di MVP `auto_blockers` selalu berisi `PLATFORM_NOT_CONFIGURED` atau `ACCOUNT_NOT_CONNECTED`), `POST /clips/{id}/uploads` (mode `manual`, all-or-nothing, salin draf/teks, template caption), `GET /clips/{id}/uploads`, `POST /uploads/{id}/mark-posted` (validasi domain), `DELETE /uploads/{id}`. _(FR-025, FR-026, BR-007, BR-009, BR-013, BR-014)_
+- [x] **T-049** `GET /clips/{id}/upload-dialog` (kesiapan per platform; di MVP `auto_blockers` selalu berisi `PLATFORM_NOT_CONFIGURED` atau `ACCOUNT_NOT_CONNECTED`), `POST /clips/{id}/uploads` (mode `manual`, all-or-nothing, salin draf/teks, template caption), `GET /clips/{id}/uploads`, `POST /uploads/{id}/mark-posted` (validasi domain), `DELETE /uploads/{id}`. _(FR-025, FR-026, BR-007, BR-009, BR-013, BR-014)_
   - Selesai jika: TC-049–TC-055 lulus.
 - [ ] **T-050** P-08 Dialog Unggah mode manual: centang platform, editor judul/caption/hashtag + penghitung batas, kartu Paket Unggah (unduh, salin caption, buka halaman upload dari `settings.manual_upload_urls`, buka folder, URL + Tandai sudah diposting, batalkan), badge unggah per platform di kartu P-04, P-07 tab Caption (template & URL halaman upload). Toggle Otomatis tampil tetapi nonaktif dengan alasan. _(FR-025, FR-026)_
   - Selesai jika: alur UF-04 cabang manual berjalan end-to-end; teks UI sesuai 08-ui-ux.md §7.
