@@ -14,6 +14,7 @@
 """
 
 import random
+import re
 import subprocess
 from collections import Counter, defaultdict
 from collections.abc import Callable
@@ -42,6 +43,7 @@ OVERLAP_MS = 2_000
 BACKOFF_S = (2.0, 4.0, 8.0)
 JITTER_S = 0.5
 MATCH_TOLERANCE_MS = 300
+SEGMENT_FILE_RE = re.compile(r"^[0-9]{6}\.ts$")
 MSG_NO_SOURCE = "Video sumber tidak tersedia, transkripsi tidak bisa dilakukan."
 MSG_EXTRACT = "Gagal mengekstrak audio dari video sumber."
 
@@ -73,6 +75,70 @@ def plan_chunks(start_ms: int, end_ms: int) -> list[PlannedChunk]:
     return plan
 
 
+def _merge_intervals(intervals: list[tuple[int, int]]) -> list[tuple[int, int]]:
+    if not intervals:
+        return []
+    ordered = sorted(intervals)
+    merged = [ordered[0]]
+    for s, e in ordered[1:]:
+        ps, pe = merged[-1]
+        if s <= pe:
+            merged[-1] = (ps, max(pe, e))
+        else:
+            merged.append((s, e))
+    return merged
+
+
+def plan_uncovered_chunks(
+    start_ms: int,
+    end_ms: int,
+    done_ranges: list[tuple[int, int]],
+) -> list[PlannedChunk]:
+    """Rencanakan potongan hanya untuk rentang yang belum berstatus `done`."""
+    if end_ms <= start_ms:
+        return []
+    base_plan = plan_chunks(start_ms, end_ms)
+    base_set = {(pc.start_ms, pc.end_ms) for pc in base_plan}
+    raw_overlapping = [(a, b) for a, b in done_ranges if b > start_ms and a < end_ms]
+    # Coba ulang Job yang sama (semua potongan done berasal dari rencana dasar) -> lewati lewat _ensure_chunks.
+    if not raw_overlapping or all(r in base_set for r in raw_overlapping):
+        return base_plan
+
+    half = OVERLAP_MS // 2
+    norm_covered: list[tuple[int, int]] = []
+    for a, b in raw_overlapping:
+        eff_end = b - half if (b - a) == CHUNK_MS + OVERLAP_MS and b < end_ms else b
+        ca, cb = max(start_ms, a), min(end_ms, eff_end)
+        if cb > ca:
+            norm_covered.append((ca, cb))
+    covered = _merge_intervals(norm_covered)
+
+    uncovered: list[tuple[int, int, bool]] = []
+    cursor = start_ms
+    for cs, ce in covered:
+        if cursor < cs:
+            uncovered.append((cursor, cs, True))
+        cursor = max(cursor, ce)
+    if cursor < end_ms:
+        uncovered.append((cursor, end_ms, False))
+
+    result: list[PlannedChunk] = []
+    for us, ue, abuts_right in uncovered:
+        sub_plan = plan_chunks(us, ue)
+        for j, pc in enumerate(sub_plan):
+            own_end = ue if (abuts_right and j == len(sub_plan) - 1) else pc.own_end
+            result.append(
+                PlannedChunk(
+                    index=len(result),
+                    start_ms=pc.start_ms,
+                    end_ms=pc.end_ms,
+                    own_start=pc.own_start,
+                    own_end=own_end,
+                )
+            )
+    return result
+
+
 def _ensure_chunks(engine: Engine, stream_id: int, plan: list[PlannedChunk]) -> dict[int, dict]:
     with engine.begin() as conn:
         for pc in plan:
@@ -88,6 +154,15 @@ def _ensure_chunks(engine: Engine, stream_id: int, plan: list[PlannedChunk]) -> 
     return {r["start_ms"]: dict(r) for r in rows}
 
 
+def _resolve_live_segments(stream_id: int) -> list[Path]:
+    seg_dir = stream_dir(stream_id) / "segments"
+    if not seg_dir.is_dir():
+        return []
+    return sorted(
+        p for p in seg_dir.iterdir() if p.is_file() and SEGMENT_FILE_RE.match(p.name)
+    )
+
+
 def _extract(ctx: JobContext, video: Path, pc: PlannedChunk, audio_dir: Path) -> Path:
     audio_dir.mkdir(parents=True, exist_ok=True)
     out = audio_dir / f"chunk_{pc.start_ms:010d}.flac"
@@ -98,6 +173,89 @@ def _extract(ctx: JobContext, video: Path, pc: PlannedChunk, audio_dir: Path) ->
                         f"{(pc.end_ms - pc.start_ms) / 1000:.3f}", "-i", str(video),
                         "-vn", "-ac", "1", "-ar", "16000", "-c:a", "flac", str(out)],
                        stdout=subprocess.DEVNULL, stderr=err)
+    if code != 0 or not out.is_file():
+        ctx.log(f"ffmpeg: {err_log.read_text(errors='replace')[-500:]}")
+        raise RuntimeError(MSG_EXTRACT)
+    return out
+
+
+def _extract_from_segments(
+    ctx: JobContext, segments: list[Path], pc: PlannedChunk, audio_dir: Path,
+) -> Path:
+    audio_dir.mkdir(parents=True, exist_ok=True)
+    out = audio_dir / f"chunk_{pc.start_ms:010d}.flac"
+    err_log = audio_dir / "ffmpeg.log"
+    concat_file = audio_dir / f"_concat_{ctx.id}_{pc.start_ms}_{pc.end_ms}.txt"
+    lines = [
+        "file '" + seg.resolve().as_posix().replace("'", "'\\''") + "'\n"
+        for seg in segments
+    ]
+    concat_file.write_text("".join(lines), encoding="utf-8")
+    try:
+        with err_log.open("wb") as err:
+            code = ctx.run(
+                [
+                    probe.ffmpeg_bin(),
+                    "-hide_banner",
+                    "-loglevel",
+                    "error",
+                    "-y",
+                    "-f",
+                    "concat",
+                    "-safe",
+                    "0",
+                    "-i",
+                    str(concat_file),
+                    "-ss",
+                    f"{pc.start_ms / 1000:.3f}",
+                    "-t",
+                    f"{(pc.end_ms - pc.start_ms) / 1000:.3f}",
+                    "-vn",
+                    "-ac",
+                    "1",
+                    "-ar",
+                    "16000",
+                    "-c:a",
+                    "flac",
+                    str(out),
+                ],
+                stdout=subprocess.DEVNULL,
+                stderr=err,
+            )
+    finally:
+        concat_file.unlink(missing_ok=True)
+    if code != 0 or not out.is_file():
+        ctx.log(f"ffmpeg: {err_log.read_text(errors='replace')[-500:]}")
+        raise RuntimeError(MSG_EXTRACT)
+    return out
+
+
+def _write_fake_silence(ctx: JobContext, pc: PlannedChunk, audio_dir: Path) -> Path:
+    """Flac singkat untuk uji sintetis saat FakeTranscriber aktif tanpa file media di disk."""
+    audio_dir.mkdir(parents=True, exist_ok=True)
+    out = audio_dir / f"chunk_{pc.start_ms:010d}.flac"
+    err_log = audio_dir / "ffmpeg.log"
+    with err_log.open("wb") as err:
+        code = ctx.run(
+            [
+                probe.ffmpeg_bin(),
+                "-hide_banner",
+                "-loglevel",
+                "error",
+                "-y",
+                "-f",
+                "lavfi",
+                "-i",
+                "anullsrc=r=16000:cl=mono",
+                "-t",
+                "0.1",
+                "-c:a",
+                "flac",
+                str(out),
+            ],
+            stdout=subprocess.DEVNULL,
+            stderr=err,
+        )
     if code != 0 or not out.is_file():
         ctx.log(f"ffmpeg: {err_log.read_text(errors='replace')[-500:]}")
         raise RuntimeError(MSG_EXTRACT)
@@ -167,18 +325,27 @@ def _speaker_map(conn: Connection, stream_id: int, chunk_id: int, pc: PlannedChu
 def _store(engine: Engine, stream_id: int, chunk_id: int, pc: PlannedChunk,
            result: TranscriptionResult, provider: str, audio: Path) -> int:
     """Simpan kata milik potongan ini (setelah dijahit) dalam satu transaksi."""
-    utterances = []
+    raw_utterances = []
     for u in result.utterances:
         kept = [w for w in u.words if pc.own_start <= w.start_ms + pc.start_ms < pc.own_end]
         if kept:
-            utterances.append((u, kept))
+            raw_utterances.append((u, kept))
     all_words = [(w.start_ms + pc.start_ms, w.word, w.speaker or u.speaker)
                  for u in result.utterances for w in u.words]
     count = 0
     with engine.begin() as conn:
         conn.execute(text("DELETE FROM transcript_segments WHERE chunk_id = :c"), {"c": chunk_id})
+        existing_starts = set(conn.execute(text(
+            "SELECT w.start_ms FROM transcript_words w "
+            "JOIN transcript_segments s ON s.id = w.segment_id "
+            "WHERE w.source_stream_id = :s AND s.chunk_id <> :c "
+            "AND w.start_ms >= :lo AND w.start_ms < :hi"),
+            {"s": stream_id, "c": chunk_id, "lo": pc.own_start, "hi": pc.own_end}).scalars())
         mapping = _speaker_map(conn, stream_id, chunk_id, pc, all_words)
-        for u, kept in utterances:
+        for u, raw_kept in raw_utterances:
+            kept = [w for w in raw_kept if w.start_ms + pc.start_ms not in existing_starts]
+            if not kept:
+                continue
             local = u.speaker or kept[0].speaker
             seg_id = conn.execute(text(
                 "INSERT INTO transcript_segments (source_stream_id, chunk_id, start_ms, end_ms, "
@@ -208,18 +375,46 @@ def run(ctx: JobContext, *,
     # API key dicek dulu: tanpa key tidak ada audio yang diekstrak/dikirim (TC-014).
     transcriber = (transcriber_factory or get_transcriber)(ctx.engine)
     with ctx.engine.connect() as conn:
-        video, duration, language, deleted = conn.execute(text(
-            "SELECT video_path, duration_ms, detected_language, source_deleted_at "
+        video, duration, language, deleted, stream_status = conn.execute(text(
+            "SELECT video_path, duration_ms, detected_language, source_deleted_at, status "
             "FROM source_streams WHERE id = :s"), {"s": stream_id}).one()
-    if not video or deleted or not Path(video).is_file():
+    if deleted:
         raise RuntimeError(MSG_NO_SOURCE)
-    video_path = Path(video)
-    total = duration or probe.duration_ms(video_path)
+    video_path = Path(video) if video and Path(video).is_file() else None
+    live_segments = _resolve_live_segments(stream_id) if video_path is None else []
+    fake_no_media = (
+        video_path is None
+        and not live_segments
+        and stream_status == "recording"
+        and transcriber.name == "fake"
+        and bool(duration or ctx.scope_end_ms)
+    )
+    if video_path is None and not live_segments and not fake_no_media:
+        raise RuntimeError(MSG_NO_SOURCE)
+    total = (duration or probe.duration_ms(video_path)) if video_path is not None else (
+        duration or ctx.scope_end_ms or 0
+    )
     # Rentang: scope Job (Penanda Live) atau rentang pilihan saat konfirmasi (FR-022).
     chosen = ctx.checkpoint.get("range") or {}
-    start = max(0, ctx.scope_start_ms or chosen.get("start_ms") or 0)
-    end = min(ctx.scope_end_ms or chosen.get("end_ms") or total, total)
-    plan = plan_chunks(start, end)
+    scope_start = ctx.scope_start_ms if ctx.scope_start_ms is not None else chosen.get("start_ms")
+    scope_end = ctx.scope_end_ms if ctx.scope_end_ms is not None else chosen.get("end_ms")
+    start = max(0, int(scope_start) if scope_start is not None else 0)
+    end = min(int(scope_end), total) if scope_end is not None else total
+    with ctx.engine.connect() as conn:
+        done_ranges = [
+            (int(r[0]), int(r[1]))
+            for r in conn.execute(
+                text(
+                    "SELECT start_ms, end_ms FROM transcription_chunks "
+                    "WHERE source_stream_id = :s AND status = 'done' ORDER BY start_ms ASC"
+                ),
+                {"s": stream_id},
+            ).all()
+        ]
+    plan = plan_uncovered_chunks(start, end, done_ranges)
+    if not plan:
+        ctx.progress(100, "Selesai")
+        return
     rows = _ensure_chunks(ctx.engine, stream_id, plan)
     audio_dir = stream_dir(stream_id) / "audio"
 
@@ -232,7 +427,12 @@ def run(ctx: JobContext, *,
             continue
         label = f"potongan {pc.index + 1}/{len(plan)}"
         ctx.progress(pc.index * 100 // len(plan), f"Mengekstrak audio {label}")
-        audio = _extract(ctx, video_path, pc, audio_dir)
+        if video_path is not None:
+            audio = _extract(ctx, video_path, pc, audio_dir)
+        elif live_segments:
+            audio = _extract_from_segments(ctx, live_segments, pc, audio_dir)
+        else:
+            audio = _write_fake_silence(ctx, pc, audio_dir)
         ctx.progress((pc.index * 100 + 30) // len(plan), f"Transkripsi {label}")
         result = _send(ctx, transcriber,
                        AudioChunk(audio, pc.index, pc.start_ms, pc.end_ms, language), row["id"])
