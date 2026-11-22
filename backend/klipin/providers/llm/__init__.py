@@ -66,6 +66,16 @@ __all__ = [
 
 SECRET = "llm_api_key"
 PARALLEL = 4  # INT-05
+MSG_NO_BASE_URL = "URL endpoint LLM (Base URL) belum diisi di Pengaturan."
+
+
+def _resolve_llm_config(engine: Engine) -> tuple[str, dict, str | None]:
+    cfg = get_config()
+    with engine.connect() as conn:
+        provider = app_settings.value(conn, "llm_provider") or cfg.klipin_llm_provider
+        models = app_settings.value(conn, "llm_models") or {}
+        base_url = app_settings.value(conn, "llm_base_url") or cfg.klipin_llm_base_url
+    return provider, models or {}, base_url
 
 
 def get_judge(engine: Engine) -> HighlightJudge:
@@ -74,10 +84,8 @@ def get_judge(engine: Engine) -> HighlightJudge:
         raise JudgeUnavailable(MSG_NO_KEY)
     if get_config().klipin_providers == "fake":
         return FakeJudge()
-    with engine.connect() as conn:
-        provider = app_settings.value(conn, "llm_provider") or get_config().klipin_llm_provider
-        models = app_settings.value(conn, "llm_models") or {}
-    model = (models or {}).get("judge_highlight")
+    provider, models, base_url = _resolve_llm_config(engine)
+    model = models.get("judge_highlight")
     if not model:
         raise JudgeUnavailable(MSG_NO_MODEL)
     if provider == "anthropic":
@@ -88,6 +96,12 @@ def get_judge(engine: Engine) -> HighlightJudge:
         from klipin.providers.llm.gemini import GeminiJudge
 
         return GeminiJudge(key, model)
+    if provider == "openai_compat":
+        from klipin.providers.llm.openai_compat import OpenAICompatJudge
+
+        if not base_url:
+            raise JudgeUnavailable(MSG_NO_BASE_URL)
+        return OpenAICompatJudge(key, model, base_url)
     raise JudgeUnavailable(f"Penyedia LLM {provider} belum tersedia di versi ini.")
 
 
@@ -98,10 +112,8 @@ def get_translator(engine: Engine) -> Translator:
         raise TranslatorUnavailable(MSG_TRANSLATE_NO_KEY)
     if get_config().klipin_providers == "fake":
         return FakeTranslator()
-    with engine.connect() as conn:
-        provider = app_settings.value(conn, "llm_provider") or get_config().klipin_llm_provider
-        models = app_settings.value(conn, "llm_models") or {}
-    model = (models or {}).get("translate_lines")
+    provider, models, base_url = _resolve_llm_config(engine)
+    model = models.get("translate_lines")
     if not model:
         raise TranslatorUnavailable(MSG_TRANSLATE_NO_MODEL)
     if provider == "anthropic":
@@ -112,6 +124,12 @@ def get_translator(engine: Engine) -> Translator:
         from klipin.providers.llm.gemini import GeminiTranslator
 
         return GeminiTranslator(key, model)
+    if provider == "openai_compat":
+        from klipin.providers.llm.openai_compat import OpenAICompatTranslator
+
+        if not base_url:
+            raise TranslatorUnavailable(MSG_NO_BASE_URL)
+        return OpenAICompatTranslator(key, model, base_url)
     raise TranslatorUnavailable(f"Penyedia LLM {provider} belum tersedia di versi ini.")
 
 
@@ -122,10 +140,8 @@ def get_caption_writer(engine: Engine) -> CaptionWriter:
         raise CaptionWriterUnavailable(MSG_CAPTION_NO_KEY)
     if get_config().klipin_providers == "fake":
         return FakeCaptionWriter()
-    with engine.connect() as conn:
-        provider = app_settings.value(conn, "llm_provider") or get_config().klipin_llm_provider
-        models = app_settings.value(conn, "llm_models") or {}
-    model = (models or {}).get("write_captions")
+    provider, models, base_url = _resolve_llm_config(engine)
+    model = models.get("write_captions")
     if not model:
         raise CaptionWriterUnavailable(MSG_CAPTION_NO_MODEL)
     if provider == "anthropic":
@@ -136,6 +152,12 @@ def get_caption_writer(engine: Engine) -> CaptionWriter:
         from klipin.providers.llm.gemini import GeminiCaptionWriter
 
         return GeminiCaptionWriter(key, model)
+    if provider == "openai_compat":
+        from klipin.providers.llm.openai_compat import OpenAICompatCaptionWriter
+
+        if not base_url:
+            raise CaptionWriterUnavailable(MSG_NO_BASE_URL)
+        return OpenAICompatCaptionWriter(key, model, base_url)
     raise CaptionWriterUnavailable(f"Penyedia LLM {provider} belum tersedia di versi ini.")
 
 

@@ -7,7 +7,7 @@ from klipin.config import get_config
 TIMEOUT_S = 10  # 06-api.md §4
 
 
-def test_connection(provider: str, value: str) -> dict:
+def test_connection(provider: str, value: str, *, base_url: str | None = None) -> dict:
     if get_config().klipin_providers == "fake":
         start = time.perf_counter()
         # Penyedia palsu: key berawalan "invalid" dianggap ditolak, untuk menguji UI gagal.
@@ -55,6 +55,20 @@ def test_connection(provider: str, value: str) -> dict:
         except gemini.GeminiApiError as e:
             return {"ok": False, "provider": provider,
                     "error": f"Tes koneksi gagal: {e}"}
+        return {"ok": True, "provider": provider,
+                "latency_ms": int((time.perf_counter() - start) * 1000)}
+    if provider == "openai_compat":
+        from klipin.providers.llm import openai_compat
+
+        start = time.perf_counter()
+        try:
+            openai_compat.test_key(value, base_url)
+        except openai_compat.OpenAICompatAuthError:
+            return {"ok": False, "provider": provider,
+                    "error": "API key ditolak endpoint LLM (401/403)."}
+        except openai_compat.OpenAICompatApiError as e:
+            return {"ok": False, "provider": provider,
+                    "error": str(e)}
         return {"ok": True, "provider": provider,
                 "latency_ms": int((time.perf_counter() - start) * 1000)}
     return {"ok": False, "provider": provider,

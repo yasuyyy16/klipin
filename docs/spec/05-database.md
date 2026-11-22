@@ -1,5 +1,5 @@
 # Skema Database: Klipin
-> Versi 1.5 · 2026-11-22 · Status: Draf · Dokumen terkait: 01-prd.md, 02-requirements.md, 03-user-flow.md, 04-arsitektur.md
+> Versi 1.6 · 2026-11-22 · Status: Draf · Dokumen terkait: 01-prd.md, 02-requirements.md, 03-user-flow.md, 04-arsitektur.md
 
 Database: **SQLite 3.35+** (butuh `RETURNING`), mode WAL, `PRAGMA foreign_keys = ON`, `PRAGMA busy_timeout = 5000`. Dikelola dengan SQLAlchemy 2 + Alembic. File: `{KLIPIN_HOME}/klipin.db`.
 
@@ -742,6 +742,7 @@ INSERT INTO settings (key, value) VALUES
  ('max_audio_minutes_per_job','600'),
  ('transcriber_provider',     '"deepgram"'),
  ('llm_provider',             '"anthropic"'),
+ ('llm_base_url',             'null'),                                    -- ditambah di migrasi 0003 untuk endpoint openai_compat (K-56)
  ('llm_models',               '{"judge_highlight":null,"translate_lines":null,"write_captions":null}'),  -- diisi nama model saat setup (07-integrasi.md INT-05)
  ('kick_live_chat_enabled',   'false'),                                   -- INT-03 eksperimental
  ('default_subtitle_style',   '"Highlight Kata"'),
@@ -856,6 +857,7 @@ Keputusan yang diambil saat implementasi karena spesifikasi belum merinci; nomor
 ## Riwayat Perubahan
 | Versi | Tanggal | Perubahan |
 |---|---|---|
+| 1.6 | 2026-11-22 | Tambah kunci pengaturan `llm_base_url` (migrasi `0003`, K-56) di §6.2 |
 | 1.5 | 2026-11-22 | UBAH: pysubs2, Manifest Render, QA kontak sheet |
 | 1.4 | 2026-11-21 | Keputusan implementasi disetujui pemilik (K-16): pemetaan jenis Pesan Chat |
 | 1.0 | 2026-11-20 | Draf awal |

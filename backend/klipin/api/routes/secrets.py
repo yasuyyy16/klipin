@@ -6,6 +6,7 @@ from klipin import app_settings, secrets
 from klipin.api.deps import DbSession
 from klipin.api.errors import ApiError
 from klipin.api.schemas.secrets import SecretPutRequest, SecretResponse, SecretTestResponse
+from klipin.config import get_config
 from klipin.providers.connection import test_connection
 
 router = APIRouter(prefix="/api/v1/secrets", tags=["secrets"])
@@ -44,4 +45,7 @@ def test_secret(name: SecretName, db: DbSession) -> SecretTestResponse:
     if not value:
         raise ApiError(409, "SECRET_MISSING", MISSING_MESSAGE[name])
     provider = app_settings.get(db, PROVIDER_KEY[name]) or ""
+    if name == "llm_api_key":
+        base_url = app_settings.get(db, "llm_base_url") or get_config().klipin_llm_base_url
+        return SecretTestResponse(**test_connection(provider, value, base_url=base_url))
     return SecretTestResponse(**test_connection(provider, value))

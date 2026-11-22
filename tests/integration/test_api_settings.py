@@ -6,7 +6,7 @@ EXPECTED_KEYS = {
     "score_weights", "score_min_threshold", "chat_delay_ms", "chat_reaction_words",
     "live_segment_seconds", "live_block_minutes", "live_last_n_default_s", "max_heavy_jobs",
     "confirm_usage_over_min", "max_audio_minutes_per_job", "transcriber_provider",
-    "llm_provider", "llm_models", "kick_live_chat_enabled", "upload_default_mode",
+    "llm_provider", "llm_base_url", "llm_models", "kick_live_chat_enabled", "upload_default_mode",
     "upload_platforms_enabled", "caption_templates", "manual_upload_urls",
     "default_subtitle_style", "output_dir", "download_max_height", "secrets", "storage", "pricing_links",
 }
@@ -76,6 +76,7 @@ def test_rule_messages(api, payload, field, message):
     {"max_heavy_jobs": 0},
     {"transcriber_provider": "whisper"},
     {"llm_provider": "openai"},
+    {"llm_base_url": "ftp://bad"},
     {"upload_platforms_enabled": ["youtube", "twitter"]},
     {"manual_upload_urls": {"tiktok": "http://tiktok.com/upload"}},
     {"output_dir": "   "},
@@ -93,6 +94,21 @@ def test_patch_llm_provider_gemini_and_pricing_link(api):
     body = resp.json()
     assert body["llm_provider"] == "gemini"
     assert body["pricing_links"]["gemini"] == "https://ai.google.dev/pricing"
+
+
+def test_patch_llm_provider_openai_compat_and_base_url(api):
+    resp = api.patch(
+        "/api/v1/settings",
+        json={"llm_provider": "openai_compat", "llm_base_url": "http://localhost:20128/v1"},
+    )
+    assert resp.status_code == 200
+    body = resp.json()
+    assert body["llm_provider"] == "openai_compat"
+    assert body["llm_base_url"] == "http://localhost:20128/v1"
+
+    cleared = api.patch("/api/v1/settings", json={"llm_base_url": None})
+    assert cleared.status_code == 200
+    assert cleared.json()["llm_base_url"] is None
 
 
 def test_output_dir_absolute_kept(api, tmp_path):

@@ -207,6 +207,7 @@ function TabApi({ s }: { s: Settings }) {
   const [form, setForm] = useState({
     transcriber_provider: s.transcriber_provider,
     llm_provider: s.llm_provider,
+    llm_base_url: s.llm_base_url,
     llm_models: s.llm_models,
     confirm_usage_over_min: s.confirm_usage_over_min,
     max_audio_minutes_per_job: s.max_audio_minutes_per_job,
@@ -225,7 +226,7 @@ function TabApi({ s }: { s: Settings }) {
         <SecretCard name="transcriber_api_key" state={s.secrets.transcriber_api_key} />
         <SecretCard name="llm_api_key" state={s.secrets.llm_api_key} />
       </div>
-      <form onSubmit={(e) => { e.preventDefault(); save(form); }} className="space-y-5">
+      <form onSubmit={(e) => { e.preventDefault(); save({ ...form, llm_base_url: form.llm_base_url?.trim() || null }); }} className="space-y-5">
         <div className="grid gap-5 sm:grid-cols-2">
           <Field label="Penyedia transkripsi" error={errors.transcriber_provider}>
             {(p) => (
@@ -242,10 +243,29 @@ function TabApi({ s }: { s: Settings }) {
                 onChange={(e) => setForm((f) => ({ ...f, llm_provider: e.target.value as Settings["llm_provider"] }))}>
                 <option value="anthropic">Anthropic Claude</option>
                 <option value="gemini">Google Gemini (AI Studio)</option>
+                <option value="openai_compat">OpenAI-Compatible (9Router / Proxy / Lokal)</option>
               </select>
             )}
           </Field>
         </div>
+        {form.llm_provider === "openai_compat" && (
+          <Field
+            label="Endpoint LLM (Base URL)"
+            hint="Contoh: http://localhost:20128/v1 (9Router Proxy). Klik Simpan sebelum Tes koneksi."
+            error={errors.llm_base_url}
+          >
+            {(p) => (
+              <input
+                {...p}
+                type="url"
+                className={inputClass}
+                placeholder="http://localhost:20128/v1"
+                value={form.llm_base_url ?? ""}
+                onChange={(e) => setForm((f) => ({ ...f, llm_base_url: e.target.value || null }))}
+              />
+            )}
+          </Field>
+        )}
         <fieldset className="space-y-3">
           <legend className="font-medium">Model LLM per tugas</legend>
           <p className="text-xs text-muted">Isi nama model dari konsol penyedia yang dipilih (klik Simpan setelah mengganti penyedia sebelum Tes koneksi). Kosongkan jika belum dipilih.</p>

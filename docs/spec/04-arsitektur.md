@@ -1,5 +1,5 @@
 # Arsitektur Sistem: Klipin
-> Versi 1.7 · 2026-11-22 · Status: Draf · Dokumen terkait: 01-prd.md, 02-requirements.md, 03-user-flow.md, 07-integrasi.md
+> Versi 1.8 · 2026-11-22 · Status: Draf · Dokumen terkait: 01-prd.md, 02-requirements.md, 03-user-flow.md, 07-integrasi.md
 
 ## 1. Gambaran Umum
 Klipin adalah **monolith lokal** dengan dua proses Python yang berbagi satu database SQLite dan satu folder kerja:
@@ -287,7 +287,8 @@ Paket ini tidak punya dokumen Deployment terpisah karena aplikasi hanya berjalan
 | `KLIPIN_FFMPEG_PATH` | `C:\ffmpeg\bin\ffmpeg.exe` | Tidak | Worker | Jika FFmpeg tidak ada di PATH |
 | `KLIPIN_MAX_HEAVY_JOBS` | `1` | Tidak | Worker | Cadangan saja: dipakai hanya bila Pengaturan `max_heavy_jobs` kosong. Pengaturan (P-07) selalu menang |
 | `KLIPIN_TRANSCRIBER` | `deepgram` | Tidak | Worker | Cadangan saja: dipakai hanya bila Pengaturan `transcriber_provider` kosong. Pengaturan (P-07) selalu menang (ADR-003) |
-| `KLIPIN_LLM_PROVIDER` | `anthropic` | Tidak | Worker | Cadangan saja (`anthropic` \| `gemini`): dipakai hanya bila Pengaturan `llm_provider` kosong. Pengaturan selalu menang |
+| `KLIPIN_LLM_PROVIDER` | `anthropic` | Tidak | Worker | Cadangan saja (`anthropic` \| `gemini` \| `openai_compat`): dipakai hanya bila Pengaturan `llm_provider` kosong. Pengaturan selalu menang |
+| `KLIPIN_LLM_BASE_URL` | `http://localhost:20128/v1` | Tidak | API, Worker | Cadangan saja: dipakai bila Pengaturan `llm_base_url` kosong untuk `openai_compat`. Pengaturan selalu menang |
 | `TRANSCRIBER_API_KEY` | `xxxx` | Ya* | Worker | *Hanya jika keyring tidak tersedia; normalnya diisi lewat Pengaturan |
 | `LLM_API_KEY` | `xxxx` | Ya* | Worker | *Sama seperti di atas |
 | `GOOGLE_OAUTH_CLIENT_ID` | `1234-abc.apps.googleusercontent.com` | Untuk YouTube `auto` (F-11) | API, Worker | OAuth client tipe Desktop dari Google Cloud Console |
@@ -361,6 +362,7 @@ Keputusan yang diambil saat implementasi karena spesifikasi belum merinci; nomor
 ## Riwayat Perubahan
 | Versi | Tanggal | Perubahan |
 |---|---|---|
+| 1.8 | 2026-11-22 | Tambah `openai_compat` dan `KLIPIN_LLM_BASE_URL` di §8.2 (K-56) |
 | 1.7 | 2026-11-22 | Tambah nilai cadangan `gemini` untuk `KLIPIN_LLM_PROVIDER` di §8.2 (K-55) |
 | 1.6 | 2026-11-22 | Keputusan implementasi disetujui pemilik (K-38, K-41, K-43, K-46, K-47, K-48, K-51): modul subtitle/ASS, render final, buka folder OS, record_live, pysubs2/Manifest Render/qa-sheet, Penanda Live non-duplikat, manajemen penyimpanan |
 | 1.5 | 2026-11-22 | UBAH: pysubs2, Manifest Render, QA kontak sheet |

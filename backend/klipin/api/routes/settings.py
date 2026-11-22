@@ -10,12 +10,13 @@ from klipin.db.models import Setting, SubtitleStyle, utcnow
 
 router = APIRouter(prefix="/api/v1/settings", tags=["settings"])
 # Kunci yang boleh JSON null: confirm_usage_over_min null = konfirmasi pemakaian mati (FR-022).
-NULLABLE = {"confirm_usage_over_min"}
+NULLABLE = {"confirm_usage_over_min", "llm_base_url"}
 
 
 @router.get("")
 def get_settings(db: DbSession) -> dict:
     data = app_settings.load_all(db)
+    data.setdefault("llm_base_url", None)
     data["output_dir"] = str(app_settings.output_dir(get_config().klipin_home, data["output_dir"]))
     data["secrets"] = secrets.summary()
     data["storage"] = {"keyring_available": secrets.keyring_available()}
@@ -36,8 +37,13 @@ def patch_settings(body: SettingsPatchRequest, db: DbSession) -> dict:
                        {"default_subtitle_style": "Gaya Subtitle tidak ditemukan."})
     for key, value in changes.items():
         if value is None:  # JSON null (kolom value NOT NULL, jadi bukan NULL SQL)
-            db.execute(text("UPDATE settings SET value = 'null', updated_at = :now "
-                            "WHERE key = :k"), {"k": key, "now": utcnow()})
+            db.execute(
+                text(
+                    "INSERT OR REPLACE INTO settings (key, value, updated_at) "
+                    "VALUES (:k, 'null', :now)"
+                ),
+                {"k": key, "now": utcnow()},
+            )
             continue
         row = db.get(Setting, key)
         if row is None:  # kunci seed hilang (DB lama): buat ulang
