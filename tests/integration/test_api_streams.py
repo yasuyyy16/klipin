@@ -216,9 +216,16 @@ def test_vod_mode_on_live_url_suggests_record_live(api, engine, ydl):
     assert count(engine, "source_streams") == 0
 
 
+def test_live_mode_on_vod_url_suggests_import_vod(api, engine, ydl):
+    r = api.post("/api/v1/streams", json={"url": VOD_URL, "mode": "live"})
+    assert r.status_code == 409
+    assert r.json()["error"] == {"code": "INVALID_STATE",
+                                 "message": "Stream ini tidak sedang live. Gunakan Impor VOD."}
+    assert count(engine, "source_streams") == 0
+
+
 @pytest.mark.parametrize("body", [{"url": VOD_URL}, {"url": VOD_URL, "mode": "x"},
-                                  {"url": "", "mode": "vod"},
-                                  {"url": VOD_URL, "mode": "live"}])
+                                  {"url": "", "mode": "vod"}])
 def test_create_validation(api, engine, ydl, body):
     r = api.post("/api/v1/streams", json=body)
     assert r.status_code == 400

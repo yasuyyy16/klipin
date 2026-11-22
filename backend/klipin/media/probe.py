@@ -2,12 +2,22 @@
 
 import json
 import subprocess
+from dataclasses import dataclass
+from fractions import Fraction
 from pathlib import Path
 
 from klipin.config import get_config
 from klipin.doctor import find_ffmpeg
 
 MSG_NO_FFMPEG = "FFmpeg tidak ditemukan. Jalankan `klipin doctor` untuk mengeceknya."
+
+
+@dataclass(frozen=True)
+class VideoInfo:
+    duration_ms: int | None
+    width: int | None
+    height: int | None
+    fps: float | None
 
 
 def ffmpeg_bin() -> str:
@@ -25,7 +35,7 @@ def ffprobe_bin() -> str:
 
 
 def duration_ms(path: Path) -> int:
-    """Durasi container dalam milidetik. Gagal baca → `ValueError`."""
+    """Durasi container dalam milidetik. Gagal baca -> `ValueError`."""
     out = subprocess.run(
         [ffprobe_bin(), "-v", "error", "-show_entries", "format=duration", "-of", "json",
          str(path)], capture_output=True, text=True, timeout=60, check=False)
@@ -33,3 +43,37 @@ def duration_ms(path: Path) -> int:
         return round(float(json.loads(out.stdout)["format"]["duration"]) * 1000)
     except (ValueError, KeyError, TypeError):
         raise ValueError(f"durasi tidak terbaca: {path}: {out.stderr.strip()[:300]}") from None
+
+
+def _parse_fps(raw: str | None) -> float | None:
+    if not raw or raw in {"0/0", "0"}:
+        return None
+    try:
+        fps = float(Fraction(raw))
+    except (ValueError, ZeroDivisionError):
+        return None
+    return fps if fps > 0 else None
+
+
+def probe_video(path: Path) -> VideoInfo:
+    """Baca durasi, dimensi, dan FPS video via FFprobe."""
+    out = subprocess.run(
+        [ffprobe_bin(), "-v", "error", "-select_streams", "v:0",
+         "-show_entries", "stream=width,height,avg_frame_rate,r_frame_rate",
+         "-show_entries", "format=duration", "-of", "json", str(path)],
+        capture_output=True, text=True, timeout=60, check=False,
+    )
+    if out.returncode != 0:
+        raise ValueError(f"metadata video tidak terbaca: {path}: {out.stderr.strip()[:300]}")
+    try:
+        payload = json.loads(out.stdout)
+    except ValueError:
+        raise ValueError(f"metadata video tidak valid: {path}") from None
+    fmt = payload.get("format") or {}
+    stream = (payload.get("streams") or [{}])[0]
+    dur = fmt.get("duration")
+    dur_ms = round(float(dur) * 1000) if dur is not None else None
+    w = int(stream["width"]) if stream.get("width") else None
+    h = int(stream["height"]) if stream.get("height") else None
+    fps = _parse_fps(stream.get("avg_frame_rate")) or _parse_fps(stream.get("r_frame_rate"))
+    return VideoInfo(duration_ms=dur_ms, width=w, height=h, fps=fps)

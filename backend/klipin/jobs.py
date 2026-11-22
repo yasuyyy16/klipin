@@ -47,8 +47,15 @@ def _set_clip_status(conn: Connection, clip_id: int, frm: str, to: str) -> None:
 
 def cancel_job(session: Session, job_id: int) -> Job:
     job = _get(session, job_id)
+    if job.job_type == "record_live" and job.status == "running":
+        cp = dict(job.checkpoint or {})
+        if not cp.get("stop_requested"):
+            job.checkpoint = {**cp, "stop_requested": True}
+            job.updated_at = utcnow()
+            session.commit()
+            session.refresh(job)
+        return job
     conn = session.connection()
-    # shortcut: cancel record_live = "stop" (gabung segmen lalu lanjut pipeline) di T-051.
     updated = conn.execute(text(
         "UPDATE jobs SET status = 'cancelled', updated_at = :now, finished_at = CASE "
         "WHEN status = 'queued' THEN :now ELSE finished_at END "
@@ -77,13 +84,22 @@ def retry_job(session: Session, job_id: int) -> Job:
     if stream and stream.source_deleted_at and job.job_type in NEEDS_SOURCE_VIDEO:
         raise ApiError(409, "SOURCE_DELETED", "Video sumber sudah dihapus.")
 
-    retry = Job(**{col: getattr(job, col) for col in COPY_ON_RETRY}, retry_of_job_id=job.id)
+    retry_cp = dict(job.checkpoint or {})
+    if job.job_type == "record_live":
+        retry_cp.pop("stop_requested", None)
+    retry = Job(
+        **{col: getattr(job, col) for col in COPY_ON_RETRY if col != "checkpoint"},
+        checkpoint=retry_cp,
+        retry_of_job_id=job.id,
+    )
     session.add(retry)
     session.flush()
     conn = session.connection()
     if stream is not None and job.scope_start_ms is None:
         if job.job_type == "download":
             pipeline.set_stream_status(conn, stream.id, "queued")
+        elif job.job_type == "record_live":
+            pipeline.set_stream_status(conn, stream.id, "recording")
         elif job.job_type in pipeline.PIPELINE_TYPES:
             pipeline.set_stream_status(conn, stream.id, "processing")
     if job.job_type == "render" and job.purpose == "final" and job.clip_id:

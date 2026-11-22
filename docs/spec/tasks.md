@@ -134,7 +134,7 @@
 ## Fase 3: MVP-2 — live, file lokal, penyimpanan, draf caption
 
 ### US-003 / US-004 Rekam live & Penanda Live
-- [ ] **T-051** Handler `record_live`: ambil manifest HLS via yt-dlp, rekam FFmpeg per segmen 10 detik, segarkan manifest, sambung ulang < 60 detik (catat celah), berhenti saat stream selesai/`stop`, gabung segmen → `source.mp4`, hapus segmen (NFR-011), lanjut pipeline. Endpoint `POST /streams` mode `live`, `POST /streams/{id}/stop`, `GET /media/streams/{id}/live.m3u8` & segmen, event `live.position`. _(FR-003)_
+- [x] **T-051** Handler `record_live`: ambil manifest HLS via yt-dlp, rekam FFmpeg per segmen 10 detik, segarkan manifest, sambung ulang < 60 detik (catat celah), berhenti saat stream selesai/`stop`, gabung segmen → `source.mp4`, hapus segmen (NFR-011), lanjut pipeline. Endpoint `POST /streams` mode `live`, `POST /streams/{id}/stop`, `GET /media/streams/{id}/live.m3u8` & segmen, event `live.position`. _(FR-003)_
   - Selesai jika: TC-007, TC-008 lulus dengan server HLS lokal; NFR-011 terpenuhi.
 - [ ] **T-052** Penanda Live: `POST /streams/{id}/markers`, `PATCH /markers/{id}`, `GET /streams/{id}/markers`; buat Klip `live_marker` + Job `transcribe` rentang (`is_heavy=0`). _(FR-004)_
   - Selesai jika: TC-009, TC-010 lulus.

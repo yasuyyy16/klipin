@@ -1,6 +1,6 @@
-"""INT-01: yt-dlp untuk cek URL (`inspect`) dan unduh VOD ≤ 1080p ke MP4 (FR-001).
+"""INT-01: yt-dlp untuk cek URL (`inspect`), unduh VOD ≤ 1080p, dan manifest HLS live (FR-001, FR-003).
 
-Rekam live (`record_live`) dan chat replay (INT-02) ada di task masing-masing (T-051, T-023).
+Chat replay (INT-02) diunduh lewat `download_live_chat`.
 """
 
 from collections.abc import Callable
@@ -274,3 +274,38 @@ def download_live_chat(
     target = dest_dir / "chat.json"
     Path(sub["filepath"]).replace(target)
     return target
+
+
+def _pick_hls_url(info: dict[str, Any]) -> str | None:
+    """Ambil URL manifest HLS (m3u8) dari info dict yt-dlp."""
+    for candidate in (info.get("manifest_url"), info.get("url")):
+        if isinstance(candidate, str) and ".m3u8" in candidate:
+            return candidate
+    for group_key in ("requested_formats", "formats"):
+        for fmt in info.get(group_key) or ():
+            proto = str(fmt.get("protocol") or "")
+            candidate = fmt.get("manifest_url") or fmt.get("url")
+            if isinstance(candidate, str) and ("m3u8" in proto or ".m3u8" in candidate):
+                return candidate
+    fallback = info.get("manifest_url") or info.get("url")
+    return str(fallback) if fallback else None
+
+
+def extract_live_manifest_url(url: str, *, ydl_cls: type[YoutubeDL] = YoutubeDL) -> str:
+    """INT-01: ambil URL manifest HLS (.m3u8) terbaru untuk stream live YouTube/Kick."""
+    raw = url.strip()
+    parts = urlsplit(raw)
+    if (parts.hostname in {"127.0.0.1", "localhost"} or parts.scheme == "file") and ".m3u8" in parts.path:
+        return raw
+    platform_of(raw)
+    opts = {**_base_opts(), "skip_download": True, "format": "b[height<=1080]/bv*[height<=1080]+ba/b"}
+    try:
+        with ydl_cls(opts) as ydl:
+            info = ydl.extract_info(raw, download=False)
+    except YoutubeDLError as e:
+        log.warning("ambil manifest live gagal", url=url, error=str(e))
+        raise YtdlpError(str(e)) from e
+    manifest_url = _pick_hls_url(info or {})
+    if not manifest_url:
+        raise YtdlpError("Manifest HLS live tidak ditemukan pada metadata yt-dlp.")
+    return manifest_url

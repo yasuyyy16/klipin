@@ -1,4 +1,4 @@
-"""Stream Sumber dari URL: inspect, buat (mode `vod`), daftar, detail (FR-001, FR-024)."""
+"""Stream Sumber dari URL: inspect, buat (mode `vod`/`live`), hentikan live, daftar, detail (FR-001, FR-003, FR-024)."""
 
 import shutil
 from concurrent.futures import ThreadPoolExecutor
@@ -12,7 +12,7 @@ from sqlalchemy.orm import Session
 
 from klipin.api.errors import ApiError
 from klipin.config import get_config
-from klipin.db.models import Channel, Clip, Job, LayoutPreset, SourceStream
+from klipin.db.models import Channel, Clip, Job, LayoutPreset, SourceStream, utcnow
 from klipin.media import fake as fake_media
 from klipin.media import ytdlp
 from klipin.worker import pipeline
@@ -23,6 +23,7 @@ INSPECT_TIMEOUT_S = 10  # 06-api.md §4
 DISK_FACTOR = 1.5  # FR-001: butuh ruang ≥ perkiraan ukuran × 1,5
 CLIP_STATUSES = ("candidate", "approved", "rejected", "rendering", "rendered", "render_failed")
 MSG_STILL_LIVE = "Stream ini masih live. Gunakan Rekam Live?"
+MSG_NOT_LIVE = "Stream ini tidak sedang live. Gunakan Impor VOD."
 MSG_DUPLICATE = "Video ini sudah pernah diimpor."
 MSG_TIMEOUT = "yt-dlp tidak menjawab dalam 10 detik. Coba lagi."
 
@@ -94,11 +95,18 @@ def _find_or_create_channel(session: Session, info: ytdlp.InspectResult) -> int 
     return channel.id
 
 
-def create_vod(session: Session, url: str) -> tuple[SourceStream, Job]:
-    """Buat Stream Sumber `vod_url` (`queued`) + Job `download` dalam satu transaksi."""
-    info = run_inspect(url)
-    if info.is_live:
-        raise ApiError(409, "INVALID_STATE", MSG_STILL_LIVE)
+def _create_url_stream(
+    session: Session,
+    url: str,
+    info: ytdlp.InspectResult,
+    *,
+    source_type: str,
+    status: str,
+    job_type: str,
+    duration_ms: int | None,
+    live_analysis_enabled: bool = False,
+    live_started_at: str | None = None,
+) -> tuple[SourceStream, Job]:
     existing = session.scalar(select(SourceStream.id).where(
         SourceStream.platform == info.platform,
         SourceStream.external_video_id == info.external_video_id,
@@ -109,16 +117,70 @@ def create_vod(session: Session, url: str) -> tuple[SourceStream, Job]:
     check_disk(info.estimated_size_bytes, disk_free_bytes(get_config().klipin_home))
 
     stream = SourceStream(
-        channel_id=_find_or_create_channel(session, info), source_type="vod_url",
-        platform=info.platform, source_url=info.webpage_url or url.strip(),
-        external_video_id=info.external_video_id, title=info.title,
-        duration_ms=info.duration_ms, status="queued")
+        channel_id=_find_or_create_channel(session, info),
+        source_type=source_type,
+        platform=info.platform,
+        source_url=info.webpage_url or url.strip(),
+        external_video_id=info.external_video_id,
+        title=info.title,
+        duration_ms=duration_ms,
+        status=status,
+        live_analysis_enabled=int(bool(live_analysis_enabled)),
+        live_started_at=live_started_at,
+    )
     session.add(stream)
     session.flush()
-    job_id = pipeline.create_job(session.connection(), "download", stream.id)
+    job_id = pipeline.create_job(session.connection(), job_type, stream.id)
     session.commit()
-    log.info("stream dibuat", stream_id=stream.id, job_id=job_id, platform=info.platform)
+    log.info("stream dibuat", stream_id=stream.id, job_id=job_id, platform=info.platform,
+             source_type=source_type)
     return stream, session.get(Job, job_id)
+
+
+def create_vod(session: Session, url: str) -> tuple[SourceStream, Job]:
+    """Buat Stream Sumber `vod_url` (`queued`) + Job `download` dalam satu transaksi."""
+    info = run_inspect(url)
+    if info.is_live:
+        raise ApiError(409, "INVALID_STATE", MSG_STILL_LIVE)
+    return _create_url_stream(
+        session, url, info, source_type="vod_url", status="queued",
+        job_type="download", duration_ms=info.duration_ms,
+    )
+
+
+def create_live(
+    session: Session,
+    url: str,
+    live_analysis_enabled: bool = False,
+) -> tuple[SourceStream, Job]:
+    """Buat Stream Sumber `live_url` (`recording`) + Job `record_live` dalam satu transaksi."""
+    info = run_inspect(url)
+    if not info.is_live:
+        raise ApiError(409, "INVALID_STATE", MSG_NOT_LIVE)
+    return _create_url_stream(
+        session, url, info, source_type="live_url", status="recording",
+        job_type="record_live", duration_ms=0,
+        live_analysis_enabled=live_analysis_enabled, live_started_at=utcnow(),
+    )
+
+
+def stop_live(session: Session, stream_id: int) -> tuple[SourceStream, bool]:
+    """Hentikan rekaman live dengan aman (idempoten bila sudah tidak `recording`)."""
+    stream = get_stream(session, stream_id)
+    if stream.status != "recording":
+        return stream, False
+    job = session.scalar(select(Job).where(
+        Job.source_stream_id == stream.id,
+        Job.job_type == "record_live",
+        Job.status.in_(("queued", "running")),
+    ).order_by(Job.id.desc()))
+    if job is not None:
+        cp = dict(job.checkpoint or {})
+        if not cp.get("stop_requested"):
+            job.checkpoint = {**cp, "stop_requested": True}
+            job.updated_at = utcnow()
+            session.commit()
+    return stream, True
 
 
 def get_stream(session: Session, stream_id: int) -> SourceStream:

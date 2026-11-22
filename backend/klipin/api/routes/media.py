@@ -1,11 +1,12 @@
 """Media dari disk lokal (06-api.md §3 `GET /media/...`). Path selalu dari ID di DB."""
 
 import subprocess
+import urllib.parse
 from pathlib import Path
 from typing import Annotated
 
 import structlog
-from fastapi import APIRouter, Query
+from fastapi import APIRouter, Query, Request
 from fastapi.responses import FileResponse, Response
 
 from klipin.api.deps import DbSession
@@ -13,6 +14,7 @@ from klipin.api.errors import ApiError
 from klipin.config import get_config
 from klipin.db.models import Clip, SourceStream
 from klipin.media.probe import ffmpeg_bin
+from klipin.worker.handlers.record_live import SEGMENT_PATTERN, segments_dir_for
 from klipin.worker.handlers.render import preview_video_path
 
 log = structlog.get_logger(__name__)
@@ -107,3 +109,42 @@ def clip_preview(clip_id: int, db: DbSession) -> FileResponse:
         content_disposition_type="inline",
         headers={"Cache-Control": "no-store"},
     )
+
+
+@router.get("/streams/{stream_id}/live.m3u8")
+def stream_live_playlist(stream_id: int, request: Request, db: DbSession) -> Response:
+    """Playlist HLS event berisi segmen live yang sudah terekam."""
+    stream = db.get(SourceStream, stream_id)
+    if stream is None:
+        raise ApiError(404, "NOT_FOUND", "Stream Sumber tidak ditemukan.")
+    playlist = segments_dir_for(stream_id) / "live.m3u8"
+    if not playlist.is_file():
+        raise ApiError(404, "NOT_FOUND", "Playlist live belum tersedia.")
+    token = request.query_params.get("t", "")
+    suffix = f"?t={urllib.parse.quote(token)}" if token else ""
+    out_lines: list[str] = []
+    for line in playlist.read_text(encoding="utf-8").splitlines():
+        stripped = line.strip()
+        if stripped and not stripped.startswith("#") and SEGMENT_PATTERN.fullmatch(stripped):
+            out_lines.append(f"/api/v1/media/streams/{stream_id}/segments/{stripped}{suffix}")
+        else:
+            out_lines.append(line)
+    return Response(
+        "\n".join(out_lines) + "\n",
+        media_type="application/vnd.apple.mpegurl",
+        headers={"Cache-Control": "no-cache"},
+    )
+
+
+@router.get("/streams/{stream_id}/segments/{name}")
+def stream_live_segment(stream_id: int, name: str, db: DbSession) -> FileResponse:
+    """File segmen .ts live sementara (mendukung Range 206)."""
+    stream = db.get(SourceStream, stream_id)
+    if stream is None:
+        raise ApiError(404, "NOT_FOUND", "Stream Sumber tidak ditemukan.")
+    if not SEGMENT_PATTERN.fullmatch(name):
+        raise ApiError(404, "NOT_FOUND", "Segmen live tidak ditemukan.")
+    seg_path = segments_dir_for(stream_id) / name
+    if not seg_path.is_file():
+        raise ApiError(404, "NOT_FOUND", "Segmen live tidak ditemukan.")
+    return FileResponse(seg_path, media_type="video/mp2t", headers={"Cache-Control": "no-cache"})

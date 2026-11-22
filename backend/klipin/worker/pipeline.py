@@ -19,7 +19,7 @@ STREAM_TRANSITIONS = {
     "recording": {"processing", "failed"},
     "processing": {"ready", "failed"},
     "ready": {"processing"},
-    "failed": {"queued", "processing"},
+    "failed": {"queued", "processing", "recording"},
 }
 # Job yang menentukan status Stream Sumber (render/upload tidak).
 PIPELINE_TYPES = {"download", "record_live", "transcribe", "detect_layout", "score_highlights"}
@@ -72,6 +72,8 @@ def _latest_succeeded(conn: Connection, stream_id: int, job_type: str) -> bool:
 def on_start(conn: Connection, job: JobInfo) -> None:
     if job.job_type == "download":
         set_stream_status(conn, job.source_stream_id, "downloading")
+    elif job.job_type == "record_live" and job.source_stream_id is not None:
+        set_stream_status(conn, job.source_stream_id, "recording")
 
 
 def on_success(conn: Connection, job: JobInfo) -> None:

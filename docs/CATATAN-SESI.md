@@ -4,21 +4,21 @@ Dibaca agent sebelum melanjutkan task di device mana pun. Riwayat percakapan dan
 tidak ikut ter-clone, jadi semua yang penting dicatat di sini. Spesifikasi di `docs/spec/`
 tetap sumber kebenaran; file ini hanya mencatat hal yang belum (atau tidak) masuk ke sana.
 
-Terakhir diperbarui: 2026-11-22, setelah T-050.
+Terakhir diperbarui: 2026-11-22, setelah T-051.
 
 ## Posisi kerja
 
-- Fase 0 (T-001–T-007), Fase 1 (T-008–T-020), dan Fase 2 MVP-1 (T-021–T-050) selesai; Checkpoint 0 & 1 lulus.
-- Fase 3 dimulai, task berikutnya: **T-051** (Handler `record_live`, `POST /streams` mode `live`, `POST /streams/{id}/stop`, `GET /media/streams/{id}/live.m3u8` & segmen, event `live.position`).
+- Fase 0 (T-001–T-007), Fase 1 (T-008–T-020), Fase 2 MVP-1 (T-021–T-050), dan T-051 (Fase 3) selesai; Checkpoint 0, 1, dan 2 lulus.
+- Task berikutnya: **T-052** (Penanda Live: `POST /streams/{id}/markers`, `PATCH /markers/{id}`, `GET /streams/{id}/markers`, Klip `live_marker` + Job `transcribe` rentang `is_heavy=0`).
 - Satu commit per task, format `T-0xx: ringkasan`. CI GitHub Actions (ubuntu + windows) wajib hijau.
-- Tes: `KLIPIN_PROVIDERS=fake uv run pytest` (453 tes setelah T-050); frontend `pnpm lint && pnpm build`.
+- Tes: `KLIPIN_PROVIDERS=fake uv run pytest` (457 tes setelah T-051); frontend `pnpm lint && pnpm build`.
 
 ## Keputusan di luar spesifikasi
 
 Keputusan baru dicatat di sini dengan status **Menunggu** (jangan diubah tanpa bertanya).
 Setelah pemilik menyetujui, isinya dipindah ke dokumen spesifikasi terkait (bagian
 "Keputusan implementasi", versi naik + baris Riwayat Perubahan) dan baris di sini tinggal
-indeks. Per 2026-11-22 keputusan #1–#35 sudah disetujui; #36–#45 berstatus **Menunggu**; nomor berikutnya: #46.
+indeks. Per 2026-11-22 keputusan #1–#35 sudah disetujui; #36–#46 berstatus **Menunggu**; nomor berikutnya: #47.
 
 | # | Ringkas | Status |
 |---|---|---|
@@ -67,17 +67,17 @@ indeks. Per 2026-11-22 keputusan #1–#35 sudah disetujui; #36–#45 berstatus *
 | 43 | Buka folder OS & kontrol unduh P-04 (`system.py`, `api/routes/system.py`, `api/clips.ts`, `P04ReviewKlip.tsx`): `file_manager_command` membangun argumen `explorer.exe /select,...` (Windows), `open -R` (macOS), atau `xdg-open` folder induk (Linux); pemanggilan `_spawn_file_manager` dilewati ketika `KLIPIN_PROVIDERS=fake` agar tes otomatis tidak membuka jendela Explorer di desktop; pada P-04 Rincian Klip, tombol `"Unduh MP4"`, `"Unduh .srt"`, dan `"Buka folder"` tampil saat `detail.output !== null` | Menunggu |
 | 44 | Dialog unggah & Paket Unggah manual (`publishing/manual.py`, `api/schemas/uploads.py`, `api/routes/uploads.py`, `api/app.py`): `GET /clips/{id}/upload-dialog` mengembalikan seluruh 4 platform dengan `limits` (`caption_max`, khusus YouTube `title_max`) serta fallback draf template ketika `clip.caption_drafts` belum dibuat T-056 (`#shorts` default untuk YouTube); `POST /clips/{id}/uploads` menyalin fallback draf bila `title`/`caption`/`hashtags` dihilangkan, melakukan `session.flush()` per baris agar aman dari batasan sentinel SQLAlchemy 2.0 saat multi-insert `pk()` `nullable=True`, memaksa `visibility=None` pada mode `manual` (CHECK SQLite), memperbarui `clip.caption_drafts`, dan menyisipkan `{kanal}`/`{Kanal}` pada `settings.caption_templates` ke `package.caption_full`; `DELETE /uploads/{id}` mensyaratkan `?confirm=true` untuk status `uploaded` dan menolak `auto` `pending`/`uploading` dengan `409 INVALID_STATE` | Menunggu |
 | 45 | P-08 Dialog Unggah manual & P-07 Tab Caption (`publishing/manual.py`, `api/uploads.ts`, `api/settings.ts`, `UploadDialog.tsx`, `P07Pengaturan.tsx`, `P04ReviewKlip.tsx`): `GET /clips/{id}/upload-dialog` menyertakan `caption_templates` (sudah substitusi `{kanal}`) dan `manual_upload_urls`; fallback salin clipboard di dalam modal `<dialog>` memasang `<textarea>` sementara di dalam elemen `<dialog>` aktif agar tidak terhalang focus trap `showModal()`; hapus riwayat `uploaded` memakai konfirmasi 2 langkah sebaris (tanpa modal bersarang); tombol `Otomatis` nonaktif menautkan `#/settings` selama tab `Akun Unggah` ditunda ke v1.1 | Menunggu |
+| 46 | Rekam live (`worker/handlers/record_live.py`, `media/ytdlp.py`, `media/fake.py`, `media/probe.py`, `streams.py`, `jobs.py`, `api/routes/streams.py`, `api/routes/media.py`, `api/routes/events.py`): `record_live` menyaring segmen hulu per ambang `0.85 * live_segment_seconds` ke `.ts` lokal via FFmpeg (URI `file:` diubah ke path POSIX agar aman di Windows) dan menulis playlist sementara `segments/live.m3u8` secara atomik; `POST /streams/{id}/stop` serta `POST /jobs/{id}/cancel` pada Job `record_live` yang berjalan menandai `checkpoint.stop_requested = true` tanpa mematikan `cancel_event` agar segmen tetap digabung ke `source.mp4`, folder `segments/` dikosongkan (`NFR-011`), dan pipeline lanjut ke `processing`; putus >= 60 detik bila sudah ada segmen ikut menggabungkan segmen tersimpan; `GET /media/streams/{id}/live.m3u8` meneruskan token query `?t=` ke URL segmen dan `ChangeTracker` mengirim `live.position` dari `checkpoint` selama `ended` bernilai salah | Menunggu |
 
 ## Sengaja ditunda ke task tertentu
 
 | Hal | Ke task |
 |---|---|
 | `providers/*.json` (respons rekaman per penyedia) dibuat dari dokumentasi resmi bersama adapternya (Deepgram T-028, AssemblyAI T-029, Anthropic judge T-038, translate T-044 sudah) | T-056 |
-| `cancel` pada `record_live` = `stop` (gabung segmen) ; event `live.position` | T-051 |
 | Tab P-07 Akun Unggah (sengaja belum ditampilkan) | v1.1 |
 | Analisis live per blok (scope transcribe/score) | v1.1 (FR-013) |
-| `POST /streams` mode `live` sementara ditolak 400 "Rekam live belum tersedia di versi ini."; tombol Rekam Live & checkbox "Analisis selama live" di P-01 | T-051, T-053 |
-| Transkripsi rentang (Penanda Live) belum mencegah kata ganda dengan transkripsi seluruh stream sesudahnya ("hanya rentang yang belum ditranskripsi") | T-051, T-052 |
+| Tombol Rekam Live & checkbox "Analisis selama live" di P-01 | T-053 |
+| Transkripsi rentang (Penanda Live) belum mencegah kata ganda dengan transkripsi seluruh stream sesudahnya ("hanya rentang yang belum ditranskripsi") | T-052 |
 | Tombol "Pilih file dari komputer" di P-01 | T-054 |
 | Aksi "Hapus video sumber" / "Hapus stream" di P-02 | T-055 |
 | Badge "Kanal dikenal: preset X tersimpan" | T-034 |

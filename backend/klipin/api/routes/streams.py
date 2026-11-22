@@ -1,6 +1,7 @@
 from typing import Annotated
 
 from fastapi import APIRouter, Query
+from fastapi.responses import JSONResponse
 
 from klipin import streams
 from klipin.api.deps import DbSession
@@ -27,10 +28,9 @@ def inspect_stream(body: StreamInspectRequest, db: DbSession) -> StreamInspectRe
 @router.post("", status_code=201)
 def create_stream(body: StreamCreateRequest, db: DbSession) -> StreamCreateResponse:
     if body.mode == "live":
-        # shortcut: mode live (Job record_live) dibuat di T-051.
-        raise ApiError(400, "VALIDATION_ERROR", "Rekam live belum tersedia di versi ini.",
-                       {"mode": "Nilai tidak valid."})
-    stream, job = streams.create_vod(db, body.url)
+        stream, job = streams.create_live(db, body.url, body.live_analysis_enabled)
+    else:
+        stream, job = streams.create_vod(db, body.url)
     return StreamCreateResponse(stream=streams.summaries(db, [stream])[0],
                                 job=JobResponse.model_validate(job))
 
@@ -51,6 +51,23 @@ def list_streams(db: DbSession, status: str | None = None,
 def get_stream(stream_id: int, db: DbSession) -> StreamDetailResponse:
     return StreamDetailResponse.model_validate(
         streams.detail(db, streams.get_stream(db, stream_id)))
+
+
+@router.post("/{stream_id}/stop")
+def stop_stream(stream_id: int, db: DbSession) -> JSONResponse:
+    stream, stopping = streams.stop_live(db, stream_id)
+    message = (
+        "Rekaman dihentikan, segmen sedang digabung."
+        if stopping
+        else "Rekaman live sudah berhenti."
+    )
+    return JSONResponse(
+        content={
+            "stream": {"id": stream.id, "status": stream.status},
+            "message": message,
+        },
+        status_code=202 if stopping else 200,
+    )
 
 
 @router.post("/{stream_id}/rescore", status_code=202)

@@ -8,13 +8,15 @@ dari URL, URL yang mengandung "live" dianggap sedang live, durasi 30 detik. Undu
 import hashlib
 import json
 import shutil
+import subprocess
 import time
 from collections.abc import Callable
 from pathlib import Path
 from urllib.parse import parse_qs, urlsplit
 
-from klipin.config import ROOT_DIR
+from klipin.config import ROOT_DIR, get_config
 from klipin.media import ytdlp
+from klipin.media.probe import ffmpeg_bin
 from klipin.worker.process import JobCancelled
 
 FIXTURES = ROOT_DIR / "tests" / "fixtures"
@@ -23,6 +25,7 @@ CHAT = FIXTURES / "live_chat_spike.jsonl"
 DURATION_S = 30
 STEPS = 10
 STEP_S = 0.2  # unduhan palsu ±2 detik agar progres terlihat di UI
+LIVE_MANIFEST_URL: str | None = None
 
 
 def _fixture(name: str) -> Path:
@@ -87,3 +90,26 @@ def download_live_chat(url: str, dest_dir: Path, *,
     _check(should_cancel)
     dest_dir.mkdir(parents=True, exist_ok=True)
     return Path(shutil.copyfile(_fixture(CHAT.name), dest_dir / "chat.json"))
+
+
+def extract_live_manifest_url(url: str) -> str:
+    """Kembalikan URL manifest HLS uji (server lokal jika diatur, atau fixture HLS lokal)."""
+    if LIVE_MANIFEST_URL:
+        return LIVE_MANIFEST_URL
+    raw = url.strip()
+    if ".m3u8" in urlsplit(raw).path:
+        return raw
+    hls_dir = get_config().klipin_home / "_fake_hls"
+    playlist = hls_dir / "live.m3u8"
+    if not playlist.is_file():
+        hls_dir.mkdir(parents=True, exist_ok=True)
+        src = _fixture(VIDEO.name)
+        res = subprocess.run(
+            [ffmpeg_bin(), "-hide_banner", "-loglevel", "error", "-y", "-i", str(src),
+             "-c:v", "libx264", "-preset", "ultrafast", "-g", "30", "-c:a", "copy",
+             "-f", "hls", "-hls_time", "10", "-hls_list_size", "0", str(playlist)],
+            capture_output=True, text=True, check=False,
+        )
+        if res.returncode != 0 or not playlist.is_file():
+            raise ytdlp.YtdlpError(f"Gagal menyiapkan HLS palsu: {res.stderr[-300:]}")
+    return playlist.as_uri()

@@ -29,6 +29,7 @@ def get_handler(job_type: str) -> Handler | None:
 from klipin.worker.handlers import (  # noqa: F401
     detect_layout,
     download,
+    record_live,
     render,
     score_highlights,
     transcribe,
