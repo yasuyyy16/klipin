@@ -12,6 +12,7 @@ export interface Job {
   purpose?: string;
   preview_at_ms?: number | null;
   scope_start_ms: number | null;
+  scope_end_ms?: number | null;
   awaiting_confirmation: boolean;
   progress_pct: number;
   stage: string | null;

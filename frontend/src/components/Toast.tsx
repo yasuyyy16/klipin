@@ -1,6 +1,6 @@
 import { createContext, useCallback, useContext, useState, type ReactNode } from "react";
 
-type Tone = "info" | "success" | "error";
+type Tone = "info" | "success" | "warning" | "error";
 interface ToastItem {
   id: number;
   text: string;
@@ -11,9 +11,15 @@ const ToastContext = createContext<(text: string, tone?: Tone) => void>(() => {}
 const TONE_CLASS: Record<Tone, string> = {
   info: "border-border",
   success: "border-success",
+  warning: "border-warning",
   error: "border-danger",
 };
-const TONE_LABEL: Record<Tone, string> = { info: "Info", success: "Berhasil", error: "Gagal" };
+const TONE_LABEL: Record<Tone, string> = {
+  info: "Info",
+  success: "Berhasil",
+  warning: "Peringatan",
+  error: "Gagal",
+};
 
 export function ToastProvider({ children }: { children: ReactNode }) {
   const [toasts, setToasts] = useState<ToastItem[]>([]);

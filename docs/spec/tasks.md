@@ -140,7 +140,7 @@
   - Selesai jika: TC-007, TC-008 lulus dengan server HLS lokal; NFR-011 terpenuhi.
 - [x] **T-052** Penanda Live: `POST /streams/{id}/markers`, `PATCH /markers/{id}`, `GET /streams/{id}/markers`; buat Klip `live_marker` + Job `transcribe` rentang (`is_heavy=0`). _(FR-004)_
   - Selesai jika: TC-009, TC-010 lulus.
-- [ ] **T-053** P-03 Monitor Live: player hls.js near-live, label durasi & delay, tombol "Klip N detik terakhir" (`M`), Tandai Mulai/Selesai dengan penghitung, Berhenti Rekam, indikator celah, panel Penanda & Kandidat Klip live; tombol Rekam Live di P-01. _(FR-003, FR-004)_
+- [x] **T-053** P-03 Monitor Live: player hls.js near-live, label durasi & delay, tombol "Klip N detik terakhir" (`M`), Tandai Mulai/Selesai dengan penghitung, Berhenti Rekam, indikator celah, panel Penanda & Kandidat Klip live; tombol Rekam Live di P-01. _(FR-003, FR-004)_
   - Selesai jika: alur UF-02 berjalan dengan server HLS lokal; Kandidat Klip dari penanda muncul ≤ 2 menit.
 
 ### US-002 Impor file lokal

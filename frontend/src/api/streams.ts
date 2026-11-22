@@ -87,7 +87,17 @@ export const PLATFORM_LABEL: Record<string, string> = { youtube: "YouTube", kick
 export const inspectStream = (url: string) => post<InspectResult>("/streams/inspect", { url });
 export const importVod = (url: string) =>
   post<{ stream: Stream; job: Job }>("/streams", { url, mode: "vod" });
+export const startLive = (url: string, liveAnalysisEnabled = false) =>
+  post<{ stream: Stream; job: Job }>("/streams", {
+    url,
+    mode: "live",
+    live_analysis_enabled: liveAnalysisEnabled,
+  });
+export const stopLive = (id: number) =>
+  post<{ stream: { id: number; status: StreamStatus }; message: string }>(`/streams/${id}/stop`);
 export const rescoreStream = (id: number) => post<{ job: Job }>(`/streams/${id}/rescore`);
+export const streamLivePlaylistUrl = (streamId: number) =>
+  `/api/v1/media/streams/${streamId}/live.m3u8?t=${encodeURIComponent(TOKEN)}`;
 
 export function useStreams(limit = 50, status = "", offset = 0) {
   return useQuery({

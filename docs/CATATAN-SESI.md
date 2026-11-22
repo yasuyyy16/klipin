@@ -4,21 +4,21 @@ Dibaca agent sebelum melanjutkan task di device mana pun. Riwayat percakapan dan
 tidak ikut ter-clone, jadi semua yang penting dicatat di sini. Spesifikasi di `docs/spec/`
 tetap sumber kebenaran; file ini hanya mencatat hal yang belum (atau tidak) masuk ke sana.
 
-Terakhir diperbarui: 2026-11-22, setelah T-052.
+Terakhir diperbarui: 2026-11-22, setelah T-053.
 
 ## Posisi kerja
 
-- Fase 0 (T-001–T-007), Fase 1 (T-008–T-020), Fase 2 MVP-1 (T-021–T-050, T-063), T-051, dan T-052 selesai; Checkpoint 0, 1, dan 2 lulus.
-- Task berikutnya: **T-053** (P-03 Monitor Live: player hls.js near-live, tombol "Klip N detik terakhir", Tandai Mulai/Selesai, Berhenti Rekam, panel Penanda & Kandidat Klip live, tombol Rekam Live di P-01).
+- Fase 0 (T-001–T-007), Fase 1 (T-008–T-020), Fase 2 MVP-1 (T-021–T-050, T-063), dan Fase 3 T-051–T-053 selesai; Checkpoint 0, 1, dan 2 lulus.
+- Task berikutnya: **T-054** (Impor file lokal: `GET /fs/list`, `POST /streams/local`, dan P-09 Penjelajah File).
 - Satu commit per task, format `T-0xx: ringkasan`. CI GitHub Actions (ubuntu + windows) wajib hijau.
-- Tes: `KLIPIN_PROVIDERS=fake uv run pytest` (467 tes setelah T-052); frontend `pnpm lint && pnpm build`.
+- Tes: `KLIPIN_PROVIDERS=fake uv run pytest` (467 tes); frontend `pnpm lint && pnpm build` (termasuk `hls.js`).
 
 ## Keputusan di luar spesifikasi
 
 Keputusan baru dicatat di sini dengan status **Menunggu** (jangan diubah tanpa bertanya).
 Setelah pemilik menyetujui, isinya dipindah ke dokumen spesifikasi terkait (bagian
 "Keputusan implementasi", versi naik + baris Riwayat Perubahan) dan baris di sini tinggal
-indeks. Per 2026-11-22 keputusan #1–#35 sudah disetujui; #36–#48 berstatus **Menunggu**; nomor berikutnya: #49.
+indeks. Per 2026-11-22 keputusan #1–#35 sudah disetujui; #36–#49 berstatus **Menunggu**; nomor berikutnya: #50.
 
 | # | Ringkas | Status |
 |---|---|---|
@@ -70,6 +70,7 @@ indeks. Per 2026-11-22 keputusan #1–#35 sudah disetujui; #36–#48 berstatus *
 | 46 | Rekam live (`worker/handlers/record_live.py`, `media/ytdlp.py`, `media/fake.py`, `media/probe.py`, `streams.py`, `jobs.py`, `api/routes/streams.py`, `api/routes/media.py`, `api/routes/events.py`): `record_live` menyaring segmen hulu per ambang `0.85 * live_segment_seconds` ke `.ts` lokal via FFmpeg (URI `file:` diubah ke path POSIX agar aman di Windows) dan menulis playlist sementara `segments/live.m3u8` secara atomik; `POST /streams/{id}/stop` serta `POST /jobs/{id}/cancel` pada Job `record_live` yang berjalan menandai `checkpoint.stop_requested = true` tanpa mematikan `cancel_event` agar segmen tetap digabung ke `source.mp4`, folder `segments/` dikosongkan (`NFR-011`), dan pipeline lanjut ke `processing`; putus >= 60 detik bila sudah ada segmen ikut menggabungkan segmen tersimpan; `GET /media/streams/{id}/live.m3u8` meneruskan token query `?t=` ke URL segmen dan `ChangeTracker` mengirim `live.position` dari `checkpoint` selama `ended` bernilai salah | Menunggu |
 | 47 | Penyelarasan pysubs2, Manifest Render & QA kontak sheet (`subtitles/ass.py`, `render_manifest.py`, `clips.py`, `worker/handlers/render.py`, `qa_sheet.py`, `__main__.py`): `render_manifest` disimpan pada `0001_schema.sql` + `models.py`; `is_rerender_needed` mengabaikan perbandingan hash bila `source_deleted_at` sudah terisi atau baris lama belum punya `input_hash`; `render_clip` dan `render_approved` menerima Klip `rendered` bila `needs_rerender = true`; perintah CLI `klipin qa-sheet <clip_id>` membuat engine DB terpisah (langsung `dispose()`) lalu mengekstrak tile `270x480` (maks 6 kolom) lewat seek FFmpeg dan `scale` + `tile` (tanpa ketergantungan `drawtext`) serta gambar `360x640` pada titik tengah baris subtitle pertama ke `{KLIPIN_HOME}/qa/clip_{id}_contact_sheet.png` dan `clip_{id}_mobile_360x640.png` (dengan deduplikasi stempel waktu dalam jarak 40 ms) | Menunggu |
 | 48 | Penanda Live & transkripsi non-duplikat (`markers.py`, `api/schemas/markers.py`, `api/routes/markers.py`, `worker/handlers/transcribe.py`): `POST /streams/{id}/markers` memakai `current_recorded_ms` (maksimum dari `source_streams.duration_ms`, `checkpoint.recorded_ms` Job `record_live`, dan jumlah segmen `.ts` × `live_segment_seconds`) lalu membuat `live_markers`, Klip `live_marker` (`candidate`), dan Job `transcribe` berrentang (`is_heavy=0`); `GET /streams/{id}/markers` menyertakan `clip_id` dan `clip_status`; selama stream berstatus `recording` dan `video_path` belum ada, `transcribe` mengekstrak audio dari segmen `segments/*.ts` via file concat sementara (atau flac hening saat mode `fake` tanpa media di disk), serta `plan_uncovered_chunks` mengurangi rentang `done` yang berasal dari Penanda Live agar transkripsi seluruh stream (atau penanda yang bertumpuk) tidak mengirim ulang rentang tertranskripsi maupun menggandakan kata di `transcript_words` | Menunggu |
+| 49 | P-03 Monitor Live & Rekam Live di P-01 (`LivePlayer.tsx`, `P03MonitorLive.tsx`, `P01Beranda.tsx`, `P02DaftarStream.tsx`, `api/markers.ts`, `api/events.ts`, `api/streams.ts`, `Toast.tsx`): menambahkan `hls.js` (`^1.7.4`) untuk player 16:9 near-live (`liveSyncDurationCount: 1`, fallback native Safari HLS, tombol "Ke ujung live", dan pemulihan otomatis saat network/media error selama `recording`); tombol CTA live memakai pasangan warna `bg-live` (`#FF3B5C`) dengan teks `text-bg` (`#0F1115`) demi kontras WCAG AA 5,43:1 (`#FFFFFF` di `#FF3B5C` hanya 3,48:1); checkbox "Analisis selama live" di P-01 mengirim `live_analysis_enabled` ke backend disertai catatan jujur bahwa analisis otomatis per blok hadir di v1.1; pilihan durasi `15/30/60/90` detik disimpan di `localStorage` (`klipin.live-last-n-s`); event SSE `live.position` memperbarui cache React Query `["livePosition", id]` dan `duration_ms` stream, serta mutasi penanda langsung menyisipkan `marker`/`clip` ke cache agar kartu tampil seketika di panel kanan; tautan stream berstatus `recording` di P-01 & P-02 diarahkan ke `#/streams/:id/live` | Menunggu |
 
 ## Sengaja ditunda ke task tertentu
 
@@ -78,7 +79,6 @@ indeks. Per 2026-11-22 keputusan #1–#35 sudah disetujui; #36–#48 berstatus *
 | `providers/*.json` (respons rekaman per penyedia) dibuat dari dokumentasi resmi bersama adapternya (Deepgram T-028, AssemblyAI T-029, Anthropic judge T-038, translate T-044 sudah) | T-056 |
 | Tab P-07 Akun Unggah (sengaja belum ditampilkan) | v1.1 |
 | Analisis live per blok (scope transcribe/score) | v1.1 (FR-013) |
-| Tombol Rekam Live & checkbox "Analisis selama live" di P-01 | T-053 |
 | Tombol "Pilih file dari komputer" di P-01 | T-054 |
 | Aksi "Hapus video sumber" / "Hapus stream" di P-02 | T-055 |
 | Badge "Kanal dikenal: preset X tersimpan" | T-034 |

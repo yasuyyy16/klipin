@@ -113,7 +113,11 @@ export default function P02DaftarStream() {
                 return (
                   <tr key={s.id} className="border-t border-border align-top hover:bg-surface-2">
                     <td className="max-w-80 py-3 pr-3 pl-4">
-                      <a href={`#/streams/${s.id}`} className="block truncate font-medium hover:underline" title={s.title}>
+                      <a
+                        href={s.status === "recording" ? `#/streams/${s.id}/live` : `#/streams/${s.id}`}
+                        className="block truncate font-medium hover:underline"
+                        title={s.title}
+                      >
                         {s.title}
                       </a>
                     </td>

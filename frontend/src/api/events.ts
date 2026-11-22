@@ -1,9 +1,26 @@
 import { useEffect } from "react";
-import { useQueryClient, type QueryClient } from "@tanstack/react-query";
+import { useQuery, useQueryClient, type QueryClient } from "@tanstack/react-query";
 import { TOKEN } from "./client";
 import type { Job, JobList } from "./jobs";
+import type { StreamDetail } from "./streams";
 
 const RETRY_MS = 3000;
+
+export interface LivePositionEvent {
+  stream_id: number;
+  recorded_ms: number;
+  gap: boolean;
+  received_at: number;
+}
+
+export function useLivePosition(streamId: number) {
+  return useQuery<LivePositionEvent | null>({
+    queryKey: ["livePosition", streamId],
+    queryFn: () => null,
+    enabled: false,
+    initialData: null,
+  });
+}
 
 function applyJobUpdate(qc: QueryClient, job: Partial<Job> & { id: number }) {
   let known = false;
@@ -37,8 +54,27 @@ export function useServerEvents() {
       source = new EventSource(`/api/v1/events?t=${encodeURIComponent(TOKEN)}`);
       source.onopen = () => qc.invalidateQueries();
       source.addEventListener("job.updated", (e) => applyJobUpdate(qc, JSON.parse((e as MessageEvent).data)));
+      source.addEventListener("live.position", (e) => {
+        const data = JSON.parse((e as MessageEvent).data) as {
+          stream_id: number;
+          recorded_ms: number;
+          gap: boolean;
+        };
+        qc.setQueryData<LivePositionEvent>(["livePosition", data.stream_id], {
+          ...data,
+          received_at: Date.now(),
+        });
+        qc.setQueryData<StreamDetail>(["streams", data.stream_id], (prev) =>
+          prev ? { ...prev, duration_ms: Math.max(prev.duration_ms ?? 0, data.recorded_ms) } : prev,
+        );
+      });
       for (const name of ["stream.updated", "clip.created", "clip.updated", "upload.updated"]) {
-        source.addEventListener(name, () => qc.invalidateQueries({ queryKey: [name.split(".")[0] + "s"] }));
+        source.addEventListener(name, () => {
+          qc.invalidateQueries({ queryKey: [name.split(".")[0] + "s"] });
+          if (name === "clip.created" || name === "clip.updated") {
+            qc.invalidateQueries({ queryKey: ["markers"] });
+          }
+        });
       }
       source.onerror = () => {
         // EventSource menyambung ulang sendiri, kecuali koneksi ditutup (mis. server restart).

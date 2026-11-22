@@ -4,7 +4,7 @@ import { ApiError } from "../api/client";
 import { JOB_TYPE_LABEL, useActiveJobs } from "../api/jobs";
 import { updateYtdlp } from "../api/settings";
 import {
-  importVod, inspectStream, PLATFORM_LABEL, STREAM_STATUS, useStreams, type InspectResult,
+  importVod, inspectStream, PLATFORM_LABEL, startLive, STREAM_STATUS, useStreams, type InspectResult,
 } from "../api/streams";
 import { Button } from "../components/Button";
 import { inputClass } from "../components/Field";
@@ -94,6 +94,7 @@ function MetadataCard({ url, info }: { url: string; info: InspectResult }) {
   const toast = useToast();
   const qc = useQueryClient();
   const [busy, setBusy] = useState(false);
+  const [liveAnalysis, setLiveAnalysis] = useState(false);
   const [error, setError] = useState<ApiError | null>(null);
   const shortage = diskShortage(info);
 
@@ -106,6 +107,21 @@ function MetadataCard({ url, info }: { url: string; info: InspectResult }) {
       qc.invalidateQueries({ queryKey: ["jobs"] });
       toast("Impor dimulai. Video sedang diunduh.", "success");
       navigate(`/streams/${stream.id}`);
+    } catch (err) {
+      setError(toApiError(err));
+      setBusy(false);
+    }
+  };
+
+  const onStartLive = async () => {
+    setBusy(true);
+    setError(null);
+    try {
+      const { stream } = await startLive(url, liveAnalysis);
+      qc.invalidateQueries({ queryKey: ["streams"] });
+      qc.invalidateQueries({ queryKey: ["jobs"] });
+      toast("Rekaman live dimulai.", "success");
+      navigate(`/streams/${stream.id}/live`);
     } catch (err) {
       setError(toApiError(err));
       setBusy(false);
@@ -151,9 +167,31 @@ function MetadataCard({ url, info }: { url: string; info: InspectResult }) {
       </dl>
 
       {info.is_live ? (
-        <p role="status" className="rounded-input border border-live/40 bg-live/10 px-3 py-2">
-          Stream ini masih live. Rekam live belum tersedia di versi ini; impor VOD-nya setelah siaran selesai.
-        </p>
+        <div className="space-y-3">
+          <label className="flex items-start gap-2.5 text-sm">
+            <input
+              type="checkbox"
+              checked={liveAnalysis}
+              onChange={(e) => setLiveAnalysis(e.target.checked)}
+              className="mt-1 h-4 w-4 accent-primary"
+            />
+            <span>
+              <span className="font-medium text-text">Analisis selama live</span>
+              <span className="block text-xs text-muted">
+                Analisis otomatis per blok hadir di v1.1; Penanda Live tetap langsung ditranskripsi selama rekaman.
+              </span>
+            </span>
+          </label>
+          <button
+            type="button"
+            disabled={busy}
+            onClick={onStartLive}
+            className="inline-flex min-h-10 items-center justify-center gap-2 rounded-input bg-live px-4 py-2 font-semibold text-bg transition hover:brightness-110 active:brightness-95 disabled:opacity-50"
+          >
+            <span aria-hidden="true">●</span>
+            {busy ? "Memulai Rekam Live…" : "Mulai Rekam Live"}
+          </button>
+        </div>
       ) : (
         <div className="space-y-2">
           {shortage && <p role="alert" className="text-danger">{shortage}</p>}
@@ -167,7 +205,15 @@ function MetadataCard({ url, info }: { url: string; info: InspectResult }) {
         <p role="alert" className="text-danger">
           {error.message}
           {existingId && (
-            <> <a href={`#/streams/${existingId}`} className="text-text underline">Buka stream itu</a></>
+            <>
+              {" "}
+              <a
+                href={info.is_live ? `#/streams/${existingId}/live` : `#/streams/${existingId}`}
+                className="text-text underline"
+              >
+                Buka stream itu
+              </a>
+            </>
           )}
         </p>
       )}
@@ -192,7 +238,7 @@ function EmptyHint() {
       <p>Contoh link yang bisa dipakai:</p>
       <ul className="mt-1 list-inside list-disc font-mono text-xs">
         <li>https://www.youtube.com/watch?v=…</li>
-        <li>https://youtu.be/…</li>
+        <li>https://www.youtube.com/live/…</li>
         <li>https://kick.com/namakanal/videos/…</li>
       </ul>
     </div>
@@ -223,7 +269,10 @@ function RecentStreams() {
             const job = runningFor(s.id);
             return (
               <li key={s.id}>
-                <a href={`#/streams/${s.id}`} className="flex items-center gap-4 px-4 py-3 hover:bg-surface-2">
+                <a
+                  href={s.status === "recording" ? `#/streams/${s.id}/live` : `#/streams/${s.id}`}
+                  className="flex items-center gap-4 px-4 py-3 hover:bg-surface-2"
+                >
                   <span className="min-w-0 flex-1">
                     <span className="block truncate font-medium">{s.title}</span>
                     <span className="text-xs text-muted">
