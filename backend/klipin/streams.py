@@ -12,7 +12,7 @@ import structlog
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
-from klipin import fs, usage
+from klipin import fs, storage, usage
 from klipin.api.errors import ApiError
 from klipin.config import get_config
 from klipin.db.models import Channel, Clip, Job, LayoutPreset, SourceStream, utcnow
@@ -350,9 +350,13 @@ def summaries(session: Session, streams: list[SourceStream]) -> list[dict[str, A
         "created_at": s.created_at, "channel_id": s.channel_id,
         "channel": {"id": s.channel_id, "name": channels[s.channel_id]}
         if s.channel_id in channels else None,
-        "storage": {"source_bytes": 0 if s.source_deleted_at else _file_size(s.video_path),
-                    "rendered_bytes": rendered[s.id],
-                    "source_deleted": s.source_deleted_at is not None},
+        "storage": {
+            "source_bytes": 0
+            if s.source_deleted_at
+            else (_file_size(s.video_path) + storage.dir_size(storage.stream_workdir(s.id) / "segments")),
+            "rendered_bytes": rendered[s.id],
+            "source_deleted": s.source_deleted_at is not None,
+        },
         "clip_counts": counts[s.id],
     } for s in streams]
 

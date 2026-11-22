@@ -3,7 +3,7 @@ from typing import Annotated
 from fastapi import APIRouter, Query
 from fastapi.responses import JSONResponse
 
-from klipin import streams
+from klipin import storage, streams
 from klipin.api.deps import DbSession
 from klipin.api.errors import ApiError
 from klipin.api.schemas.jobs import JobResponse
@@ -92,3 +92,23 @@ def stop_stream(stream_id: int, db: DbSession) -> JSONResponse:
 @router.post("/{stream_id}/rescore", status_code=202)
 def rescore_stream(stream_id: int, db: DbSession) -> dict:
     return {"job": JobResponse.model_validate(streams.rescore(db, stream_id))}
+
+
+@router.delete("/{stream_id}/source-video")
+def delete_stream_source_video(
+    stream_id: int,
+    db: DbSession,
+    confirm: bool = False,
+) -> dict:
+    if confirm:
+        return storage.delete_source_video(db, stream_id)
+    return storage.preview_delete_source_video(db, stream_id)
+
+
+@router.delete("/{stream_id}")
+def delete_stream(
+    stream_id: int,
+    db: DbSession,
+    confirm: bool = False,
+) -> dict:
+    return storage.delete_stream(db, stream_id, confirm=confirm)

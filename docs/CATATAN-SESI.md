@@ -4,21 +4,21 @@ Dibaca agent sebelum melanjutkan task di device mana pun. Riwayat percakapan dan
 tidak ikut ter-clone, jadi semua yang penting dicatat di sini. Spesifikasi di `docs/spec/`
 tetap sumber kebenaran; file ini hanya mencatat hal yang belum (atau tidak) masuk ke sana.
 
-Terakhir diperbarui: 2026-11-22, setelah T-054.
+Terakhir diperbarui: 2026-11-22, setelah T-055.
 
 ## Posisi kerja
 
-- Fase 0 (T-001–T-007), Fase 1 (T-008–T-020), Fase 2 MVP-1 (T-021–T-050, T-063), dan Fase 3 T-051–T-054 selesai; Checkpoint 0, 1, dan 2 lulus.
-- Task berikutnya: **T-055** (Manajemen penyimpanan: `DELETE /streams/{id}/source-video`, `DELETE /streams/{id}`, pembersihan audio chunk/frame setelah `ready`, ukuran per stream di P-02 + dialog konfirmasi).
+- Fase 0 (T-001–T-007), Fase 1 (T-008–T-020), Fase 2 MVP-1 (T-021–T-050, T-063), dan Fase 3 T-051–T-055 selesai; Checkpoint 0, 1, dan 2 lulus.
+- Task berikutnya: **T-056** (Draf caption per platform: `CaptionWriter`, `POST/PATCH /clips/{id}/captions`, cache `clips.caption_drafts`, fallback template, isi otomatis di P-08 + tombol "Buat ulang draf").
 - Satu commit per task, format `T-0xx: ringkasan`. CI GitHub Actions (ubuntu + windows) wajib hijau.
-- Tes: `KLIPIN_PROVIDERS=fake uv run pytest` (471 tes setelah T-054); frontend `pnpm lint && pnpm build`.
+- Tes: `KLIPIN_PROVIDERS=fake uv run pytest` (476 tes setelah T-055); frontend `pnpm lint && pnpm build`.
 
 ## Keputusan di luar spesifikasi
 
 Keputusan baru dicatat di sini dengan status **Menunggu** (jangan diubah tanpa bertanya).
 Setelah pemilik menyetujui, isinya dipindah ke dokumen spesifikasi terkait (bagian
 "Keputusan implementasi", versi naik + baris Riwayat Perubahan) dan baris di sini tinggal
-indeks. Per 2026-11-22 keputusan #1–#35 sudah disetujui; #36–#50 berstatus **Menunggu**; nomor berikutnya: #51.
+indeks. Per 2026-11-22 keputusan #1–#35 sudah disetujui; #36–#51 berstatus **Menunggu**; nomor berikutnya: #52.
 
 | # | Ringkas | Status |
 |---|---|---|
@@ -72,6 +72,7 @@ indeks. Per 2026-11-22 keputusan #1–#35 sudah disetujui; #36–#50 berstatus *
 | 48 | Penanda Live & transkripsi non-duplikat (`markers.py`, `api/schemas/markers.py`, `api/routes/markers.py`, `worker/handlers/transcribe.py`): `POST /streams/{id}/markers` memakai `current_recorded_ms` (maksimum dari `source_streams.duration_ms`, `checkpoint.recorded_ms` Job `record_live`, dan jumlah segmen `.ts` × `live_segment_seconds`) lalu membuat `live_markers`, Klip `live_marker` (`candidate`), dan Job `transcribe` berrentang (`is_heavy=0`); `GET /streams/{id}/markers` menyertakan `clip_id` dan `clip_status`; selama stream berstatus `recording` dan `video_path` belum ada, `transcribe` mengekstrak audio dari segmen `segments/*.ts` via file concat sementara (atau flac hening saat mode `fake` tanpa media di disk), serta `plan_uncovered_chunks` mengurangi rentang `done` yang berasal dari Penanda Live agar transkripsi seluruh stream (atau penanda yang bertumpuk) tidak mengirim ulang rentang tertranskripsi maupun menggandakan kata di `transcript_words` | Menunggu |
 | 49 | P-03 Monitor Live & Rekam Live di P-01 (`LivePlayer.tsx`, `P03MonitorLive.tsx`, `P01Beranda.tsx`, `P02DaftarStream.tsx`, `api/markers.ts`, `api/events.ts`, `api/streams.ts`, `Toast.tsx`): menambahkan `hls.js` (`^1.7.4`) untuk player 16:9 near-live (`liveSyncDurationCount: 1`, fallback native Safari HLS, tombol "Ke ujung live", dan pemulihan otomatis saat network/media error selama `recording`); tombol CTA live memakai pasangan warna `bg-live` (`#FF3B5C`) dengan teks `text-bg` (`#0F1115`) demi kontras WCAG AA 5,43:1 (`#FFFFFF` di `#FF3B5C` hanya 3,48:1); checkbox "Analisis selama live" di P-01 mengirim `live_analysis_enabled` ke backend disertai catatan jujur bahwa analisis otomatis per blok hadir di v1.1; pilihan durasi `15/30/60/90` detik disimpan di `localStorage` (`klipin.live-last-n-s`); event SSE `live.position` memperbarui cache React Query `["livePosition", id]` dan `duration_ms` stream, serta mutasi penanda langsung menyisipkan `marker`/`clip` ke cache agar kartu tampil seketika di panel kanan; tautan stream berstatus `recording` di P-01 & P-02 diarahkan ke `#/streams/:id/live` | Menunggu |
 | 50 | Impor file lokal & P-09 Penjelajah File (`fs.py`, `api/routes/fs.py`, `media/probe.py`, `streams.py`, `api/schemas/streams.py`, `api/routes/streams.py`, `api/fs.ts`, `FileExplorerModal.tsx`, `Modal.tsx`, `P01Beranda.tsx`): `GET /fs/list` menyertakan field `path` pada tiap item agar navigasi lintas OS (Windows drive + POSIX root) akurat tanpa merangkai separator manual di frontend, melewati semua entri symlink via `os.scandir`/`os.lstat` (`follow_symlinks=False`), dan hanya menampilkan folder serta file video `.mp4`/`.mkv`/`.mov`/`.webm` (tidak pernah membaca isi file); batas ukuran memakai 20 GB desimal (`20_000_000_000` byte, selaras format ukuran UI); `probe_video` diperluas membaca trek video dan audio (`has_video`, `has_audio`) dalam satu panggilan FFprobe; `POST /streams/local` mendukung `copy_to_workdir` (salin atomik `.tmp` -> `source.<ext>` dengan cek ruang disk `1.1x`) dan opsional `channel_id`; P-09 menyediakan navigasi klik dua kali, tombol `Buka`, keyboard Enter/Spasi, dan opsi pilih Kanal | Menunggu |
+| 51 | Manajemen penyimpanan & pembersihan setelah `ready` (`storage.py`, `worker/pipeline.py`, `streams.py`, `api/routes/streams.py`, `P02DaftarStream.tsx`): `storage.source_bytes` ikut menjumlahkan ukuran folder `segments/` selama stream live `recording` tanpa mengubah bentuk 3 kunci respons `storage`; transisi pipeline ke `ready` otomatis membersihkan folder `streams/{id}/audio` dan `frames` serta mengosongkan `transcription_chunks.audio_path`; `DELETE /streams/{id}/source-video` dan `DELETE /streams/{id}` menolak saat ada Job `running` atau `record_live` aktif (`409 INVALID_STATE`), tidak pernah menghapus file lokal referensi eksternal di luar `KLIPIN_HOME` maupun file render di folder `output_dir`, serta menyertakan `already_deleted` pada pratinjau dampak | Menunggu |
 
 ## Sengaja ditunda ke task tertentu
 
@@ -80,7 +81,6 @@ indeks. Per 2026-11-22 keputusan #1–#35 sudah disetujui; #36–#50 berstatus *
 | `providers/*.json` (respons rekaman per penyedia) dibuat dari dokumentasi resmi bersama adapternya (Deepgram T-028, AssemblyAI T-029, Anthropic judge T-038, translate T-044 sudah) | T-056 |
 | Tab P-07 Akun Unggah (sengaja belum ditampilkan) | v1.1 |
 | Analisis live per blok (scope transcribe/score) | v1.1 (FR-013) |
-| Aksi "Hapus video sumber" / "Hapus stream" di P-02 | T-055 |
 | Badge "Kanal dikenal: preset X tersimpan" | T-034 |
 | Simpan parameter preset per Klip dari slider P-05 (bila diperlukan di luar nilai bawaan `layout_presets`) | pasca-MVP |
 

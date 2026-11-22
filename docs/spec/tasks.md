@@ -148,7 +148,7 @@
   - Selesai jika: TC-005, TC-006, TC-073 lulus.
 
 ### Manajemen penyimpanan
-- [ ] **T-055** `DELETE /streams/{id}/source-video` (pratinjau dampak + confirm), `DELETE /streams/{id}`, pembersihan audio chunk/frame setelah `ready`, ukuran per stream di P-02 + dialog konfirmasi. _(FR-024)_
+- [x] **T-055** `DELETE /streams/{id}/source-video` (pratinjau dampak + confirm), `DELETE /streams/{id}`, pembersihan audio chunk/frame setelah `ready`, ukuran per stream di P-02 + dialog konfirmasi. _(FR-024)_
   - Selesai jika: TC-048 lulus.
 
 ### US-019 Draf caption per platform

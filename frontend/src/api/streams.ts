@@ -1,5 +1,5 @@
 import { useQuery } from "@tanstack/react-query";
-import { api, patch, post, TOKEN } from "./client";
+import { api, del, patch, post, TOKEN } from "./client";
 import type { Job, JobList } from "./jobs";
 
 export type StreamStatus = "queued" | "downloading" | "recording" | "processing" | "ready" | "failed";
@@ -105,6 +105,17 @@ export const importLocalFile = (
     copy_to_workdir: Boolean(options.copy_to_workdir),
   });
 export const rescoreStream = (id: number) => post<{ job: Job }>(`/streams/${id}/rescore`);
+export interface DeleteSourcePreview {
+  unrendered_approved_clips: number;
+  bytes_to_free: number;
+  already_deleted: boolean;
+}
+export const previewDeleteSourceVideo = (id: number) =>
+  del<DeleteSourcePreview>(`/streams/${id}/source-video`);
+export const deleteSourceVideo = (id: number) =>
+  del<{ bytes_freed: number }>(`/streams/${id}/source-video?confirm=true`);
+export const deleteStream = (id: number) =>
+  del<{ bytes_freed: number }>(`/streams/${id}?confirm=true`);
 export const streamLivePlaylistUrl = (streamId: number) =>
   `/api/v1/media/streams/${streamId}/live.m3u8?t=${encodeURIComponent(TOKEN)}`;
 

@@ -8,7 +8,7 @@ from typing import Any, Protocol
 import structlog
 from sqlalchemy import Connection, text
 
-from klipin import usage
+from klipin import storage, usage
 from klipin.db.models import utcnow
 
 log = structlog.get_logger(__name__)
@@ -91,9 +91,19 @@ def on_success(conn: Connection, job: JobInfo) -> None:
                    awaiting_confirmation=int(usage.needs_confirmation(conn, duration)))
     elif job.job_type == "transcribe":
         create_job(conn, "score_highlights", stream)
-    if job.job_type in ("detect_layout", "score_highlights") and all(
-            _latest_succeeded(conn, stream, t) for t in ("detect_layout", "score_highlights")):
-        set_stream_status(conn, stream, "ready")
+    if (
+        job.job_type in ("detect_layout", "score_highlights")
+        and all(_latest_succeeded(conn, stream, t) for t in ("detect_layout", "score_highlights"))
+        and set_stream_status(conn, stream, "ready")
+    ):
+        storage.cleanup_stream_temp(stream)
+        conn.execute(
+            text(
+                "UPDATE transcription_chunks SET audio_path = NULL, updated_at = :now "
+                "WHERE source_stream_id = :s AND status = 'done' AND audio_path IS NOT NULL"
+            ),
+            {"now": utcnow(), "s": stream},
+        )
 
 
 def on_failed(conn: Connection, job: JobInfo, error: str | None) -> None:
