@@ -1,5 +1,5 @@
 # Skema Database: Klipin
-> Versi 1.4 · 2026-11-21 · Status: Draf · Dokumen terkait: 01-prd.md, 02-requirements.md, 03-user-flow.md, 04-arsitektur.md
+> Versi 1.5 · 2026-11-22 · Status: Draf · Dokumen terkait: 01-prd.md, 02-requirements.md, 03-user-flow.md, 04-arsitektur.md
 
 Database: **SQLite 3.35+** (butuh `RETURNING`), mode WAL, `PRAGMA foreign_keys = ON`, `PRAGMA busy_timeout = 5000`. Dikelola dengan SQLAlchemy 2 + Alembic. File: `{KLIPIN_HOME}/klipin.db`.
 
@@ -262,6 +262,7 @@ Satu tabel untuk tiga pemilik: default Kanal, hasil deteksi Stream Sumber, dan o
 | output_srt_path | TEXT | ya | | | |
 | rendered_at | TEXT | ya | | | |
 | render_error | TEXT | ya | | | |
+| render_manifest | TEXT | ya | | CHECK json_valid; wajib saat `status = 'rendered'` | Manifest Render (FR-018), lihat bagian 6.3 |
 | created_at | TEXT | tidak | now UTC | | |
 | updated_at | TEXT | tidak | now UTC | | |
 
@@ -483,12 +484,14 @@ CREATE TABLE clips (
   output_srt_path     TEXT,
   rendered_at         TEXT,
   render_error        TEXT,
+  render_manifest     TEXT CHECK (render_manifest IS NULL OR json_valid(render_manifest)),
   created_at          TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%SZ','now')),
   updated_at          TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%SZ','now')),
   -- BR-004: durasi 15–90 detik wajib untuk status setelah review
   CHECK (status IN ('candidate','rejected') OR (end_ms - start_ms) BETWEEN 15000 AND 90000),
   CHECK (origin = 'live_marker' OR live_marker_id IS NULL),
-  CHECK (status <> 'rendered' OR output_video_path IS NOT NULL)
+  CHECK (status <> 'rendered' OR output_video_path IS NOT NULL),
+  CHECK (status <> 'rendered' OR render_manifest IS NOT NULL)
 );
 CREATE INDEX ix_clips_stream ON clips(source_stream_id, status, score DESC);
 CREATE INDEX ix_clips_preset ON clips(layout_preset_id);
@@ -777,6 +780,46 @@ INSERT INTO settings (key, value) VALUES
 ```
 Saat Unggahan dibuat, nilai draf platform disalin ke `uploads.title/caption/hashtags`.
 
+`clips.render_manifest` (Manifest Render, FR-018; ditulis saat Job `render` `purpose = final` sukses, tidak ditulis saat `purpose = preview`):
+```json
+{
+  "manifest_version": 1,
+  "klipin_version": "0.1.0",
+  "rendered_at": "2026-11-22T03:00:00Z",
+  "input_hash": "sha256 dari JSON kanonik bagian inputs",
+  "inputs": {
+    "source": { "source_stream_id": 12, "file_relpath": "streams/12/source.mp4", "size_bytes": 6442450944 },
+    "range_ms": [3601000, 3655000],
+    "layout_preset": { "id": 1, "code": "gaming", "params": { "cam_height_pct": 35 } },
+    "cam_region": {
+      "source": "channel",
+      "items": [
+        { "role": "cam", "x": 0.74, "y": 0.70, "w": 0.24, "h": 0.27 },
+        { "role": "content", "x": 0.0, "y": 0.0, "w": 1.0, "h": 1.0 }
+      ]
+    },
+    "subtitle_style": {
+      "id": 2, "name": "Highlight Kata", "mode": "word_highlight",
+      "font_family": "Montserrat", "font_size": 68, "primary_color": "#FFFFFF",
+      "highlight_color": "#FFD400", "outline_color": "#000000", "outline_width": 4,
+      "uppercase": false, "max_words_per_line": 3, "max_chars_per_line": 42, "position_pct": 70
+    },
+    "subtitle_language": "source",
+    "subtitle_overrides_sha256": null,
+    "translated_lines_sha256": null
+  },
+  "output": {
+    "width": 1080,
+    "height": 1920,
+    "fps": 30,
+    "duration_ms": 54000,
+    "ffmpeg_version": "6.1",
+    "encoder_settings": { "video_codec": "libx264", "preset": "veryfast", "audio_codec": "aac" }
+  }
+}
+```
+Nilai `inputs.cam_region` bernilai `null` jika Preset Layout tidak memakai Region Cam (mis. `center_crop`, `irl`). `encoder_settings` memakai nilai tetap sesuai 04-arsitektur.md §4 dan FR-018 (`libx264`, preset `veryfast`, `aac`).
+
 `jobs.checkpoint` (contoh per Jenis Job):
 ```json
 { "transcribe": { "chunks_done": [0,1,2,3,4,5] },
@@ -813,6 +856,7 @@ Keputusan yang diambil saat implementasi karena spesifikasi belum merinci; nomor
 ## Riwayat Perubahan
 | Versi | Tanggal | Perubahan |
 |---|---|---|
+| 1.5 | 2026-11-22 | UBAH: pysubs2, Manifest Render, QA kontak sheet |
 | 1.4 | 2026-11-21 | Keputusan implementasi disetujui pemilik (K-16): pemetaan jenis Pesan Chat |
 | 1.0 | 2026-11-20 | Draf awal |
 | 1.3 | 2026-11-21 | Keputusan pemilik (T-030): `confirm_usage_over_min` boleh JSON `null` = konfirmasi pemakaian mati (FR-022), `0` = selalu minta; batas `max_audio_minutes_per_job` tetap berlaku |

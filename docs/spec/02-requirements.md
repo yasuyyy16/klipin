@@ -1,5 +1,5 @@
 # Spesifikasi Kebutuhan: Klipin
-> Versi 1.3 · 2026-11-21 · Status: Draf · Dokumen terkait: 01-prd.md, 07-integrasi.md
+> Versi 1.4 · 2026-11-22 · Status: Draf · Dokumen terkait: 01-prd.md, 07-integrasi.md
 
 ## 1. Kebutuhan Fungsional
 Semua FR dijalankan oleh peran **Pengguna** (satu-satunya peran). Istilah mengikuti Kamus Istilah di 01-prd.md.
@@ -170,9 +170,10 @@ Semua FR dijalankan oleh peran **Pengguna** (satu-satunya peran). Istilah mengik
 ### FR-018 Render Klip
 - **Fitur/Story:** F-10, US-012
 - **Peran:** Pengguna
-- **Deskripsi:** Pengguna menekan "Render" pada satu Klip atau "Render semua yang disetujui". Sistem membuat Job `render` per Klip: memotong rentang, menyusun layout, membakar subtitle (file ASS) dengan FFmpeg, menghasilkan MP4 H.264/AAC 1080×1920 30 fps, plus file .srt sesuai Bahasa Tampil. Nama file: `{tanggal}_{kanal}_{judul-slug}.mp4`.
+- **Deskripsi:** Pengguna menekan "Render" pada satu Klip atau "Render semua yang disetujui". Sistem membuat Job `render` per Klip: memotong rentang, menyusun layout, membakar subtitle (file ASS) dengan FFmpeg, menghasilkan MP4 H.264/AAC 1080×1920 30 fps, plus file .srt sesuai Bahasa Tampil, serta menyimpan **Manifest Render** (`clips.render_manifest`) saat render final sukses. Nama file: `{tanggal}_{kanal}_{judul-slug}.mp4`. Flag `needs_rerender` bernilai `true` jika Klip punya output (`output_video_path`) DAN hash input saat ini tidak sama dengan `render_manifest.input_hash` (atau jika status kembali dari `rendered` ke `approved`/`render_failed`). Perubahan pada Gaya Subtitle, Preset Layout, atau Region Cam yang dipakai setelah render membuat `needs_rerender = true` sementara Status Klip tetap `rendered`; edit langsung pada Klip `rendered` tetap mengubah Status Klip menjadi `approved` (FR-015).
 - **Kriteria penerimaan:**
-  - [ ] Given Klip `approved` berdurasi 60 detik, when Job `render` selesai, then file MP4 1080×1920 dan .srt tersimpan di folder output, Status Klip `rendered`, dan durasi MP4 = durasi Klip ± 0,1 detik.
+  - [ ] Given Klip `approved` berdurasi 60 detik, when Job `render` selesai, then file MP4 1080×1920 dan .srt tersimpan di folder output, `clips.render_manifest` terisi, `needs_rerender = false`, Status Klip `rendered`, dan durasi MP4 = durasi Klip ± 0,1 detik.
+  - [ ] Given Klip `rendered`, when Gaya Subtitle, Preset Layout, atau Region Cam yang dipakai diubah setelah render, then Status Klip tetap `rendered` dan flag `needs_rerender` berubah menjadi `true`.
   - [ ] Given render gagal (mis. FFmpeg error), when terjadi, then Status Klip `render_failed`, pesan error FFmpeg (baris terakhir) tampil, dan tombol "Coba lagi" tersedia.
   - [ ] Given Klip berstatus `candidate`, when Pengguna mencoba render, then render ditolak dengan pesan "Setujui klip dulu sebelum render." (BR-007).
 
@@ -359,6 +360,7 @@ Keputusan yang diambil saat implementasi karena spesifikasi belum merinci; nomor
 ## Riwayat Perubahan
 | Versi | Tanggal | Perubahan |
 |---|---|---|
+| 1.4 | 2026-11-22 | UBAH: pysubs2, Manifest Render, QA kontak sheet |
 | 1.3 | 2026-11-21 | Keputusan implementasi disetujui pemilik (K-30, K-31, K-32, K-34): pemetaan Sinyal Audio/Chat ke 0–1, detail pra-seleksi BR-003, koreksi BR-004/BR-005 dan rescore |
 | 1.0 | 2026-11-20 | Draf awal |
 | 1.2 | 2026-11-20 | Hasil CEK #3: redirect OAuth diseragamkan ke `http://localhost:{port}`; BR-012 & NFR-005 mencakup loopback IPv6 (`::1`) karena `localhost` bisa resolve ke IPv6. Hasil CEK #11: pertanyaan yang sudah dijawab 07-integrasi.md ditandai terjawab |

@@ -1,5 +1,5 @@
 # Product Requirements Document: Klipin
-> Versi 1.2 · 2026-11-20 · Status: Draf · Dokumen terkait: semua
+> Versi 1.3 · 2026-11-22 · Status: Draf · Dokumen terkait: semua
 
 ## 1. Ringkasan
 Klipin adalah aplikasi web lokal (berjalan di komputer sendiri, dibuka lewat browser di `localhost`) yang mengubah rekaman livestream YouTube dan Kick menjadi klip vertikal 9:16 siap upload. Klipin mengunduh VOD atau merekam live yang sedang berjalan. Setelah itu, Klipin mentranskripsi audio, mendeteksi posisi kamera/wajah untuk menyusun layout sesuai jenis stream (gaming, podcast, IRL, dll.), dan meranking momen yang berpotensi jadi klip berdasarkan gabungan sinyal audio, chat, dan analisis AI atas transkrip. Klip yang disetujui diberi subtitle otomatis (Indonesia/Inggris) dan dirender menjadi MP4 + .srt. Untuk tiap Klip, Pengguna memilih Mode Unggah: **manual** (Paket Unggah berisi file + caption siap salin) atau **otomatis** lewat API YouTube, TikTok, Instagram, dan Facebook. Pengguna MVP adalah satu orang: pemilik aplikasi yang membuat klip untuk dirinya sendiri.
@@ -112,6 +112,7 @@ Sumber kebenaran untuk nama entitas, peran, dan status. Semua dokumen lain WAJIB
 | Skor Highlight | Konsep | Nilai 0–100 gabungan berbobot dari Sinyal untuk satu rentang waktu | `clips.score` |
 | Kandidat Klip | Status/Konsep | Klip berstatus `candidate`: rentang waktu yang diusulkan sistem atau Penanda Live, belum direview | `clips.status = candidate` |
 | Klip | Entitas | Rentang waktu dari Stream Sumber beserta layout, subtitle, judul, dan hasil render | `clips` |
+| Manifest Render | Konsep | Catatan JSON berisi semua input dan setelan yang dipakai saat Klip dirender final, untuk mengulang render dan mendeteksi perlu render ulang | `clips.render_manifest` |
 | Penanda Live | Entitas | Titik/rentang yang ditandai Pengguna saat merekam live | `live_markers` |
 | Preset Layout | Entitas | Aturan menyusun frame 9:16: `gaming`, `podcast`, `irl`, `split_two`, `center_crop`, `custom` | `layout_presets` |
 | Region Cam | Entitas | Kotak koordinat (x, y, lebar, tinggi, relatif 0–1) area kamera/wajah atau area konten (gameplay) di frame sumber | `cam_regions` |
@@ -159,6 +160,7 @@ Sumber kebenaran untuk nama entitas, peran, dan status. Semua dokumen lain WAJIB
 ## Riwayat Perubahan
 | Versi | Tanggal | Perubahan |
 |---|---|---|
+| 1.3 | 2026-11-22 | UBAH: pysubs2, Manifest Render, QA kontak sheet |
 | 1.0 | 2026-11-20 | Draf awal |
 | 1.2 | 2026-11-20 | Hasil CEK #5, #11: lingkup MVP diselaraskan dengan 10-roadmap.md (MVP hanya unggah manual; kerangka & adapter unggah otomatis di v1.1); pertanyaan penyedia transkripsi ditandai terjawab |
 | 1.1 | 2026-11-20 | F-11 Unggah otomatis YouTube jadi Could; F-12 diperluas ke TikTok, Instagram, Facebook (Could); tambah F-16 Mode Unggah & unggah manual (Must) dan F-17 caption per platform (Should); tambah US-016–US-019; Kamus Istilah: Platform Tujuan, Mode Unggah, Paket Unggah; risiko API platform |

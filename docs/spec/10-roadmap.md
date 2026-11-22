@@ -1,5 +1,5 @@
 # Roadmap & Milestone: Klipin
-> Versi 1.0 · 2026-11-20 · Status: Draf · Dokumen terkait: 01-prd.md, 02-requirements.md, 04-arsitektur.md, 07-integrasi.md, 09-testing.md
+> Versi 1.1 · 2026-11-22 · Status: Draf · Dokumen terkait: 01-prd.md, 02-requirements.md, 04-arsitektur.md, 07-integrasi.md, 09-testing.md
 
 Ukuran relatif: **S** ≈ 1–3 hari kerja, **M** ≈ 1–2 minggu, **L** ≈ 3–4 minggu untuk satu pengembang solo. Tanggal tidak ditetapkan karena belum diberikan Pengguna.
 
@@ -10,7 +10,7 @@ Ukuran relatif: **S** ≈ 1–3 hari kerja, **M** ≈ 1–2 minggu, **L** ≈ 3�
 | **MVP-1 Klip dari VOD** | F-01 Impor VOD, F-04 Transkripsi, F-05 Deteksi cam & Preset Layout, F-06 Deteksi Kandidat Klip, F-08 Review & edit, F-09 Subtitle, F-10 Render, F-16 Mode Unggah **manual** (Paket Unggah + tandai diposting) | Dari URL VOD YouTube sampai MP4 9:16 bersubtitle + Paket Unggah tersalin; TC-001–TC-004, TC-011–TC-043, TC-048, TC-049–TC-055 lulus; A/B transkripsi selesai; evaluasi kualitas putaran 1 | L |
 | **MVP-2 Live & kenyamanan** | F-03 Rekam & pantau live + Penanda Live, F-02 Impor file lokal, F-14 Manajemen penyimpanan, F-17 Draf caption per platform | Rekam live YouTube/Kick, "Klip 60 detik terakhir" jadi Kandidat Klip ≤ 2 menit; TC-005–TC-010, TC-062–TC-063 lulus | M |
 | **v1.1 Otomasi** | F-07 Analisis live bertahap; kerangka `Publisher` + F-12 TikTok (INT-10) → F-12 Instagram (INT-11) → F-12 Facebook (INT-12) → F-11 YouTube (INT-07); INT-03 chat live Kick (eksperimental) | Setiap platform: OAuth terhubung, satu unggahan private berhasil, error audit/token dipetakan ke pesan yang jelas, "Unggah manual saja" berfungsi; TC-056–TC-061, TC-064 lulus | L |
-| **v2 (ide, belum dijadwalkan)** | Transkripsi lokal (Whisper, jika ada GPU), penjadwalan posting, banyak akun per platform, klip 16:9, mode review layar penuh, notifikasi desktop | Ditentukan saat direncanakan | — |
+| **v2 (ide, belum dijadwalkan)** | Transkripsi lokal (`faster-whisper`/`whisper.cpp` + `stable-ts`, jika ada GPU, diputuskan lewat A/B test yang sama dengan 09-testing.md), penjadwalan posting, banyak akun per platform, klip 16:9, Punch-in: zoom otomatis ke wajah/cam saat momen reaksi, sebagai opsi Preset Layout, mode review layar penuh, notifikasi desktop | Ditentukan saat direncanakan | — |
 
 Urutan platform di v1.1 (TikTok → Instagram → Facebook → YouTube) adalah default [ASUMSI]: TikTok & Reels adalah tujuan utama konten vertikal, sedangkan unggah otomatis YouTube paling terbatas tanpa audit (F-11 Could). Urutan bisa ditukar tanpa mengubah desain karena semua lewat antarmuka `Publisher`.
 
@@ -79,4 +79,5 @@ Alasan urutan:
 ## Riwayat Perubahan
 | Versi | Tanggal | Perubahan |
 |---|---|---|
+| 1.1 | 2026-11-22 | UBAH: pysubs2, Manifest Render, QA kontak sheet |
 | 1.0 | 2026-11-20 | Draf awal |

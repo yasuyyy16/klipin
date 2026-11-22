@@ -28,7 +28,7 @@ Semua spesifikasi ada di `docs/spec/`. Baca dokumen yang relevan **sebelum** men
 | Database | SQLite (WAL) di `{KLIPIN_HOME}/klipin.db` |
 | Frontend | React 18 + Vite + TypeScript, Tailwind, TanStack Query, hls.js |
 | Real-time UI | Server-Sent Events `GET /api/v1/events` |
-| Media | yt-dlp, FFmpeg/FFprobe (libx264, libass) |
+| Media | yt-dlp, FFmpeg/FFprobe (libx264, libass), pysubs2 |
 | Deteksi wajah | MediaPipe (fallback OpenCV DNN), lokal di CPU |
 | Transkripsi | Adapter `Transcriber`: Deepgram (default), AssemblyAI |
 | LLM | Adapter `HighlightJudge`/`Translator`/`CaptionWriter`: Anthropic Claude API |

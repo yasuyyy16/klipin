@@ -1,5 +1,5 @@
 # Tasks Implementasi: Klipin
-> Versi 1.0 · 2026-11-20 · Sumber: 01-prd.md (v1.2) s/d 10-roadmap.md (v1.0)
+> Versi 1.1 · 2026-11-22 · Sumber: 01-prd.md (v1.3) s/d 10-roadmap.md (v1.1)
 > Cara pakai: kerjakan berurutan, centang `[x]` saat selesai. Jangan mulai fase baru sebelum checkpoint fase sebelumnya lulus. `[P]` = boleh dikerjakan paralel dengan task lain di fase yang sama.
 > Fase di sini memetakan 10-roadmap.md: Fase 0–1 = M0 Fondasi, Fase 2 = MVP-1, Fase 3 = MVP-2, Fase 4 = pengujian & rilis pribadi. v1.1 (unggah otomatis) ada di bagian "Di luar MVP".
 
@@ -108,7 +108,7 @@
   - Selesai jika: koreksi Region Cam tersimpan & tampil di pratinjau ≤ 3 detik; validasi Region Cam berfungsi.
 
 ### US-010 / US-011 Subtitle
-- [x] **T-043** Modul `subtitles/`: bangun baris dari Kata Transkrip + `subtitle_overrides` (BR-011), aturan per baris (`max_words_per_line`, `max_chars_per_line`), generator ASS (`word_highlight` per kata, `sentence`) & SRT; endpoint `GET /clips/{id}/subtitles`. _(FR-016, FR-017)_
+- [x] **T-043** Modul `subtitles/`: bangun baris dari Kata Transkrip + `subtitle_overrides` (BR-011), aturan per baris (`max_words_per_line`, `max_chars_per_line`), generator ASS memakai `pysubs2` (`word_highlight` per kata, `sentence`) & SRT; endpoint `GET /clips/{id}/subtitles`. _(FR-016, FR-017)_
   - Selesai jika: unit test ASS/SRT; TC-031 (bagian subtitle) & TC-036 lulus.
 - [x] **T-044** Terjemahan EN→ID: `Translator` (Anthropic), `POST /clips/{id}/translate`, cache `translated_lines`, paksa mode `sentence` (BR-008). _(FR-016)_
   - Selesai jika: TC-033, TC-034, TC-035 lulus.
@@ -116,10 +116,12 @@
   - Selesai jika: edit kata di P-05 tercermin di pratinjau & `GET /clips/{id}/subtitles`; gaya bawaan tidak bisa dihapus.
 
 ### US-012 Render
-- [x] **T-046** Handler `render` `purpose=final`: potong rentang, filtergraph preset/jalur crop, burn ASS, H.264/AAC 1080×1920 30 fps preset `veryfast`, `.srt`, penamaan file, progres FFmpeg, status Klip (`rendering → rendered/render_failed`, batal → `approved`). Endpoint `POST /clips/{id}/render` (idempoten), `POST /streams/{id}/clips/render-approved`, `GET /media/clips/{id}/video|srt`. _(FR-018, BR-007)_
-  - Selesai jika: TC-037–TC-040 lulus; NFR-002 diukur.
-- [x] **T-047** Render pratinjau `purpose=preview` (5 detik, Job ringan, tidak mengubah status, menimpa pratinjau lama) + `POST /clips/{id}/preview-render`, `GET /media/clips/{id}/preview`; tombol di P-05. _(FR-017)_
+- [x] **T-046** Handler `render` `purpose=final`: potong rentang, filtergraph preset/jalur crop, burn ASS, H.264/AAC 1080×1920 30 fps preset `veryfast`, `.srt`, penamaan file, progres FFmpeg, tulis Manifest Render (`clips.render_manifest`) saat render final sukses dan hitung `needs_rerender` dari `input_hash`, status Klip (`rendering → rendered/render_failed`, batal → `approved`). Endpoint `POST /clips/{id}/render` (idempoten), `POST /streams/{id}/clips/render-approved`, `GET /media/clips/{id}/video|srt`. _(FR-018, BR-007)_
+  - Selesai jika: TC-037–TC-040, TC-067 lulus; NFR-002 diukur.
+- [x] **T-047** Render pratinjau `purpose=preview` (5 detik, Job ringan, tidak mengubah status, TIDAK menulis Manifest Render, menimpa pratinjau lama) + `POST /clips/{id}/preview-render`, `GET /media/clips/{id}/preview`; tombol di P-05. _(FR-017)_
   - Selesai jika: TC-065 lulus.
+- [ ] **T-063** [P] Perintah dev `uv run klipin qa-sheet <clip_id>` yang membuat dua gambar di `{KLIPIN_HOME}/qa/`: (1) kontak sheet FFmpeg 1 frame/detik ditambah frame ±100 ms di sekitar setiap pergantian baris subtitle dan pergantian crop/layout; (2) versi yang diperkecil ke 360×640 untuk cek keterbacaan di HP. _(FR-017, FR-018)_
+  - Selesai jika: perintah menghasilkan kedua file untuk Klip `rendered` dan memberi pesan error jelas untuk Klip yang belum dirender (TC-068, TC-069 lulus).
 - [x] **T-048** [P] `POST /system/open-folder` (Explorer/Finder) + tombol "Buka folder" & "Unduh MP4/.srt" di P-04. _(FR-018, FR-025)_
   - Selesai jika: TC-066 lulus.
 
@@ -129,7 +131,7 @@
 - [x] **T-050** P-08 Dialog Unggah mode manual: centang platform, editor judul/caption/hashtag + penghitung batas, kartu Paket Unggah (unduh, salin caption, buka halaman upload dari `settings.manual_upload_urls`, buka folder, URL + Tandai sudah diposting, batalkan), badge unggah per platform di kartu P-04, P-07 tab Caption (template & URL halaman upload). Toggle Otomatis tampil tetapi nonaktif dengan alasan. _(FR-025, FR-026)_
   - Selesai jika: alur UF-04 cabang manual berjalan end-to-end; teks UI sesuai 08-ui-ux.md §7.
 
-**Checkpoint 2 (MVP-1):** dari URL VOD YouTube nyata → Kandidat Klip → edit → render MP4 9:16 bersubtitle → Paket Unggah tersalin dan ditandai diposting, semua dari UI. TC-001–TC-004, TC-011–TC-043, TC-048 (sebagian: hapus belum), TC-049–TC-055, TC-065, TC-066 lulus. Jalankan A/B transkripsi (T-061) dan evaluasi kualitas putaran 1 (T-062) sebelum lanjut.
+**Checkpoint 2 (MVP-1):** dari URL VOD YouTube nyata → Kandidat Klip → edit → render MP4 9:16 bersubtitle → Paket Unggah tersalin dan ditandai diposting, semua dari UI. TC-001–TC-004, TC-011–TC-043, TC-048 (sebagian: hapus belum), TC-049–TC-055, TC-065–TC-069 lulus. Jalankan A/B transkripsi (T-061) dan evaluasi kualitas putaran 1 (T-062) sebelum lanjut.
 
 ## Fase 3: MVP-2 — live, file lokal, penyimpanan, draf caption
 
@@ -183,9 +185,15 @@
 |---|---|---|
 | 0 Setup | 7 (T-001–T-007) | setup, FR-021 |
 | 1 Fondasi | 13 (T-008–T-020) | FR-001, FR-005, FR-007, FR-012, FR-017, FR-021, FR-022, FR-023 |
-| 2 MVP-1 | 30 (T-021–T-050) | FR-001, FR-005, FR-006, FR-007, FR-008, FR-009, FR-010, FR-011, FR-012, FR-014, FR-015, FR-016, FR-017, FR-018, FR-022, FR-024, FR-025, FR-026 |
+| 2 MVP-1 | 31 (T-021–T-050, T-063) | FR-001, FR-005, FR-006, FR-007, FR-008, FR-009, FR-010, FR-011, FR-012, FR-014, FR-015, FR-016, FR-017, FR-018, FR-022, FR-024, FR-025, FR-026 |
 | 3 MVP-2 | 6 (T-051–T-056) | FR-002, FR-003, FR-004, FR-024, FR-027 |
 | 4 Pengujian & rilis | 6 (T-057–T-062) | semua FR Must, NFR |
-| **Total MVP** | **62** | 24 dari 27 FR; FR-013, FR-019, FR-020 di v1.1 |
+| **Total MVP** | **63** | 24 dari 27 FR; FR-013, FR-019, FR-020 di v1.1 |
 
 Cakupan FR prioritas Must (F-01, F-04, F-05, F-06, F-08, F-09, F-10, F-13, F-15, F-16): FR-001, FR-005–FR-012, FR-014–FR-018, FR-021–FR-023, FR-025, FR-026, semuanya punya minimal satu task.
+
+## Riwayat Perubahan
+| Versi | Tanggal | Perubahan |
+|---|---|---|
+| 1.1 | 2026-11-22 | UBAH: pysubs2, Manifest Render, QA kontak sheet |
+| 1.0 | 2026-11-20 | Draf awal |

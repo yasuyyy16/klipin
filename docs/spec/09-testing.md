@@ -1,5 +1,5 @@
 # Rencana Pengujian: Klipin
-> Versi 1.1 · 2026-11-20 · Status: Draf · Dokumen terkait: 02-requirements.md, 03-user-flow.md, 04-arsitektur.md, 05-database.md, 06-api.md, 07-integrasi.md, 08-ui-ux.md
+> Versi 1.2 · 2026-11-22 · Status: Draf · Dokumen terkait: 02-requirements.md, 03-user-flow.md, 04-arsitektur.md, 05-database.md, 06-api.md, 07-integrasi.md, 08-ui-ux.md
 
 ## 1. Strategi
 | Level | Yang diuji | Alat | Alasan |
@@ -85,6 +85,9 @@ Minimal satu kasus sukses + satu kasus gagal per FR prioritas Must; FR Should/Co
 | TC-064 | FR-013 | Analisis selama live | Rekaman simulasi 12 menit, opsi aktif | Kandidat Klip blok 0–10 menit muncul sebelum `stop`; setelah stop, blok tersebut tidak ditranskripsi ulang |
 | TC-065 | FR-017 | Render pratinjau 5 detik | `POST /clips/{id}/preview-render` pada Klip `approved` | Job `render` `purpose=preview`; file pratinjau 5 detik ±0,1; status Klip tetap `approved` |
 | TC-066 | FR-018, FR-025 | Buka folder | `POST /system/open-folder {target:"clip"}` untuk Klip `rendered` dan untuk Klip belum dirender | 200 dan explorer terbuka (cek manual); 404 untuk yang belum dirender |
+| TC-067 | FR-018 | Manifest Render & `needs_rerender` | Render final Klip → cek `render_manifest` & `needs_rerender`; ubah Gaya Subtitle yang dipakai Klip itu → cek status & `needs_rerender`; render ulang | Setelah render: `render_manifest` ada, `needs_rerender=false`; setelah ubah Gaya Subtitle: status tetap `rendered`, `needs_rerender=true`; setelah render ulang: manifest baru, `needs_rerender=false` |
+| TC-068 | FR-017, FR-018 | QA kontak sheet | `uv run klipin qa-sheet <clip_id>` pada Klip `rendered` | Dua gambar dibuat di `{KLIPIN_HOME}/qa/`: kontak sheet (1 fps + ±100 ms tiap pergantian baris subtitle & pergantian crop/layout) dan versi `360×640` |
+| TC-069 | FR-018 | QA sheet Klip belum dirender | `uv run klipin qa-sheet <clip_id>` pada Klip `approved` yang belum dirender | Keluar dengan pesan error jelas dan tanpa menulis file |
 
 ## 3. Uji Hak Akses & Keamanan Lokal
 Klipin hanya punya satu peran (Pengguna), jadi uji antar-peran tidak berlaku. Pengujian difokuskan pada perlindungan API lokal (ADR-009) dan penanganan rahasia.
@@ -126,6 +129,7 @@ Dijalankan dengan **Set Evaluasi** berisi 5 stream nyata milik Pengguna atau yan
 | Akurasi subtitle | Hitung kata yang diedit pada 10 Klip stream Indonesia beraudio jernih | ≥ 90% kata tidak diedit |
 | Kerja manual | Stopwatch dari Kandidat Klip sampai `rendered` + Paket Unggah tersalin | ≤ 3 menit/klip; ≤ 30 detik/platform untuk paket |
 | Penanda live | Stopwatch dari klik "Klip 60 detik terakhir" sampai Klip bisa direview | ≤ 2 menit |
+| Keterbacaan di HP | Cek pada 10 Klip versi `360×640` dari `qa-sheet`: subtitle terbaca dan tidak ada kata terpotong di tepi frame | 100% |
 
 **A/B penyedia transkripsi (keputusan 07-integrasi.md INT-04):** potongan 10 menit dari tiap stream Set Evaluasi ditranskripsi oleh Deepgram dan AssemblyAI. Bandingkan: (a) persentase kata yang perlu diedit, (b) ketepatan label pembicara pada podcast, (c) akurasi deteksi bahasa, (d) waktu proses. Pemenang menjadi default `transcriber_provider`. Hasil dicatat di 07-integrasi.md (Riwayat Perubahan).
 
@@ -162,9 +166,11 @@ Lingkungan:
 - [ASUMSI] Laptop acuan performa = laptop Pengguna; jika spesifikasinya berbeda dari asumsi (4 core/16 GB), target NFR disesuaikan.
 - [TANYA] Stream mana yang akan dipakai sebagai Set Evaluasi (perlu izin pemilik konten bila bukan milik sendiri)? (Pengguna)
 - [TANYA] Apakah ada akun uji terpisah per platform untuk smoke test unggah otomatis? (Pengguna)
+- [TANYA] Area aman subtitle terhadap tombol/overlay TikTok, Reels, dan Shorts belum ditetapkan; perlu diukur dari tangkapan layar nyata. (Pengguna)
 
 ## Riwayat Perubahan
 | Versi | Tanggal | Perubahan |
 |---|---|---|
+| 1.2 | 2026-11-22 | UBAH: pysubs2, Manifest Render, QA kontak sheet |
 | 1.0 | 2026-11-20 | Draf awal |
 | 1.1 | 2026-11-20 | Hasil CEK #1, #2: tambah TC-065 render pratinjau dan TC-066 buka folder |

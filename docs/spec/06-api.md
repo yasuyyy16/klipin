@@ -1,5 +1,5 @@
 # Spesifikasi API: Klipin
-> Versi 1.3 · 2026-11-21 · Status: Draf · Dokumen terkait: 02-requirements.md, 03-user-flow.md, 04-arsitektur.md, 05-database.md, 07-integrasi.md
+> Versi 1.4 · 2026-11-22 · Status: Draf · Dokumen terkait: 02-requirements.md, 03-user-flow.md, 04-arsitektur.md, 05-database.md, 07-integrasi.md
 
 API ini hanya dipakai oleh Web UI Klipin sendiri (React SPA) di komputer yang sama. API tidak dirancang untuk publik.
 
@@ -265,10 +265,11 @@ Callback OAuth berada di root (`http://localhost:8765/oauth/callback/{platform}`
   "subtitle_style_id": 2, "subtitle_language": "source", "available_languages": ["source", "id"],
   "detected_language": "en",
   "needs_rerender": false,
+  "render_manifest": null,
   "output": { "video_url": "/api/v1/media/clips/55/video", "srt_url": "/api/v1/media/clips/55/srt", "rendered_at": "…" }
 }
 ```
-`regions.source`: `clip` (override) → `channel` (default Kanal) → `stream` (hasil deteksi), urutan prioritas region efektif.
+`regions.source`: `clip` (override) → `channel` (default Kanal) → `stream` (hasil deteksi), urutan prioritas region efektif. `render_manifest` berisi objek JSON Manifest Render (`05-database.md` bagian 6.3) atau `null` bila belum pernah dirender final. `needs_rerender` bernilai `true` jika Klip punya output render (`output_video_path`) dan hash input kanonik saat ini berbeda dari `render_manifest.input_hash` (termasuk ketika Gaya Subtitle, Preset Layout, atau Region Cam yang dipakai diubah setelah render).
 
 ### `PATCH /api/v1/clips/{id}`: edit Klip
 - **FR:** FR-015, FR-016, FR-017 · **Idempoten:** ya (set nilai)
@@ -282,7 +283,7 @@ Callback OAuth berada di root (`http://localhost:8765/oauth/callback/{platform}`
   "translated_lines": [{ "start_ms": 3601200, "end_ms": 3603900, "text": "Gila, dia beneran lompat!" }]
 }
 ```
-- **Aturan:** status `rendering` → 409. Status `rendered`/`render_failed` → setelah edit menjadi `approved` (`needs_rerender = true`). Jika Klip `approved` dan durasi baru di luar 15–90 detik → 400 (BR-004). `subtitle_language = id` ditolak jika `detected_language = id`. `word_highlight` + `subtitle_language = id` → gaya dipaksa mode `sentence` saat render (BR-008), respons memuat `"warnings": ["Terjemahan memakai mode kalimat"]`.
+- **Aturan:** status `rendering` → 409. Edit langsung pada Klip `rendered`/`render_failed` (lewat `PATCH /clips/{id}` atau `PUT /clips/{id}/regions`) mengubah status menjadi `approved` dengan `needs_rerender = true`. Sebaliknya, perubahan pada Gaya Subtitle (`PATCH /subtitle-styles/{id}`), Preset Layout, atau Region Cam Kanal/stream yang dirujuk membiarkan Status Klip tetap `rendered` dan membuat `needs_rerender = true` saat dihitung dari `render_manifest.input_hash` (FR-018). Jika Klip `approved` dan durasi baru di luar 15–90 detik → 400 (BR-004). `subtitle_language = id` ditolak jika `detected_language = id`. `word_highlight` + `subtitle_language = id` → gaya dipaksa mode `sentence` saat render (BR-008), respons memuat `"warnings": ["Terjemahan memakai mode kalimat"]`.
 - **Response 200:** objek Klip seperti `GET /clips/{id}`.
 - **Error:** 400 `VALIDATION_ERROR`; 409 `INVALID_STATE`, `SOURCE_DELETED`.
 
@@ -534,6 +535,7 @@ Keputusan yang diambil saat implementasi karena spesifikasi belum merinci; nomor
 ## Riwayat Perubahan
 | Versi | Tanggal | Perubahan |
 |---|---|---|
+| 1.4 | 2026-11-22 | UBAH: pysubs2, Manifest Render, QA kontak sheet |
 | 1.3 | 2026-11-21 | Keputusan implementasi disetujui pemilik (K-3, K-6, K-7, K-9, K-13, K-14, K-25, K-29, K-35): bentuk respons yang belum dirinci (streams, channels, regions, klip, usage_estimate, system/health), kode `TOO_MANY_CONNECTIONS`, validasi Pengaturan, aturan PATCH Klip |
 | 1.0 | 2026-11-20 | Draf awal |
 | 1.2 | 2026-11-20 | Hasil CEK #1, #2, #7, #10: render pratinjau memakai `purpose = preview`; endpoint `POST /system/open-folder`; `GET /streams/{id}/waveform`; respons Pengaturan memuat semua kunci di 05-database.md; base URL localhost |

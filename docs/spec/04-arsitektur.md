@@ -1,5 +1,5 @@
 # Arsitektur Sistem: Klipin
-> Versi 1.4 · 2026-11-21 · Status: Draf · Dokumen terkait: 01-prd.md, 02-requirements.md, 03-user-flow.md, 07-integrasi.md
+> Versi 1.5 · 2026-11-22 · Status: Draf · Dokumen terkait: 01-prd.md, 02-requirements.md, 03-user-flow.md, 07-integrasi.md
 
 ## 1. Gambaran Umum
 Klipin adalah **monolith lokal** dengan dua proses Python yang berbagi satu database SQLite dan satu folder kerja:
@@ -43,7 +43,7 @@ flowchart LR
 | Analis Highlight | Sinyal Audio (loudness), Sinyal Chat, pra-seleksi, panggilan LLM, gabung skor, buat Kandidat Klip | NumPy, FFmpeg `ebur128`/`astats`, adapter LLM |
 | Adapter Transkripsi | Antarmuka `Transcriber.transcribe(audio_chunk) -> words, segments, language, speakers`; implementasi per penyedia | Python `Protocol` + `httpx`; penyedia dipilih di 07-integrasi.md |
 | Adapter LLM | Antarmuka `HighlightJudge.score(window)` dan `Translator.translate(lines)`; validasi JSON | Python `Protocol` + SDK penyedia + Pydantic |
-| Perender | Bangun filtergraph FFmpeg per Preset Layout, buat file ASS dari subtitle Klip, render MP4 1080×1920 + .srt | FFmpeg (libx264, libass) |
+| Perender | Bangun filtergraph FFmpeg per Preset Layout, buat file ASS dari subtitle Klip, render MP4 1080×1920 + .srt | FFmpeg (libx264, libass), pysubs2 |
 | Pengunggah | Antarmuka `Publisher` per Platform Tujuan: `limits()` (durasi/ukuran/caption/visibilitas yang diizinkan), `start_oauth()`/`finish_oauth()`, `publish(clip, upload)` (unggah + tunggu status publikasi), `revoke()`. Implementasi: `YouTubePublisher`, `TikTokPublisher`, `InstagramPublisher`, `FacebookPublisher` (07-integrasi.md) | `google-api-python-client`, `httpx` (TikTok & Meta Graph API) |
 | Paket Unggah | Menyusun Paket Unggah manual: path MP4/.srt, caption + hashtag + template, tautan halaman upload resmi platform | Modul `publishing/manual.py` (tanpa jaringan) |
 | Penulis Caption | Draf judul/caption/hashtag per platform via Adapter LLM (FR-027) | Adapter LLM (`CaptionWriter`) |
@@ -145,7 +145,7 @@ sequenceDiagram
 | Deteksi wajah | MediaPipe Face Detection + OpenCV (lokal, CPU) | Cepat di CPU, gratis, cukup akurat untuk facecam | API vision cloud: biaya per frame & latensi. YOLO: lebih berat, tidak perlu untuk wajah |
 | Transkripsi | API cloud dengan timestamp per kata + diarization, lewat adapter | Sesuai pilihan Pengguna (API); tidak butuh GPU | Whisper lokal: lambat tanpa GPU; bisa jadi adapter tambahan nanti |
 | LLM | API LLM (mis. Claude) lewat adapter, output JSON tervalidasi | Penilaian konteks humor/hype & terjemahan butuh model bahasa kuat | Klasifikasi berbasis kata kunci saja: tidak menangkap konteks |
-| Subtitle & render | File ASS + FFmpeg libass, libx264 preset `veryfast` | ASS mendukung karaoke/highlight per kata; satu langkah render | MoviePy: lebih lambat & memakai FFmpeg juga di bawahnya. Remotion: menambah runtime Node |
+| Subtitle & render | File ASS dibangun dengan `pysubs2` (MIT) + FFmpeg libass, libx264 preset `veryfast` | `pysubs2` menghindari perangkaian teks ASS manual sambil tetap memakai tag `\k`/override warna untuk `word_highlight`; libass merender dalam satu langkah | MoviePy: lebih lambat & memakai FFmpeg juga di bawahnya. Remotion: menambah runtime Node |
 | Unggah | Mode `manual` (Paket Unggah) sebagai default; mode `auto` via API resmi: YouTube Data API v3, TikTok Content Posting API (Direct Post, `FILE_UPLOAD`), Instagram Graph API (Reels, resumable upload), Facebook Pages Reels Publishing API. OAuth 2.0 per platform dengan redirect `localhost` | Jalur resmi per platform; manual selalu bisa saat API dibatasi (aplikasi belum diaudit) | Otomasi browser / API tidak resmi: rapuh & melanggar ToS. Layanan pihak ketiga penjadwal posting: menambah biaya & ketergantungan, tidak perlu untuk 1 Pengguna |
 | Rahasia | `keyring` (Windows Credential Manager / macOS Keychain) | Key tidak tersimpan teks polos di disk | File `.env` saja: fallback, dengan peringatan |
 | Kemasan & menjalankan | `uv` untuk dependensi Python, `pnpm` untuk build UI, perintah `klipin` | Instalasi reproducible | Docker: akses GPU/FFmpeg/keyring di Windows lebih rumit untuk pengguna tunggal |
@@ -175,8 +175,8 @@ sequenceDiagram
 
 ### ADR-005 Subtitle dirender dengan ASS + FFmpeg
 - **Konteks:** Butuh highlight per kata dan gaya yang bisa diatur.
-- **Keputusan:** Subtitle Klip dikonversi ke ASS (tag `\k`/override warna per kata untuk `word_highlight`) lalu di-burn via filter `ass`. File .srt dibuat terpisah dari data yang sama.
-- **Konsekuensi:** (+) Satu kali encode, hasil konsisten. (−) Pratinjau di browser adalah tiruan CSS, bukan hasil libass; bisa sedikit berbeda (font/posisi). Mitigasi: tombol "Pratinjau render 5 detik".
+- **Keputusan:** File ASS dibangun dengan library `pysubs2` (MIT), bukan dirangkai manual sebagai string mentah, dengan tetap memakai tag `\k`/override warna per kata untuk `word_highlight`, lalu di-burn via filter `ass` (`libass`). File .srt dibuat terpisah dari data yang sama.
+- **Konsekuensi:** (+) Satu kali encode, hasil konsisten, pembuatan ASS lebih rapi dan bebas error sintaks. (−) Pratinjau di browser adalah tiruan CSS, bukan hasil libass; bisa sedikit berbeda (font/posisi). Mitigasi: tombol "Pratinjau render 5 detik".
 
 ### ADR-006 Waktu media dalam milidetik relatif
 - **Konteks:** Data dari banyak sumber (kata, chat, penanda, klip) harus sejajar.
@@ -354,6 +354,7 @@ Keputusan yang diambil saat implementasi karena spesifikasi belum merinci; nomor
 ## Riwayat Perubahan
 | Versi | Tanggal | Perubahan |
 |---|---|---|
+| 1.5 | 2026-11-22 | UBAH: pysubs2, Manifest Render, QA kontak sheet |
 | 1.4 | 2026-11-21 | Keputusan implementasi disetujui pemilik (K-4, K-8, K-17, K-22, K-26, K-27, K-28): Pengaturan `max_heavy_jobs` menang atas env; update-ytdlp; detail Job download, transcribe, detect_layout; filtergraph & jalur crop |
 | 1.0 | 2026-11-20 | Draf awal |
 | 1.3 | 2026-11-21 | Keputusan pemilik saat T-024/T-026: Pengaturan menang atas env `KLIPIN_TRANSCRIBER`/`KLIPIN_LLM_PROVIDER` (env hanya cadangan); mode `fake` mencakup pengambil media berbasis fixture |
