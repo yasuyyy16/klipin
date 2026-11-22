@@ -47,3 +47,14 @@ jobs:
       - name: Build frontend
         run: pnpm build
         working-directory: frontend
+      - name: Pasang Chromium Playwright (ubuntu)
+        if: runner.os == 'Linux'
+        run: pnpm exec playwright install --with-deps chromium
+        working-directory: frontend
+      - name: Pasang Chromium Playwright (windows)
+        if: runner.os == 'Windows'
+        run: pnpm exec playwright install chromium
+        working-directory: frontend
+      - name: Tes E2E Playwright (UF-01, UF-03, UF-04 manual)
+        run: pnpm test:e2e
+        working-directory: frontend

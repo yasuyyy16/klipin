@@ -158,7 +158,7 @@
 **Checkpoint 3 (MVP-2):** rekam live YouTube/Kick nyata, "Klip 60 detik terakhir" jadi Kandidat Klip ≤ 2 menit, file lokal bisa diimpor, video sumber bisa dihapus dengan aman, draf caption otomatis muncul di dialog unggah. TC-005–TC-010, TC-048, TC-062, TC-063 lulus.
 
 ## Fase 4: Pengujian & rilis pribadi
-- [ ] **T-057** Tes E2E Playwright UF-01, UF-03, UF-04 (manual) dengan `KLIPIN_PROVIDERS=fake`, masuk CI. _(semua FR Must)_
+- [x] **T-057** Tes E2E Playwright UF-01, UF-03, UF-04 (manual) dengan `KLIPIN_PROVIDERS=fake`, masuk CI. _(semua FR Must)_
   - Selesai jika: E2E hijau di CI ubuntu & windows.
 - [ ] **T-058** Uji keamanan lokal TC-070–TC-076 otomatis (kecuali TC-072 manual). _(NFR-005, NFR-006)_
   - Selesai jika: semua lulus; grep rahasia di log/DB/respons bersih.

@@ -4,21 +4,21 @@ Dibaca agent sebelum melanjutkan task di device mana pun. Riwayat percakapan dan
 tidak ikut ter-clone, jadi semua yang penting dicatat di sini. Spesifikasi di `docs/spec/`
 tetap sumber kebenaran; file ini hanya mencatat hal yang belum (atau tidak) masuk ke sana.
 
-Terakhir diperbarui: 2026-11-22, setelah T-056 (Fase 3 / MVP-2 selesai).
+Terakhir diperbarui: 2026-11-22, setelah T-057.
 
 ## Posisi kerja
 
-- Fase 0 (T-001–T-007), Fase 1 (T-008–T-020), Fase 2 MVP-1 (T-021–T-050, T-063), dan Fase 3 MVP-2 (T-051–T-056) selesai; Checkpoint 0, 1, 2, dan 3 lulus.
-- Task berikutnya: **Fase 4** (T-057–T-062: tes E2E Playwright, audit keamanan lokal TC-070–TC-076, audit aksesibilitas & performa, panduan pengguna/setup, A/B transkripsi, evaluasi kualitas).
+- Fase 0 (T-001–T-007), Fase 1 (T-008–T-020), Fase 2 MVP-1 (T-021–T-050, T-063), Fase 3 MVP-2 (T-051–T-056), dan T-057 (Fase 4) selesai; Checkpoint 0, 1, 2, dan 3 lulus.
+- Task berikutnya: **T-058** (Uji keamanan lokal TC-070–TC-076 otomatis, kecuali TC-072 manual).
 - Satu commit per task, format `T-0xx: ringkasan`. CI GitHub Actions (ubuntu + windows) wajib hijau.
-- Tes: `KLIPIN_PROVIDERS=fake uv run pytest` (481 tes setelah T-056); frontend `pnpm lint && pnpm build`.
+- Tes: `KLIPIN_PROVIDERS=fake uv run pytest` (481 tes); frontend `pnpm lint && pnpm build && pnpm test:e2e`.
 
 ## Keputusan di luar spesifikasi
 
 Keputusan baru dicatat di sini dengan status **Menunggu** (jangan diubah tanpa bertanya).
 Setelah pemilik menyetujui, isinya dipindah ke dokumen spesifikasi terkait (bagian
 "Keputusan implementasi", versi naik + baris Riwayat Perubahan) dan baris di sini tinggal
-indeks. Per 2026-11-22 keputusan #1–#35 sudah disetujui; #36–#52 berstatus **Menunggu**; nomor berikutnya: #53.
+indeks. Per 2026-11-22 keputusan #1–#35 sudah disetujui; #36–#53 berstatus **Menunggu**; nomor berikutnya: #54.
 
 | # | Ringkas | Status |
 |---|---|---|
@@ -74,6 +74,7 @@ indeks. Per 2026-11-22 keputusan #1–#35 sudah disetujui; #36–#52 berstatus *
 | 50 | Impor file lokal & P-09 Penjelajah File (`fs.py`, `api/routes/fs.py`, `media/probe.py`, `streams.py`, `api/schemas/streams.py`, `api/routes/streams.py`, `api/fs.ts`, `FileExplorerModal.tsx`, `Modal.tsx`, `P01Beranda.tsx`): `GET /fs/list` menyertakan field `path` pada tiap item agar navigasi lintas OS (Windows drive + POSIX root) akurat tanpa merangkai separator manual di frontend, melewati semua entri symlink via `os.scandir`/`os.lstat` (`follow_symlinks=False`), dan hanya menampilkan folder serta file video `.mp4`/`.mkv`/`.mov`/`.webm` (tidak pernah membaca isi file); batas ukuran memakai 20 GB desimal (`20_000_000_000` byte, selaras format ukuran UI); `probe_video` diperluas membaca trek video dan audio (`has_video`, `has_audio`) dalam satu panggilan FFprobe; `POST /streams/local` mendukung `copy_to_workdir` (salin atomik `.tmp` -> `source.<ext>` dengan cek ruang disk `1.1x`) dan opsional `channel_id`; P-09 menyediakan navigasi klik dua kali, tombol `Buka`, keyboard Enter/Spasi, dan opsi pilih Kanal | Menunggu |
 | 51 | Manajemen penyimpanan & pembersihan setelah `ready` (`storage.py`, `worker/pipeline.py`, `streams.py`, `api/routes/streams.py`, `P02DaftarStream.tsx`): `storage.source_bytes` ikut menjumlahkan ukuran folder `segments/` selama stream live `recording` tanpa mengubah bentuk 3 kunci respons `storage`; transisi pipeline ke `ready` otomatis membersihkan folder `streams/{id}/audio` dan `frames` serta mengosongkan `transcription_chunks.audio_path`; `DELETE /streams/{id}/source-video` dan `DELETE /streams/{id}` menolak saat ada Job `running` atau `record_live` aktif (`409 INVALID_STATE`), tidak pernah menghapus file lokal referensi eksternal di luar `KLIPIN_HOME` maupun file render di folder `output_dir`, serta menyertakan `already_deleted` pada pratinjau dampak | Menunggu |
 | 52 | Draf caption per platform (`providers/llm/anthropic_captions.py`, `providers/llm/fake.py`, `publishing/captions.py`, `api/routes/uploads.py`, `UploadDialog.tsx`): `AnthropicCaptionWriter` memakai `max_tokens=1024`, `effort=low`, timeout `25s`, maks. 2 percobaan, skema JSON dinamis per platform yang diminta, serta validasi 3-8 hashtag berawalan `#` dan batas panjang per platform (`CAPTION_MAX_CHARS`, YouTube `TITLE_MAX_CHARS=100` tanpa `<`/`>`); `POST /clips/{id}/captions` memakai transkrip efektif dari `build_subtitles` (mengikuti Bahasa Tampil Klip), memanfaatkan cache `clips.caption_drafts` tanpa menimpa draf `edited=true` kecuali `force=true`, dan saat API key/model kosong atau LLM gagal mengembalikan `200` dengan template bawaan + `warning: "Draf otomatis tidak tersedia."` tanpa meracuni cache; P-08 mengisi draf otomatis saat platform dicentang, menyimpan edit ke `PATCH /clips/{id}/captions` (debounce 600 ms), dan menyediakan tombol `"Buat ulang draf"` (`force=true`); fixture `anthropic_captions_success.json` & `anthropic_captions_invalid.json` ditambahkan ke `tests/fixtures/providers/` | Menunggu |
+| 53 | Tes E2E Playwright (`frontend/playwright.config.ts`, `frontend/e2e/run_server.py`, `frontend/e2e/uf01_uf03_uf04.spec.ts`, `.github/workflows/ci.yml`, `frontend/index.html`): menambahkan `@playwright/test` (`1.65.1`) di `frontend/` dengan skrip runner `e2e/run_server.py` (memakai `KLIPIN_HOME` temporer, `KLIPIN_PROVIDERS=fake`, keyring in-memory, dan Worker + uvicorn dalam satu proses); `playwright.config.ts` mendeteksi Python venv lintas OS secara otomatis (dan mendukung `PLAYWRIGHT_CHANNEL` opsional untuk pengembangan lokal); menambahkan favicon SVG inline di `frontend/index.html` agar tidak muncul error konsol 404 `/favicon.ico` selama E2E; CI GitHub Actions memasang Chromium Playwright dan menjalankan `pnpm test:e2e` pada `ubuntu-latest` dan `windows-latest` | Menunggu |
 
 ## Sengaja ditunda ke task tertentu
 
