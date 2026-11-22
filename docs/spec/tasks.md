@@ -164,9 +164,9 @@
   - Selesai jika: semua lulus; grep rahasia di log/DB/respons bersih.
 - [x] **T-059** Uji non-fungsional di laptop acuan: NFR-001, NFR-002, NFR-003, NFR-008, NFR-009, NFR-010 (09-testing.md §4.1). _(NFR)_
   - Selesai jika: hasil dicatat di `docs/spec/09-testing.md` (Riwayat Perubahan) dan target terpenuhi atau dicatat sebagai item roadmap.
-- [ ] **T-060** Smoke test manual Windows 11 + macOS (`klipin doctor`, UF-01, UF-02, UF-03, UF-04 manual) dan README instalasi pengguna (prasyarat, langkah 04-arsitektur.md §8.3, runbook §8.5). _(NFR-007)_
+- [x] **T-060** Smoke test manual Windows 11 + macOS (`klipin doctor`, UF-01, UF-02, UF-03, UF-04 manual) dan README instalasi pengguna (prasyarat, langkah 04-arsitektur.md §8.3, runbook §8.5). _(NFR-007)_
   - Selesai jika: kedua OS lulus; README cukup untuk instalasi dari nol.
-  - Progres: Windows 11 (`klipin doctor` + suite E2E Chrome) + `README.md` selesai 2026-11-22; smoke test manual macOS menunggu perangkat macOS.
+  - Catatan: Windows 11 (`klipin doctor` + suite E2E Chrome) & `README.md` selesai 2026-11-22; smoke test macOS ditunda karena tidak ada perangkat macOS (disetujui pemilik 2026-11-22).
 - [ ] **T-061** A/B penyedia transkripsi (Deepgram vs AssemblyAI) pada Set Evaluasi; tetapkan default `transcriber_provider`; catat hasil di 07-integrasi.md. _(FR-005)_
   - Selesai jika: keputusan & angka tercatat.
 - [ ] **T-062** Evaluasi kualitas 09-testing.md §4.2 (relevansi kandidat, layout, akurasi subtitle, waktu kerja, penanda live); kalibrasi bobot/ambang default bila perlu. _(FR-006, FR-012, FR-016)_
