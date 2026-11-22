@@ -2,9 +2,9 @@ import type { ButtonHTMLAttributes } from "react";
 
 type Variant = "primary" | "secondary" | "danger";
 const VARIANT: Record<Variant, string> = {
-  primary: "bg-primary text-white hover:brightness-110 active:brightness-95",
+  primary: "bg-primary-fill text-white hover:brightness-110 active:brightness-95",
   secondary: "border border-border bg-surface-2 text-text hover:border-muted active:bg-surface",
-  danger: "bg-danger text-white hover:brightness-110 active:brightness-95",
+  danger: "bg-danger font-semibold text-bg hover:brightness-110 active:brightness-95",
 };
 
 export function Button({ variant = "secondary", className = "", ...props }:

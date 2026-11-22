@@ -907,7 +907,7 @@ export default function P04ReviewKlip({ params }: { params: Record<string, strin
                   {retryingJob ? "Mencoba…" : "Coba lagi"}
                 </Button>
               )}
-              <a href="#/jobs" className="text-text underline hover:text-primary">
+              <a href="#/jobs" className="text-text underline hover:text-primary-ink">
                 Buka Antrean Job
               </a>
             </div>

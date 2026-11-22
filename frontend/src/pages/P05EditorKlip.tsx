@@ -553,7 +553,7 @@ function EditorBody({
             <span
               role="status"
               className={`text-xs ${
-                saveState === "error" ? "text-danger" : saveState === "saving" ? "text-primary" : "text-muted"
+                saveState === "error" ? "text-danger" : saveState === "saving" ? "text-primary-ink" : "text-muted"
               }`}
             >
               {saveState === "saving"

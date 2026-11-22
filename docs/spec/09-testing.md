@@ -1,5 +1,5 @@
 # Rencana Pengujian: Klipin
-> Versi 1.2 · 2026-11-22 · Status: Draf · Dokumen terkait: 02-requirements.md, 03-user-flow.md, 04-arsitektur.md, 05-database.md, 06-api.md, 07-integrasi.md, 08-ui-ux.md
+> Versi 1.3 · 2026-11-22 · Status: Draf · Dokumen terkait: 02-requirements.md, 03-user-flow.md, 04-arsitektur.md, 05-database.md, 06-api.md, 07-integrasi.md, 08-ui-ux.md
 
 ## 1. Strategi
 | Level | Yang diuji | Alat | Alasan |
@@ -119,6 +119,18 @@ Klipin hanya punya satu peran (Pengguna), jadi uji antar-peran tidak berlaku. Pe
 | NFR-011 | Setelah TC-007 | Folder `segments/` kosong |
 | NFR-012 | TC-024 | ≤ 120 panggilan LLM per jam stream |
 
+#### Hasil pengukuran NFR (T-059, 2026-11-22)
+Diukur di perangkat acuan Windows 11 dengan `KLIPIN_PROVIDERS=fake` (`tests/integration/test_nfr.py`, `frontend/e2e/nfr_review_200_keyboard.spec.ts`) serta render FFmpeg nyata (`test_nfr002` / Catatan Sesi #41):
+
+| NFR | Pengukuran & cakupan | Hasil | Status |
+|---|---|---|---|
+| NFR-001 | Ekstrak audio (sampel 25 mnt, proyeksi 3 jam: `2.00 s`) + `detect_layout` 5 fps (10 frame, proyeksi 600 frame / 3 jam: `96.69 s`) + Sinyal Audio/Chat lokal | Proyeksi VOD 3 jam `98.68 s` (target ≤ `900 s`) | Terpenuhi (proyeksi; uji VOD 3 jam nyata di T-062) |
+| NFR-002 | 10 render 60 dtk (1080x1920 H.264/AAC + ASS + SRT), preset `gaming` (5) & `podcast` (5) | Median `9.86 s` (`gaming` `8.87 s`, `podcast` `10.82 s`, rentang `8.61 - 11.82 s`) | Terpenuhi |
+| NFR-003 | P-04 dengan 200 Klip: API `GET /clips` (`0.061 s`), `/timeline` (`0.010 s`), `/frame` (`0.101 s`), serta pemuatan DOM P-04 di Chromium (`359 ms`) | Semua ≤ `2.0 s` | Terpenuhi |
+| NFR-008 | `transcriber_api_key` salah dan `llm_api_key` kosong: `transcribe` gagal (`failed`), sedangkan `detect_layout` (`succeeded`), Sinyal Audio, & skor parsial `score_highlights` selesai | Tahap lokal & skor parsial tetap selesai | Terpenuhi |
+| NFR-009 | Review P-04 hanya dengan keyboard (`?`, `Escape`, `j`, `a`, `k`, `x`) + audit kontras token & Chromium DOM (1.798 node teks di `/#/streams/1`, `/#/`, `/#/streams`, `/#/jobs`, `/#/settings`) setelah pemisahan token `--color-primary-fill`/`--color-primary-ink` dan `text-bg` tombol bahaya | 0 pelanggaran kontras WCAG AA (`≥ 4.5:1`) | Terpenuhi |
+| NFR-010 | Rotasi `daily_backup` 9 hari UTC + `PRAGMA integrity_check` | 2 file di hari ke-2, maks. 7 file tersimpan di hari ke-9, semua `ok` | Terpenuhi |
+
 ### 4.2 Evaluasi kualitas (manual terukur)
 Dijalankan dengan **Set Evaluasi** berisi 5 stream nyata milik Pengguna atau yang sudah diizinkan: 2 gaming Indonesia (facecam), 1 podcast Indonesia (2 orang), 1 IRL Indonesia, 1 stream berbahasa Inggris. Durasi masing-masing 1–3 jam.
 
@@ -171,6 +183,7 @@ Lingkungan:
 ## Riwayat Perubahan
 | Versi | Tanggal | Perubahan |
 |---|---|---|
+| 1.3 | 2026-11-22 | Catat hasil pengukuran NFR-001 s.d. NFR-010 (T-059) |
 | 1.2 | 2026-11-22 | UBAH: pysubs2, Manifest Render, QA kontak sheet |
 | 1.0 | 2026-11-20 | Draf awal |
 | 1.1 | 2026-11-20 | Hasil CEK #1, #2: tambah TC-065 render pratinjau dan TC-066 buka folder |

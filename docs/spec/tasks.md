@@ -162,7 +162,7 @@
   - Selesai jika: E2E hijau di CI ubuntu & windows.
 - [x] **T-058** Uji keamanan lokal TC-070–TC-076 otomatis (kecuali TC-072 manual). _(NFR-005, NFR-006)_
   - Selesai jika: semua lulus; grep rahasia di log/DB/respons bersih.
-- [ ] **T-059** Uji non-fungsional di laptop acuan: NFR-001, NFR-002, NFR-003, NFR-008, NFR-009, NFR-010 (09-testing.md §4.1). _(NFR)_
+- [x] **T-059** Uji non-fungsional di laptop acuan: NFR-001, NFR-002, NFR-003, NFR-008, NFR-009, NFR-010 (09-testing.md §4.1). _(NFR)_
   - Selesai jika: hasil dicatat di `docs/spec/09-testing.md` (Riwayat Perubahan) dan target terpenuhi atau dicatat sebagai item roadmap.
 - [ ] **T-060** Smoke test manual Windows 11 + macOS (`klipin doctor`, UF-01, UF-02, UF-03, UF-04 manual) dan README instalasi pengguna (prasyarat, langkah 04-arsitektur.md §8.3, runbook §8.5). _(NFR-007)_
   - Selesai jika: kedua OS lulus; README cukup untuk instalasi dari nol.

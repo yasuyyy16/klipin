@@ -21,7 +21,7 @@ const FILTERS = [
 // Status selalu berupa teks + simbol, bukan warna saja (08-ui-ux.md §6).
 const STATUS: Record<JobStatus, { label: string; symbol: string; className: string }> = {
   queued: { label: "Menunggu", symbol: "○", className: "text-muted" },
-  running: { label: "Berjalan", symbol: "◐", className: "text-primary" },
+  running: { label: "Berjalan", symbol: "◐", className: "text-primary-ink" },
   succeeded: { label: "Selesai", symbol: "✓", className: "text-success" },
   failed: { label: "Gagal", symbol: "✕", className: "text-danger" },
   cancelled: { label: "Dibatalkan", symbol: "–", className: "text-muted" },

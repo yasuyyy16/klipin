@@ -40,7 +40,7 @@ Klipin adalah aplikasi web lokal untuk satu pengguna yang mengubah livestream Yo
 | 6 | [Spesifikasi API](./06-api.md) | 1.4 | Konvensi & keamanan lokal, 75 endpoint, SSE, media |
 | 7 | [Integrasi Pihak Ketiga](./07-integrasi.md) | 2.4 | yt-dlp, chat, transkripsi, LLM, OAuth & unggah per platform, Paket Unggah manual, batasan audit |
 | 8 | [UI/UX & Daftar Halaman](./08-ui-ux.md) | 1.2 | Prinsip, peta halaman, detail P-01–P-09, design token, pintasan keyboard, teks UI |
-| 9 | [Rencana Pengujian](./09-testing.md) | 1.2 | Strategi, TC-001–TC-076, uji keamanan lokal, NFR, evaluasi kualitas & A/B transkripsi |
+| 9 | [Rencana Pengujian](./09-testing.md) | 1.3 | Strategi, TC-001–TC-076, uji keamanan lokal, NFR, evaluasi kualitas & A/B transkripsi |
 | 10 | [Roadmap & Milestone](./10-roadmap.md) | 1.1 | M0 → MVP-1 → MVP-2 → v1.1, ketergantungan, risiko jadwal, Definition of Done |
 | — | [Tasks Implementasi](./tasks.md) | 1.1 | 63 task berurutan dengan checkpoint per fase |
 | — | `CLAUDE.md` (root repo) | — | Aturan & rujukan untuk Claude Code |

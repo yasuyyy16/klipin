@@ -123,7 +123,7 @@ export function LivePlayer({
         </p>
         <a
           href={`#/streams/${streamId}`}
-          className="inline-flex min-h-9 items-center rounded-input bg-primary px-4 py-2 text-sm font-medium text-white hover:brightness-110"
+          className="inline-flex min-h-9 items-center rounded-input bg-primary-fill px-4 py-2 text-sm font-medium text-white hover:brightness-110"
         >
           Lihat hasil di Review Klip
         </a>

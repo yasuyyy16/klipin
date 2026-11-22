@@ -138,7 +138,7 @@ export const CLIP_STATUS_META: Record<ClipStatus, { symbol: string; label: strin
   candidate: { symbol: "○", label: "Kandidat", className: "text-muted" },
   approved: { symbol: "✓", label: "Disetujui", className: "text-success" },
   rejected: { symbol: "✕", label: "Ditolak", className: "text-danger" },
-  rendering: { symbol: "◐", label: "Dirender…", className: "text-primary" },
+  rendering: { symbol: "◐", label: "Dirender…", className: "text-primary-ink" },
   rendered: { symbol: "✓", label: "Dirender", className: "text-success" },
   render_failed: { symbol: "✕", label: "Render gagal", className: "text-danger" },
 };
@@ -183,7 +183,7 @@ export const UPLOAD_PLATFORM_LABEL: Record<UploadPlatform, string> = {
 export const UPLOAD_STATUS_META: Record<UploadBadgeStatus, { symbol: string; label: string; className: string }> = {
   uploaded: { symbol: "✓", label: "Terposting", className: "border-success/50 text-success" },
   pending: { symbol: "◔", label: "Menunggu ditandai", className: "border-warning/50 text-warning" },
-  uploading: { symbol: "◐", label: "Mengunggah", className: "border-primary/50 text-primary" },
+  uploading: { symbol: "◐", label: "Mengunggah", className: "border-primary/50 text-primary-ink" },
   failed: { symbol: "!", label: "Gagal", className: "border-danger/50 text-danger" },
 };
 

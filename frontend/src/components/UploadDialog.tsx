@@ -140,7 +140,7 @@ function PackageCard({
               href={upload.external_url}
               target="_blank"
               rel="noreferrer"
-              className="text-xs text-text underline hover:text-primary"
+              className="text-xs text-text underline hover:text-primary-ink"
             >
               Lihat postingan
             </a>
@@ -346,7 +346,7 @@ function PlatformDraftRow({
           <button
             type="button"
             aria-pressed="true"
-            className="min-h-8 rounded-input bg-primary px-3 font-medium text-white"
+            className="min-h-8 rounded-input bg-primary-fill px-3 font-medium text-white"
           >
             Manual
           </button>
@@ -364,7 +364,7 @@ function PlatformDraftRow({
       {!info.auto_available && (
         <p className="text-xs text-muted">
           Hubungkan akun {label} dulu untuk unggah otomatis.{" "}
-          <a href="#/settings" onClick={onCloseForSettings} className="text-text underline hover:text-primary">
+          <a href="#/settings" onClick={onCloseForSettings} className="text-text underline hover:text-primary-ink">
             Buka Pengaturan
           </a>
         </p>
@@ -375,7 +375,7 @@ function PlatformDraftRow({
           <div className="flex flex-wrap items-center justify-between gap-2">
             <div className="min-h-5 text-xs">
               {generating && (
-                <span role="status" className="text-primary">
+                <span role="status" className="text-primary-ink">
                   ◐ Menyiapkan caption…
                 </span>
               )}

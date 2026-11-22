@@ -133,7 +133,7 @@ function LiveClipCard({
           {CLIP_ORIGIN_LABEL[clip.origin]}
         </span>
         {transcribing && (
-          <span className="rounded-chip border border-primary/50 bg-primary/10 px-2 py-0.5 text-primary">
+          <span className="rounded-chip border border-primary/50 bg-primary/10 px-2 py-0.5 text-primary-ink">
             ◐ Mentranskripsi…
           </span>
         )}
@@ -203,7 +203,7 @@ function MarkerRow({ marker }: { marker: LiveMarker }) {
         {marker.clip_id != null && (
           <a
             href={`#/clips/${marker.clip_id}/edit`}
-            className="text-xs text-text underline hover:text-primary"
+            className="text-xs text-text underline hover:text-primary-ink"
           >
             Buka editor
           </a>
@@ -536,7 +536,7 @@ export default function P03MonitorLive({ params }: { params: Record<string, stri
           </p>
           <a
             href={`#/streams/${streamId}`}
-            className="inline-flex min-h-8 items-center rounded-input bg-primary px-3 py-1.5 text-sm font-medium text-white hover:brightness-110"
+            className="inline-flex min-h-8 items-center rounded-input bg-primary-fill px-3 py-1.5 text-sm font-medium text-white hover:brightness-110"
           >
             Lihat hasil
           </a>

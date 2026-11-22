@@ -17,7 +17,7 @@ function stageState(job: Job | undefined) {
     case "succeeded":
       return { text: "", symbol: "✓", className: "text-success", sr: "selesai" };
     case "running":
-      return { text: `${job.progress_pct}%`, symbol: "◐", className: "text-primary", sr: "berjalan" };
+      return { text: `${job.progress_pct}%`, symbol: "◐", className: "text-primary-ink", sr: "berjalan" };
     case "failed":
       return { text: "", symbol: "✕", className: "text-danger", sr: "gagal" };
     case "cancelled":

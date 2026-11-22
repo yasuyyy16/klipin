@@ -75,9 +75,9 @@ export interface StreamList {
 
 export const STREAM_STATUS: Record<StreamStatus, { label: string; symbol: string; className: string }> = {
   queued: { label: "Menunggu", symbol: "○", className: "text-muted" },
-  downloading: { label: "Mengunduh", symbol: "◐", className: "text-primary" },
+  downloading: { label: "Mengunduh", symbol: "◐", className: "text-primary-ink" },
   recording: { label: "Merekam", symbol: "●", className: "text-live" },
-  processing: { label: "Diproses", symbol: "◐", className: "text-primary" },
+  processing: { label: "Diproses", symbol: "◐", className: "text-primary-ink" },
   ready: { label: "Siap direview", symbol: "✓", className: "text-success" },
   failed: { label: "Gagal", symbol: "✕", className: "text-danger" },
 };

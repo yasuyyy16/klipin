@@ -4,21 +4,21 @@ Dibaca agent sebelum melanjutkan task di device mana pun. Riwayat percakapan dan
 tidak ikut ter-clone, jadi semua yang penting dicatat di sini. Spesifikasi di `docs/spec/`
 tetap sumber kebenaran; file ini hanya mencatat hal yang belum (atau tidak) masuk ke sana.
 
-Terakhir diperbarui: 2026-11-22, setelah T-058.
+Terakhir diperbarui: 2026-11-22, setelah T-059.
 
 ## Posisi kerja
 
-- Fase 0 (T-001–T-007), Fase 1 (T-008–T-020), Fase 2 MVP-1 (T-021–T-050, T-063), Fase 3 MVP-2 (T-051–T-056), serta T-057 dan T-058 (Fase 4) selesai; Checkpoint 0, 1, 2, dan 3 lulus.
-- Task berikutnya: **T-059** (Uji non-fungsional NFR-001, NFR-002, NFR-003, NFR-008, NFR-009, NFR-010 dan catat hasil di `09-testing.md`).
+- Fase 0 (T-001–T-007), Fase 1 (T-008–T-020), Fase 2 MVP-1 (T-021–T-050, T-063), Fase 3 MVP-2 (T-051–T-056), serta T-057, T-058, dan T-059 (Fase 4) selesai; Checkpoint 0, 1, 2, dan 3 lulus.
+- Task berikutnya: **T-060** (Smoke test manual Windows 11 + macOS & README instalasi pengguna).
 - Satu commit per task, format `T-0xx: ringkasan`. CI GitHub Actions (ubuntu + windows) wajib hijau.
-- Tes: `KLIPIN_PROVIDERS=fake uv run pytest` (492+ tes setelah T-058); frontend `pnpm lint && pnpm build && pnpm test:e2e`.
+- Tes: `KLIPIN_PROVIDERS=fake uv run pytest` (497 tes setelah T-059); frontend `pnpm lint && pnpm build && pnpm test:e2e`.
 
 ## Keputusan di luar spesifikasi
 
 Keputusan baru dicatat di sini dengan status **Menunggu** (jangan diubah tanpa bertanya).
 Setelah pemilik menyetujui, isinya dipindah ke dokumen spesifikasi terkait (bagian
 "Keputusan implementasi", versi naik + baris Riwayat Perubahan) dan baris di sini tinggal
-indeks. Per 2026-11-22 keputusan #1–#35 sudah disetujui; #36–#53 berstatus **Menunggu**; nomor berikutnya: #54.
+indeks. Per 2026-11-22 keputusan #1–#35 sudah disetujui; #36–#54 berstatus **Menunggu**; nomor berikutnya: #55.
 
 | # | Ringkas | Status |
 |---|---|---|
@@ -75,6 +75,7 @@ indeks. Per 2026-11-22 keputusan #1–#35 sudah disetujui; #36–#53 berstatus *
 | 51 | Manajemen penyimpanan & pembersihan setelah `ready` (`storage.py`, `worker/pipeline.py`, `streams.py`, `api/routes/streams.py`, `P02DaftarStream.tsx`): `storage.source_bytes` ikut menjumlahkan ukuran folder `segments/` selama stream live `recording` tanpa mengubah bentuk 3 kunci respons `storage`; transisi pipeline ke `ready` otomatis membersihkan folder `streams/{id}/audio` dan `frames` serta mengosongkan `transcription_chunks.audio_path`; `DELETE /streams/{id}/source-video` dan `DELETE /streams/{id}` menolak saat ada Job `running` atau `record_live` aktif (`409 INVALID_STATE`), tidak pernah menghapus file lokal referensi eksternal di luar `KLIPIN_HOME` maupun file render di folder `output_dir`, serta menyertakan `already_deleted` pada pratinjau dampak | Menunggu |
 | 52 | Draf caption per platform (`providers/llm/anthropic_captions.py`, `providers/llm/fake.py`, `publishing/captions.py`, `api/routes/uploads.py`, `UploadDialog.tsx`): `AnthropicCaptionWriter` memakai `max_tokens=1024`, `effort=low`, timeout `25s`, maks. 2 percobaan, skema JSON dinamis per platform yang diminta, serta validasi 3-8 hashtag berawalan `#` dan batas panjang per platform (`CAPTION_MAX_CHARS`, YouTube `TITLE_MAX_CHARS=100` tanpa `<`/`>`); `POST /clips/{id}/captions` memakai transkrip efektif dari `build_subtitles` (mengikuti Bahasa Tampil Klip), memanfaatkan cache `clips.caption_drafts` tanpa menimpa draf `edited=true` kecuali `force=true`, dan saat API key/model kosong atau LLM gagal mengembalikan `200` dengan template bawaan + `warning: "Draf otomatis tidak tersedia."` tanpa meracuni cache; P-08 mengisi draf otomatis saat platform dicentang, menyimpan edit ke `PATCH /clips/{id}/captions` (debounce 600 ms), dan menyediakan tombol `"Buat ulang draf"` (`force=true`); fixture `anthropic_captions_success.json` & `anthropic_captions_invalid.json` ditambahkan ke `tests/fixtures/providers/` | Menunggu |
 | 53 | Tes E2E Playwright (`frontend/playwright.config.ts`, `frontend/e2e/run_server.py`, `frontend/e2e/uf01_uf03_uf04.spec.ts`, `.github/workflows/ci.yml`, `frontend/index.html`): menambahkan `@playwright/test` (`1.65.1`) di `frontend/` dengan skrip runner `e2e/run_server.py` (memakai `KLIPIN_HOME` temporer, `KLIPIN_PROVIDERS=fake`, keyring in-memory, dan Worker + uvicorn dalam satu proses); `playwright.config.ts` mendeteksi Python venv lintas OS secara otomatis (dan mendukung `PLAYWRIGHT_CHANNEL` opsional untuk pengembangan lokal); menambahkan favicon SVG inline di `frontend/index.html` agar tidak muncul error konsol 404 `/favicon.ico` selama E2E; CI GitHub Actions memasang Chromium Playwright dan menjalankan `pnpm test:e2e` pada `ubuntu-latest` dan `windows-latest` | Menunggu |
+| 54 | Token kontras WCAG AA (`frontend/src/styles/index.css`, `frontend/src/components/Button.tsx`, dan teks/CTA `primary`): memisahkan `--color-primary-fill` (`#6642eb`, rasio `5,93:1` dengan teks putih) dan `--color-primary-ink` (`#a890ff`, `>= 5,83:1` pada latar permukaan gelap) karena `--color-primary` awal (`#7c5cff`) hanya `4,35:1`; tombol bahaya (`variant="danger"`) memakai teks gelap `text-bg` (`5,58:1` pada `#f25555`); diukur 0 pelanggaran kontras AA pada audit DOM 1.798 node teks di `tests/integration/test_nfr.py` & `frontend/e2e/nfr_review_200_keyboard.spec.ts` | Menunggu |
 
 ## Sengaja ditunda ke task tertentu
 
