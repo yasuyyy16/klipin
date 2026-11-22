@@ -10,6 +10,7 @@ from fastapi.staticfiles import StaticFiles
 from klipin.api.errors import ApiError, install_error_handlers
 from klipin.api.routes import clips as clips_routes
 from klipin.api.routes import events as events_routes
+from klipin.api.routes import fs as fs_routes
 from klipin.api.routes import jobs as jobs_routes
 from klipin.api.routes import layouts as layouts_routes
 from klipin.api.routes import markers as markers_routes
@@ -37,9 +38,10 @@ def create_app(token: str | None = None, dist_dir: Path = DIST_DIR,
     app.add_middleware(LocalOnlyMiddleware, token=token, port=port)
     # Router API wajib dipasang sebelum mount SPA di "/" yang menangkap semua path.
     for router in (settings_routes.router, secrets_routes.router, jobs_routes.router,
-                   events_routes.router, system_routes.router, streams_routes.router,
-                   layouts_routes.router, styles_routes.router, media_routes.router,
-                   clips_routes.router, markers_routes.router, uploads_routes.router, *routers):
+                   events_routes.router, fs_routes.router, system_routes.router,
+                   streams_routes.router, layouts_routes.router, styles_routes.router,
+                   media_routes.router, clips_routes.router, markers_routes.router,
+                   uploads_routes.router, *routers):
         app.include_router(router)
 
     @app.get("/", include_in_schema=False)

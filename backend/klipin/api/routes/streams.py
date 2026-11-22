@@ -14,6 +14,8 @@ from klipin.api.schemas.streams import (
     StreamInspectRequest,
     StreamInspectResponse,
     StreamListResponse,
+    StreamLocalCreateRequest,
+    StreamLocalCreateResponse,
 )
 
 router = APIRouter(prefix="/api/v1/streams", tags=["streams"])
@@ -33,6 +35,23 @@ def create_stream(body: StreamCreateRequest, db: DbSession) -> StreamCreateRespo
         stream, job = streams.create_vod(db, body.url)
     return StreamCreateResponse(stream=streams.summaries(db, [stream])[0],
                                 job=JobResponse.model_validate(job))
+
+
+@router.post("/local", status_code=201)
+def create_local_stream(body: StreamLocalCreateRequest, db: DbSession) -> StreamLocalCreateResponse:
+    stream, detect_job, transcribe_job = streams.create_local(
+        db,
+        body.path,
+        channel_id=body.channel_id,
+        copy_to_workdir=body.copy_to_workdir,
+    )
+    detect_resp = JobResponse.model_validate(detect_job)
+    transcribe_resp = JobResponse.model_validate(transcribe_job)
+    return StreamLocalCreateResponse(
+        stream=streams.summaries(db, [stream])[0],
+        job=detect_resp,
+        jobs=[detect_resp, transcribe_resp],
+    )
 
 
 @router.get("")

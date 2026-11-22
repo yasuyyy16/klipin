@@ -89,3 +89,13 @@ class StreamListResponse(BaseModel):
 class StreamCreateResponse(BaseModel):
     stream: StreamResponse
     job: JobResponse
+
+
+class StreamLocalCreateRequest(BaseModel):
+    path: str = Field(min_length=1, max_length=4000)
+    channel_id: int | None = Field(None, ge=1)
+    copy_to_workdir: bool = False
+
+
+class StreamLocalCreateResponse(StreamCreateResponse):
+    jobs: list[JobResponse]

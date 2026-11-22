@@ -95,6 +95,15 @@ export const startLive = (url: string, liveAnalysisEnabled = false) =>
   });
 export const stopLive = (id: number) =>
   post<{ stream: { id: number; status: StreamStatus }; message: string }>(`/streams/${id}/stop`);
+export const importLocalFile = (
+  path: string,
+  options: { channel_id?: number | null; copy_to_workdir?: boolean } = {},
+) =>
+  post<{ stream: Stream; job: Job; jobs: Job[] }>("/streams/local", {
+    path,
+    channel_id: options.channel_id ?? null,
+    copy_to_workdir: Boolean(options.copy_to_workdir),
+  });
 export const rescoreStream = (id: number) => post<{ job: Job }>(`/streams/${id}/rescore`);
 export const streamLivePlaylistUrl = (streamId: number) =>
   `/api/v1/media/streams/${streamId}/live.m3u8?t=${encodeURIComponent(TOKEN)}`;

@@ -144,7 +144,7 @@
   - Selesai jika: alur UF-02 berjalan dengan server HLS lokal; Kandidat Klip dari penanda muncul ≤ 2 menit.
 
 ### US-002 Impor file lokal
-- [ ] **T-054** `GET /fs/list` (tanpa mengikuti symlink, hanya metadata), `POST /streams/local` (FFprobe, validasi, opsi salin ke folder kerja), P-09 Penjelajah File. _(FR-002)_
+- [x] **T-054** `GET /fs/list` (tanpa mengikuti symlink, hanya metadata), `POST /streams/local` (FFprobe, validasi, opsi salin ke folder kerja), P-09 Penjelajah File. _(FR-002)_
   - Selesai jika: TC-005, TC-006, TC-073 lulus.
 
 ### Manajemen penyimpanan

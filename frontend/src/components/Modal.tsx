@@ -1,10 +1,11 @@
 import { useEffect, useId, useRef, type ReactNode } from "react";
 
 /** Modal berbasis <dialog>: fokus terkunci & Esc menutup secara native (08-ui-ux.md §6). */
-export function Modal({ open, onClose, title, children }: {
+export function Modal({ open, onClose, title, maxWidthClass = "max-w-lg", children }: {
   open: boolean;
   onClose: () => void;
   title: string;
+  maxWidthClass?: string;
   children: ReactNode;
 }) {
   const ref = useRef<HTMLDialogElement>(null);
@@ -20,7 +21,7 @@ export function Modal({ open, onClose, title, children }: {
       ref={ref}
       aria-labelledby={titleId}
       onClose={onClose}
-      className="m-auto w-full max-w-lg rounded-card border border-border bg-surface p-0 text-text"
+      className={`m-auto w-full ${maxWidthClass} rounded-card border border-border bg-surface p-0 text-text`}
     >
       <div className="flex items-center justify-between border-b border-border px-6 py-4">
         <h2 id={titleId} className="text-base font-semibold">{title}</h2>

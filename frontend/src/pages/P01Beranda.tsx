@@ -8,6 +8,7 @@ import {
 } from "../api/streams";
 import { Button } from "../components/Button";
 import { inputClass } from "../components/Field";
+import { FileExplorerModal } from "../components/FileExplorerModal";
 import { useToast } from "../components/Toast";
 import { formatBytes, formatClock } from "../format";
 import { navigate } from "../router";
@@ -304,6 +305,7 @@ function RecentStreams() {
 export default function P01Beranda() {
   const [url, setUrl] = useState("");
   const [state, setState] = useState<InspectState>({ kind: "empty" });
+  const [explorerOpen, setExplorerOpen] = useState(false);
   const latest = useRef(0);
 
   const runInspect = async (value: string) => {
@@ -334,7 +336,7 @@ export default function P01Beranda() {
       <PermissionBanner />
 
       <form
-        className="space-y-1"
+        className="space-y-2"
         onSubmit={(e) => {
           e.preventDefault();
           runInspect(url);
@@ -352,6 +354,12 @@ export default function P01Beranda() {
           onChange={(e) => setUrl(e.target.value)}
           className={`${inputClass} min-h-11 text-base`}
         />
+        <div className="flex flex-wrap items-center gap-3 pt-1">
+          <Button onClick={() => setExplorerOpen(true)}>
+            Pilih file dari komputer
+          </Button>
+          <span className="text-xs text-muted">atau tempel link YouTube/Kick di atas</span>
+        </div>
       </form>
 
       {state.kind === "empty" && <EmptyHint />}
@@ -365,6 +373,7 @@ export default function P01Beranda() {
       {state.kind === "ok" && <MetadataCard key={state.url} url={state.url} info={state.info} />}
 
       <RecentStreams />
+      <FileExplorerModal open={explorerOpen} onClose={() => setExplorerOpen(false)} />
     </section>
   );
 }

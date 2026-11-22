@@ -1,6 +1,8 @@
 """Stream Sumber dari URL: inspect, buat (mode `vod`/`live`), hentikan live, daftar, detail (FR-001, FR-003, FR-024)."""
 
+import os
 import shutil
+import stat
 from concurrent.futures import ThreadPoolExecutor
 from concurrent.futures import TimeoutError as FutureTimeout
 from pathlib import Path
@@ -10,11 +12,12 @@ import structlog
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
+from klipin import fs, usage
 from klipin.api.errors import ApiError
 from klipin.config import get_config
 from klipin.db.models import Channel, Clip, Job, LayoutPreset, SourceStream, utcnow
 from klipin.media import fake as fake_media
-from klipin.media import ytdlp
+from klipin.media import probe, ytdlp
 from klipin.worker import pipeline
 
 log = structlog.get_logger(__name__)
@@ -162,6 +165,123 @@ def create_live(
         job_type="record_live", duration_ms=0,
         live_analysis_enabled=live_analysis_enabled, live_started_at=utcnow(),
     )
+
+
+def create_local(
+    session: Session,
+    raw_path: str,
+    *,
+    channel_id: int | None = None,
+    copy_to_workdir: bool = False,
+) -> tuple[SourceStream, Job, Job]:
+    """Impor file video lokal (FR-002): validasi FFprobe, opsional salin, jadwalkan pipeline."""
+    if channel_id is not None and session.get(Channel, channel_id) is None:
+        raise ApiError(400, "VALIDATION_ERROR", "Kanal tidak ditemukan.",
+                       {"channel_id": "Kanal tidak ditemukan."})
+
+    src = Path(os.path.abspath(raw_path.strip()))
+    try:
+        st = os.lstat(src)
+    except FileNotFoundError as exc:
+        raise ApiError(400, "VALIDATION_ERROR", "File tidak ditemukan.",
+                       {"path": "File tidak ditemukan."}) from exc
+    except OSError as exc:
+        raise ApiError(400, "VALIDATION_ERROR", "Path file tidak valid.",
+                       {"path": "Path file tidak valid."}) from exc
+
+    if stat.S_ISLNK(st.st_mode):
+        raise ApiError(400, "VALIDATION_ERROR", "Symlink tidak didukung.",
+                       {"path": "Symlink tidak didukung."})
+    if not stat.S_ISREG(st.st_mode):
+        raise ApiError(400, "VALIDATION_ERROR", "Path bukan file video.",
+                       {"path": "Path bukan file video."})
+    if src.suffix.lower() not in fs.VIDEO_EXTENSIONS:
+        msg = "Format tidak didukung. Gunakan file mp4, mkv, mov, atau webm."
+        raise ApiError(400, "VALIDATION_ERROR", msg, {"path": msg})
+    if st.st_size <= 0:
+        msg = "File video kosong atau tidak valid."
+        raise ApiError(400, "VALIDATION_ERROR", msg, {"path": msg})
+    if st.st_size > fs.MAX_LOCAL_FILE_BYTES:
+        msg = "Ukuran file melebihi batas 20 GB."
+        raise ApiError(400, "VALIDATION_ERROR", msg, {"path": msg})
+
+    try:
+        info = probe.probe_video(src)
+    except ValueError as exc:
+        msg = "Format tidak didukung atau file video rusak."
+        raise ApiError(400, "VALIDATION_ERROR", msg, {"path": msg}) from exc
+
+    if not info.has_video:
+        msg = "Format tidak didukung atau file tidak memiliki trek video."
+        raise ApiError(400, "VALIDATION_ERROR", msg, {"path": msg})
+    if not info.has_audio:
+        msg = "Video tidak memiliki audio, transkripsi tidak bisa dilakukan."
+        raise ApiError(400, "VALIDATION_ERROR", msg, {"path": msg})
+    if info.duration_ms is None or info.duration_ms <= 0:
+        msg = "Durasi video tidak terbaca."
+        raise ApiError(400, "VALIDATION_ERROR", msg, {"path": msg})
+
+    if copy_to_workdir:
+        required = int(st.st_size * 1.1)
+        free = disk_free_bytes(get_config().klipin_home)
+        if free < required:
+            raise ApiError(
+                409,
+                "INSUFFICIENT_DISK",
+                "Ruang disk tidak cukup untuk menyalin file video ke folder kerja.",
+                {"required_bytes": str(required), "free_bytes": str(free)},
+            )
+
+    stream = SourceStream(
+        channel_id=channel_id,
+        source_type="local_file",
+        platform="local",
+        source_url=None,
+        external_video_id=None,
+        title=(src.stem or src.name)[:200],
+        duration_ms=info.duration_ms,
+        status="processing",
+        has_chat=0,
+        video_width=info.width,
+        video_height=info.height,
+        video_fps=info.fps,
+    )
+    session.add(stream)
+    session.flush()
+
+    if copy_to_workdir:
+        dest_dir = get_config().klipin_home / "streams" / str(stream.id)
+        dest_dir.mkdir(parents=True, exist_ok=True)
+        dest = dest_dir / f"source{src.suffix.lower()}"
+        tmp_dest = dest_dir / f".source.tmp{src.suffix.lower()}"
+        try:
+            shutil.copy2(src, tmp_dest)
+            tmp_dest.replace(dest)
+        except OSError as exc:
+            tmp_dest.unlink(missing_ok=True)
+            session.rollback()
+            raise ApiError(500, "INTERNAL_ERROR", "Gagal menyalin file ke folder kerja.") from exc
+        stream.video_path = str(dest)
+    else:
+        stream.video_path = str(src)
+
+    conn = session.connection()
+    detect_id = pipeline.create_job(conn, "detect_layout", stream.id)
+    transcribe_id = pipeline.create_job(
+        conn,
+        "transcribe",
+        stream.id,
+        awaiting_confirmation=int(usage.needs_confirmation(conn, info.duration_ms)),
+    )
+    session.commit()
+    log.info(
+        "stream lokal dibuat",
+        stream_id=stream.id,
+        detect_job_id=detect_id,
+        transcribe_job_id=transcribe_id,
+        copy_to_workdir=copy_to_workdir,
+    )
+    return stream, session.get(Job, detect_id), session.get(Job, transcribe_id)
 
 
 def stop_live(session: Session, stream_id: int) -> tuple[SourceStream, bool]:

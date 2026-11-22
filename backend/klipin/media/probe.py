@@ -18,6 +18,8 @@ class VideoInfo:
     width: int | None
     height: int | None
     fps: float | None
+    has_video: bool = True
+    has_audio: bool = False
 
 
 def ffmpeg_bin() -> str:
@@ -56,10 +58,10 @@ def _parse_fps(raw: str | None) -> float | None:
 
 
 def probe_video(path: Path) -> VideoInfo:
-    """Baca durasi, dimensi, dan FPS video via FFprobe."""
+    """Baca durasi, dimensi, FPS, dan keberadaan trek video/audio via FFprobe."""
     out = subprocess.run(
-        [ffprobe_bin(), "-v", "error", "-select_streams", "v:0",
-         "-show_entries", "stream=width,height,avg_frame_rate,r_frame_rate",
+        [ffprobe_bin(), "-v", "error",
+         "-show_entries", "stream=codec_type,width,height,avg_frame_rate,r_frame_rate",
          "-show_entries", "format=duration", "-of", "json", str(path)],
         capture_output=True, text=True, timeout=60, check=False,
     )
@@ -70,10 +72,24 @@ def probe_video(path: Path) -> VideoInfo:
     except ValueError:
         raise ValueError(f"metadata video tidak valid: {path}") from None
     fmt = payload.get("format") or {}
-    stream = (payload.get("streams") or [{}])[0]
+    streams = payload.get("streams") or []
+    video_stream = next((s for s in streams if s.get("codec_type") == "video"), None)
+    has_audio = any(s.get("codec_type") == "audio" for s in streams)
     dur = fmt.get("duration")
     dur_ms = round(float(dur) * 1000) if dur is not None else None
-    w = int(stream["width"]) if stream.get("width") else None
-    h = int(stream["height"]) if stream.get("height") else None
-    fps = _parse_fps(stream.get("avg_frame_rate")) or _parse_fps(stream.get("r_frame_rate"))
-    return VideoInfo(duration_ms=dur_ms, width=w, height=h, fps=fps)
+    w = int(video_stream["width"]) if video_stream and video_stream.get("width") else None
+    h = int(video_stream["height"]) if video_stream and video_stream.get("height") else None
+    fps = (
+        (_parse_fps(video_stream.get("avg_frame_rate"))
+         or _parse_fps(video_stream.get("r_frame_rate")))
+        if video_stream
+        else None
+    )
+    return VideoInfo(
+        duration_ms=dur_ms,
+        width=w,
+        height=h,
+        fps=fps,
+        has_video=video_stream is not None,
+        has_audio=has_audio,
+    )
