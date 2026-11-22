@@ -13,14 +13,22 @@ from sqlalchemy import Engine
 from klipin import app_settings, secrets
 from klipin.config import get_config
 from klipin.providers.llm.base import (
+    MSG_CAPTION_NO_KEY,
+    MSG_CAPTION_NO_MODEL,
     MSG_NO_KEY,
     MSG_NO_MODEL,
     MSG_TRANSLATE_NO_KEY,
     MSG_TRANSLATE_NO_MODEL,
+    CaptionInput,
+    CaptionWriter,
+    CaptionWriterError,
+    CaptionWriterUnavailable,
     HighlightJudge,
     Judgement,
     JudgeResult,
     JudgeUnavailable,
+    PlatformCaptionDraft,
+    PlatformLimit,
     TranslateInput,
     TranslateLineInput,
     TranslationError,
@@ -28,21 +36,29 @@ from klipin.providers.llm.base import (
     TranslatorUnavailable,
     WindowInput,
 )
-from klipin.providers.llm.fake import FakeJudge, FakeTranslator
+from klipin.providers.llm.fake import FakeCaptionWriter, FakeJudge, FakeTranslator
 
 __all__ = [
+    "CaptionInput",
+    "CaptionWriter",
+    "CaptionWriterError",
+    "CaptionWriterUnavailable",
+    "FakeCaptionWriter",
     "FakeJudge",
     "FakeTranslator",
     "HighlightJudge",
     "JudgeResult",
     "JudgeUnavailable",
     "Judgement",
+    "PlatformCaptionDraft",
+    "PlatformLimit",
     "TranslateInput",
     "TranslateLineInput",
     "TranslationError",
     "Translator",
     "TranslatorUnavailable",
     "WindowInput",
+    "get_caption_writer",
     "get_judge",
     "get_translator",
     "judge_all",
@@ -89,6 +105,26 @@ def get_translator(engine: Engine) -> Translator:
 
         return AnthropicTranslator(key, model)
     raise TranslatorUnavailable(f"Penyedia LLM {provider} belum tersedia di versi ini.")
+
+
+def get_caption_writer(engine: Engine) -> CaptionWriter:
+    """Pilih adapter penulis caption dari `llm_provider` dan `llm_models.write_captions`."""
+    key = secrets.get_secret(SECRET)
+    if not key:
+        raise CaptionWriterUnavailable(MSG_CAPTION_NO_KEY)
+    if get_config().klipin_providers == "fake":
+        return FakeCaptionWriter()
+    with engine.connect() as conn:
+        provider = app_settings.value(conn, "llm_provider") or get_config().klipin_llm_provider
+        models = app_settings.value(conn, "llm_models") or {}
+    model = (models or {}).get("write_captions")
+    if not model:
+        raise CaptionWriterUnavailable(MSG_CAPTION_NO_MODEL)
+    if provider == "anthropic":
+        from klipin.providers.llm.anthropic_captions import AnthropicCaptionWriter
+
+        return AnthropicCaptionWriter(key, model)
+    raise CaptionWriterUnavailable(f"Penyedia LLM {provider} belum tersedia di versi ini.")
 
 
 def judge_all(judge: HighlightJudge, windows: Sequence[WindowInput], *,

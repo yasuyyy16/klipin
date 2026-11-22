@@ -1,0 +1,15 @@
+{
+  "id": "msg_01UjiKlipin000000000000005",
+  "type": "message",
+  "role": "assistant",
+  "model": "model-uji",
+  "content": [
+    {
+      "type": "text",
+      "text": "{\"youtube\": {\"title\": \"Judul\", \"caption\": \"Cuma 1 tag\", \"hashtags\": [\"#shorts\"]}}"
+    }
+  ],
+  "stop_reason": "end_turn",
+  "stop_sequence": null,
+  "usage": {"input_tokens": 210, "output_tokens": 25}
+}

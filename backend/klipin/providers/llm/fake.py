@@ -9,10 +9,15 @@ seluruh jendela. Perilaku bisa diskenariokan per `key` jendela:
 from collections.abc import Callable
 
 from klipin.providers.llm.base import (
+    MSG_CAPTION_FAILED,
     MSG_TRANSLATE_FAILED,
+    CaptionInput,
+    CaptionWriter,
+    CaptionWriterError,
     HighlightJudge,
     Judgement,
     JudgeResult,
+    PlatformCaptionDraft,
     TranslateInput,
     TranslationError,
     Translator,
@@ -87,3 +92,67 @@ class FakeTranslator(Translator):
                 continue
             return [f"[ID] {item.text}" for item in inp.lines]
         raise TranslationError(MSG_TRANSLATE_FAILED, detail=detail)
+
+
+class FakeCaptionWriter(CaptionWriter):
+    """Penulis draf caption palsu deterministik untuk KLIPIN_PROVIDERS=fake dan TC-062/TC-063."""
+
+    name = "fake"
+
+    def __init__(self, *, fail_times: int = 0) -> None:
+        self.fail_times = fail_times
+        self.calls: list[list[str]] = []
+
+    def write(self, inp: CaptionInput) -> dict[str, PlatformCaptionDraft]:
+        self.calls.append([lim.platform for lim in inp.platforms])
+        if self.fail_times > 0:
+            self.fail_times -= 1
+            raise CaptionWriterError(MSG_CAPTION_FAILED, detail="gagal palsu")
+
+        base_title = (inp.title or "Momen seru livestream").replace("<", "").replace(">", "").strip()
+        snippet = " ".join(inp.transcript.split()[:14]).strip()
+        channel = inp.channel_name or "livestream"
+        cat_tag = f"#{(inp.category or 'klip').lower()}"
+        is_en = (inp.language or "id").lower().startswith("en")
+
+        out: dict[str, PlatformCaptionDraft] = {}
+        for lim in inp.platforms:
+            if lim.platform == "youtube":
+                title = base_title[: (lim.title_max or 100)]
+                body = (
+                    f"{base_title} from {channel}: {snippet}"
+                    if is_en and snippet
+                    else (f"{base_title} dari {channel}: {snippet}" if snippet else base_title)
+                )
+                tags = ["#shorts", cat_tag, "#livestream", "#clips"]
+            elif lim.platform == "tiktok":
+                title = None
+                body = (
+                    f"Best moment from {channel}! {snippet or base_title}"
+                    if is_en
+                    else f"Momen pecah dari {channel}! {snippet or base_title}"
+                )
+                tags = ["#fyp", cat_tag, "#livestream", "#klipin"]
+            elif lim.platform == "instagram":
+                title = None
+                body = (
+                    f"{base_title} ({channel}). {snippet}".strip()
+                    if snippet
+                    else f"{base_title} ({channel})"
+                )
+                tags = ["#reels", cat_tag, "#livestream", "#highlight"]
+            else:
+                title = None
+                body = (
+                    f"Watch this clip from {channel}: {snippet or base_title}"
+                    if is_en
+                    else f"Tonton klip ini dari {channel}: {snippet or base_title}"
+                )
+                tags = ["#reels", cat_tag, "#streaming", "#klip"]
+
+            out[lim.platform] = PlatformCaptionDraft(
+                title=title,
+                caption=body[: lim.caption_max],
+                hashtags=tags,
+            )
+        return out

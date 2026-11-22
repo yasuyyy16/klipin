@@ -5,9 +5,9 @@ import {
   clipSrtUrl, clipVideoUrl, openFolder, type UploadPlatform,
 } from "../api/clips";
 import {
-  createClipUploads, deleteUpload, markUploadPosted, PLATFORM_FULL_LABEL, useUploadDialog,
-  validatePlatformPostUrl, type CaptionDraftEntry, type UploadDialogData, type UploadPlatformInfo,
-  type UploadRecord,
+  createClipUploads, deleteUpload, generateClipCaptions, markUploadPosted, patchClipCaptions,
+  PLATFORM_FULL_LABEL, useUploadDialog, validatePlatformPostUrl, type CaptionDraftEntry,
+  type UploadDialogData, type UploadPlatformInfo, type UploadRecord,
 } from "../api/uploads";
 import { Button } from "./Button";
 import { inputClass } from "./Field";
@@ -281,16 +281,22 @@ function PlatformDraftRow({
   checked,
   draft,
   templatePreview,
+  generating,
+  warning,
   onToggle,
   onChangeDraft,
+  onRegenerate,
   onCloseForSettings,
 }: {
   info: UploadPlatformInfo;
   checked: boolean;
   draft: CaptionDraftEntry;
   templatePreview: string;
+  generating: boolean;
+  warning: string | null;
   onToggle: (checked: boolean) => void;
   onChangeDraft: (next: CaptionDraftEntry) => void;
+  onRegenerate: () => void;
   onCloseForSettings: () => void;
 }) {
   const platform = info.platform;
@@ -366,6 +372,27 @@ function PlatformDraftRow({
 
       {checked && (
         <div className="space-y-3 border-t border-border pt-3">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div className="min-h-5 text-xs">
+              {generating && (
+                <span role="status" className="text-primary">
+                  ◐ Menyiapkan caption…
+                </span>
+              )}
+              {!generating && warning && (
+                <span role="status" className="text-warning">
+                  {warning}
+                </span>
+              )}
+            </div>
+            <Button
+              className="min-h-8 text-xs"
+              disabled={generating}
+              onClick={onRegenerate}
+            >
+              {generating ? "Membuat draf…" : "Buat ulang draf"}
+            </Button>
+          </div>
           {platform === "youtube" && (
             <div className="space-y-1">
               <div className="flex items-center justify-between gap-2 text-xs">
@@ -496,7 +523,23 @@ function UploadDialogContent({
   const toast = useToast();
   const [selected, setSelected] = useState<Partial<Record<UploadPlatform, boolean>>>({});
   const [draftEdits, setDraftEdits] = useState<Partial<Record<UploadPlatform, CaptionDraftEntry>>>({});
+  const [generating, setGenerating] = useState<Partial<Record<UploadPlatform, boolean>>>({});
+  const [warnings, setWarnings] = useState<Partial<Record<UploadPlatform, string | null>>>({});
   const [submitting, setSubmitting] = useState(false);
+  const autoRequestedRef = useRef<Set<UploadPlatform>>(new Set());
+  const saveTimersRef = useRef<Partial<Record<UploadPlatform, number>>>({});
+  const mountedRef = useRef(true);
+
+  useEffect(() => {
+    mountedRef.current = true;
+    const timers = saveTimersRef.current;
+    return () => {
+      mountedRef.current = false;
+      for (const id of Object.values(timers)) {
+        if (id != null) window.clearTimeout(id);
+      }
+    };
+  }, []);
 
   const refreshUploads = async () => {
     await Promise.all([
@@ -507,6 +550,99 @@ function UploadDialogContent({
 
   const getDraft = (platform: UploadPlatform): CaptionDraftEntry =>
     draftEdits[platform] ?? data.caption_drafts[platform] ?? { caption: "", hashtags: [], edited: false };
+
+  const runGenerateDrafts = async (platforms: UploadPlatform[], force: boolean) => {
+    setGenerating((prev) => {
+      const next = { ...prev };
+      for (const p of platforms) next[p] = true;
+      return next;
+    });
+    try {
+      const res = await generateClipCaptions(clipId, platforms, force);
+      if (!mountedRef.current) return;
+      qc.setQueryData<UploadDialogData>(["clips", "upload-dialog", clipId], (prev) =>
+        prev ? { ...prev, caption_drafts: res.caption_drafts } : prev,
+      );
+      setDraftEdits((prev) => {
+        const next = { ...prev };
+        for (const p of platforms) {
+          if (force || !prev[p]?.edited) {
+            delete next[p];
+          }
+        }
+        return next;
+      });
+      setWarnings((prev) => {
+        const next = { ...prev };
+        for (const p of platforms) next[p] = res.warning ?? null;
+        return next;
+      });
+      if (force) {
+        toast(res.warning ?? "Draf caption diperbarui.", res.warning ? "warning" : "success");
+      }
+    } catch (err) {
+      if (!mountedRef.current) return;
+      const msg = errorText(err);
+      setWarnings((prev) => {
+        const next = { ...prev };
+        for (const p of platforms) next[p] = "Draf otomatis tidak tersedia.";
+        return next;
+      });
+      if (force) toast(msg, "error");
+    } finally {
+      if (mountedRef.current) {
+        setGenerating((prev) => {
+          const next = { ...prev };
+          for (const p of platforms) next[p] = false;
+          return next;
+        });
+      }
+    }
+  };
+
+  const schedulePersistDraft = (info: UploadPlatformInfo, nextDraft: CaptionDraftEntry) => {
+    const platform = info.platform;
+    const prevTimer = saveTimersRef.current[platform];
+    if (prevTimer != null) window.clearTimeout(prevTimer);
+
+    const titleVal = (nextDraft.title ?? "").trim();
+    const badTitle =
+      platform === "youtube" &&
+      (titleVal.length === 0 || titleVal.length > TITLE_MAX || titleVal.includes("<") || titleVal.includes(">"));
+    const badCaption = nextDraft.caption.length > info.limits.caption_max;
+    const badTags = nextDraft.hashtags.length > MAX_HASHTAGS || nextDraft.hashtags.some((t) => !HASHTAG_RE.test(t));
+    if (badTitle || badCaption || badTags) return;
+
+    saveTimersRef.current[platform] = window.setTimeout(() => {
+      const payload = {
+        [platform]: {
+          ...(platform === "youtube" ? { title: titleVal } : {}),
+          caption: nextDraft.caption,
+          hashtags: nextDraft.hashtags,
+        },
+      };
+      void patchClipCaptions(clipId, payload)
+        .then((res) => {
+          qc.setQueryData<UploadDialogData>(["clips", "upload-dialog", clipId], (prev) =>
+            prev ? { ...prev, caption_drafts: res.caption_drafts } : prev,
+          );
+        })
+        .catch(() => {
+          /* simpan otomatis akan dicoba lagi saat edit berikutnya atau saat Siapkan paket */
+        });
+    }, 600);
+  };
+
+  const handleTogglePlatform = (platform: UploadPlatform, checked: boolean) => {
+    setSelected((prev) => ({ ...prev, [platform]: checked }));
+    if (checked && !autoRequestedRef.current.has(platform)) {
+      autoRequestedRef.current.add(platform);
+      const current = getDraft(platform);
+      if (!current.edited) {
+        void runGenerateDrafts([platform], false);
+      }
+    }
+  };
 
   const selectedInfos = data.platforms.filter(
     (info) => info.existing_upload === null && Boolean(selected[info.platform]),
@@ -570,8 +706,15 @@ function UploadDialogContent({
               checked={Boolean(selected[info.platform])}
               draft={getDraft(info.platform)}
               templatePreview={data.caption_templates[info.platform] ?? ""}
-              onToggle={(val) => setSelected((prev) => ({ ...prev, [info.platform]: val }))}
-              onChangeDraft={(next) => setDraftEdits((prev) => ({ ...prev, [info.platform]: next }))}
+              generating={Boolean(generating[info.platform])}
+              warning={warnings[info.platform] ?? null}
+              onToggle={(val) => handleTogglePlatform(info.platform, val)}
+              onChangeDraft={(next) => {
+                const marked: CaptionDraftEntry = { ...next, edited: true };
+                setDraftEdits((prev) => ({ ...prev, [info.platform]: marked }));
+                schedulePersistDraft(info, marked);
+              }}
+              onRegenerate={() => void runGenerateDrafts([info.platform], true)}
               onCloseForSettings={onClose}
             />
           ),

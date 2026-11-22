@@ -1,5 +1,5 @@
 import { useQuery } from "@tanstack/react-query";
-import { api, del, post } from "./client";
+import { api, del, patch, post } from "./client";
 import type { UploadPlatform, UploadBadgeStatus } from "./clips";
 
 export interface UploadPackage {
@@ -130,3 +130,22 @@ export const markUploadPosted = (uploadId: number, externalUrl: string | null) =
 
 export const deleteUpload = (uploadId: number, confirm = false) =>
   del<{ deleted: boolean }>(`/uploads/${uploadId}${confirm ? "?confirm=true" : ""}`);
+
+export interface CaptionDraftsResponse {
+  caption_drafts: Record<UploadPlatform, CaptionDraftEntry>;
+  warning?: string;
+}
+
+export const generateClipCaptions = (
+  clipId: number,
+  platforms: UploadPlatform[],
+  force = false,
+) =>
+  post<CaptionDraftsResponse>(`/clips/${clipId}/captions`, { platforms, force });
+
+export const patchClipCaptions = (
+  clipId: number,
+  updates: Partial<
+    Record<UploadPlatform, { title?: string; caption?: string; hashtags?: string[] }>
+  >,
+) => patch<CaptionDraftsResponse>(`/clips/${clipId}/captions`, updates);

@@ -152,7 +152,7 @@
   - Selesai jika: TC-048 lulus.
 
 ### US-019 Draf caption per platform
-- [ ] **T-056** `CaptionWriter` (Anthropic, JSON per platform, batas panjang dari konfigurasi platform), `POST/PATCH /clips/{id}/captions`, cache `clips.caption_drafts` (tidak menimpa `edited`), fallback template; isi otomatis di P-08 + tombol "Buat ulang draf". _(FR-027)_
+- [x] **T-056** `CaptionWriter` (Anthropic, JSON per platform, batas panjang dari konfigurasi platform), `POST/PATCH /clips/{id}/captions`, cache `clips.caption_drafts` (tidak menimpa `edited`), fallback template; isi otomatis di P-08 + tombol "Buat ulang draf". _(FR-027)_
   - Selesai jika: TC-062, TC-063 lulus.
 
 **Checkpoint 3 (MVP-2):** rekam live YouTube/Kick nyata, "Klip 60 detik terakhir" jadi Kandidat Klip ≤ 2 menit, file lokal bisa diimpor, video sumber bisa dihapus dengan aman, draf caption otomatis muncul di dialog unggah. TC-005–TC-010, TC-048, TC-062, TC-063 lulus.

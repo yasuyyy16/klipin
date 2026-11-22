@@ -1,0 +1,15 @@
+{
+  "id": "msg_01UjiKlipin000000000000004",
+  "type": "message",
+  "role": "assistant",
+  "model": "model-uji",
+  "content": [
+    {
+      "type": "text",
+      "text": "{\"youtube\": {\"title\": \"Jumpscare paling bikin kaget di stream malam ini\", \"caption\": \"Detik-detik kaget parah pas main game horor bareng penonton.\", \"hashtags\": [\"#shorts\", \"#gaming\", \"#horor\", \"#livestream\"]}, \"tiktok\": {\"caption\": \"POV: kaget sampai lempar headset pas stream jam 3 pagi\", \"hashtags\": [\"#fyp\", \"#gaming\", \"#jumpscare\", \"#livestream\"]}}"
+    }
+  ],
+  "stop_reason": "end_turn",
+  "stop_sequence": null,
+  "usage": {"input_tokens": 310, "output_tokens": 112}
+}

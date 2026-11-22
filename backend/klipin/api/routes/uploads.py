@@ -3,8 +3,13 @@
 from fastapi import APIRouter
 
 from klipin.api.deps import DbSession
-from klipin.api.schemas.uploads import CreateUploadsRequest, MarkPostedRequest
-from klipin.publishing import manual
+from klipin.api.schemas.uploads import (
+    CreateUploadsRequest,
+    GenerateCaptionsRequest,
+    MarkPostedRequest,
+    PatchCaptionsRequest,
+)
+from klipin.publishing import captions, manual
 
 router = APIRouter(prefix="/api/v1", tags=["uploads"])
 
@@ -12,6 +17,35 @@ router = APIRouter(prefix="/api/v1", tags=["uploads"])
 @router.get("/clips/{clip_id}/upload-dialog")
 def get_upload_dialog(clip_id: int, db: DbSession) -> dict:
     return manual.get_upload_dialog(db, clip_id)
+
+
+@router.post("/clips/{clip_id}/captions")
+def generate_clip_captions(
+    clip_id: int,
+    db: DbSession,
+    body: GenerateCaptionsRequest | None = None,
+) -> dict:
+    req = body or GenerateCaptionsRequest()
+    return captions.generate_captions(db, clip_id, platforms=list(req.platforms), force=req.force)
+
+
+@router.patch("/clips/{clip_id}/captions")
+def patch_clip_captions(
+    clip_id: int,
+    body: PatchCaptionsRequest,
+    db: DbSession,
+) -> dict:
+    updates = {
+        k: v.model_dump(exclude_unset=True)
+        for k, v in (
+            ("youtube", body.youtube),
+            ("tiktok", body.tiktok),
+            ("instagram", body.instagram),
+            ("facebook", body.facebook),
+        )
+        if v is not None
+    }
+    return captions.patch_captions(db, clip_id, updates)
 
 
 @router.post("/clips/{clip_id}/uploads", status_code=201)

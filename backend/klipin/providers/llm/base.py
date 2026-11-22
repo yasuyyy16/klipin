@@ -22,6 +22,9 @@ MSG_NO_MODEL = ("Model LLM untuk menilai highlight belum dipilih di Pengaturan. 
 MSG_TRANSLATE_NO_KEY = "API key LLM belum diisi. Buka Pengaturan untuk mengisi API key."
 MSG_TRANSLATE_NO_MODEL = "Model LLM untuk menerjemahkan subtitle belum dipilih di Pengaturan."
 MSG_TRANSLATE_FAILED = "Terjemahan gagal, subtitle memakai bahasa asli."
+MSG_CAPTION_NO_KEY = "API key LLM belum diisi."
+MSG_CAPTION_NO_MODEL = "Model LLM untuk menulis caption belum dipilih di Pengaturan."
+MSG_CAPTION_FAILED = "Draf otomatis tidak tersedia."
 
 
 @dataclass(frozen=True)
@@ -130,3 +133,57 @@ class Translator(ABC):
     @abstractmethod
     def translate(self, inp: TranslateInput) -> list[str]:
         """Terjemahkan daftar baris berurutan; lempar TranslationError bila tetap gagal."""
+
+
+@dataclass(frozen=True)
+class PlatformLimit:
+    """Batas karakter satu platform tujuan untuk tugas `write_captions`."""
+
+    platform: str
+    caption_max: int
+    title_max: int | None = None
+
+
+@dataclass(frozen=True)
+class CaptionInput:
+    """Payload `write_captions` (07-integrasi.md INT-05, FR-027)."""
+
+    transcript: str
+    title: str | None
+    channel_name: str | None
+    category: str | None
+    language: str
+    platforms: list[PlatformLimit]
+
+
+@dataclass(frozen=True)
+class PlatformCaptionDraft:
+    """Hasil draf satu platform dari `CaptionWriter`."""
+
+    caption: str
+    hashtags: list[str]
+    title: str | None = None
+
+
+class CaptionWriterUnavailable(Exception):
+    """LLM penulis caption belum dikonfigurasi (API key/model kosong)."""
+
+    def __init__(self, message: str, detail: str = "") -> None:
+        super().__init__(message)
+        self.detail = detail
+
+
+class CaptionWriterError(Exception):
+    """Pembuatan draf caption gagal setelah batas percobaan."""
+
+    def __init__(self, message: str = MSG_CAPTION_FAILED, detail: str = "") -> None:
+        super().__init__(message)
+        self.detail = detail
+
+
+class CaptionWriter(ABC):
+    name: str
+
+    @abstractmethod
+    def write(self, inp: CaptionInput) -> dict[str, PlatformCaptionDraft]:
+        """Buat draf judul/caption/hashtag per platform yang diminta."""
