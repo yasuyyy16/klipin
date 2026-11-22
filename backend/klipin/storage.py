@@ -15,7 +15,7 @@ from klipin.db.models import Clip, Job, SourceStream, utcnow
 log = structlog.get_logger(__name__)
 
 TEMP_SUBDIRS_ON_READY = ("audio", "frames")
-TEMP_SUBDIRS_ON_SOURCE_DELETE = ("audio", "frames", "segments", "cache", "render")
+TEMP_SUBDIRS_ON_SOURCE_DELETE = ("audio", "frames", "segments", "cache", "render", "slices")
 MSG_ACTIVE_JOB = "Tidak bisa menghapus saat ada Job yang sedang berjalan pada stream ini."
 MSG_CONFIRM_REQUIRED = "Konfirmasi penghapusan diperlukan (?confirm=true)."
 

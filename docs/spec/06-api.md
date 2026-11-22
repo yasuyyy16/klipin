@@ -1,5 +1,5 @@
 # Spesifikasi API: Klipin
-> Versi 1.5 · 2026-11-22 · Status: Draf · Dokumen terkait: 02-requirements.md, 03-user-flow.md, 04-arsitektur.md, 05-database.md, 07-integrasi.md
+> Versi 1.6 · 2026-11-22 · Status: Draf · Dokumen terkait: 02-requirements.md, 03-user-flow.md, 04-arsitektur.md, 05-database.md, 07-integrasi.md
 
 API ini hanya dipakai oleh Web UI Klipin sendiri (React SPA) di komputer yang sama. API tidak dirancang untuk publik.
 
@@ -70,6 +70,7 @@ Semua dipakai peran **Pengguna**.
 | PUT | `/clips/{id}/regions` | Set Region Cam override Klip (+ opsi simpan default Kanal) | FR-008, FR-015 |
 | GET | `/clips/{id}/subtitles` | Baris subtitle efektif (setelah override/terjemahan) | FR-016 |
 | POST | `/clips/{id}/translate` | Terjemahkan subtitle ke Indonesia | FR-016 |
+| POST | `/clips/{id}/prepare-preview` | Siapkan/unduh potongan video sumber klip untuk pratinjau Mode Ringan | FR-001, FR-015 |
 | POST | `/clips/{id}/preview-render` | Render pratinjau 5 detik | FR-017 (ADR-005) |
 | POST | `/clips/{id}/render` | Render Klip | FR-018 |
 | GET | `/channels` | Daftar Kanal | FR-008 |
@@ -114,6 +115,7 @@ Semua dipakai peran **Pengguna**.
 | GET | `/media/streams/{id}/frame` | Satu frame JPEG pada `t_ms` | FR-006, FR-007 |
 | GET | `/media/clips/{id}/video` | MP4 hasil render (Range, `?download=1`) | FR-018 |
 | GET | `/media/clips/{id}/srt` | File .srt | FR-018 |
+| GET | `/media/clips/{id}/source` | Potongan video sumber per klip untuk Mode Ringan (Range) | FR-015 |
 | GET | `/media/clips/{id}/preview` | MP4 pratinjau 5 detik | FR-017 |
 
 Callback OAuth berada di root (`http://localhost:8765/oauth/callback/{platform}`), bukan di `/api/v1`, agar sama persis dengan redirect URI yang didaftarkan di konsol developer tiap platform.
@@ -148,7 +150,7 @@ Callback OAuth berada di root (`http://localhost:8765/oauth/callback/{platform}`
 ```json
 { "url": "https://kick.com/namastreamer", "mode": "live", "live_analysis_enabled": true }
 ```
-`mode`: `vod` atau `live`. Jika `mode = vod` tetapi URL sedang live → `409 INVALID_STATE` dengan pesan "Stream ini masih live. Gunakan Rekam Live?".
+`mode`: `vod` atau `live`. Opsional `"light_mode": true` (default `false`) untuk `mode = vod` mengaktifkan Mode Ringan (unduh audio saja tanpa video utuh serta cek ruang disk memakai perkiraan ukuran audio). Jika `mode = vod` tetapi URL sedang live → `409 INVALID_STATE` dengan pesan "Stream ini masih live. Gunakan Rekam Live?".
 - **Response 201:**
 ```json
 {
@@ -175,7 +177,7 @@ Callback OAuth berada di root (`http://localhost:8765/oauth/callback/{platform}`
 - **Response 200:**
 ```json
 {
-  "id": 12, "title": "…", "platform": "youtube", "source_type": "vod_url", "status": "ready",
+  "id": 12, "title": "…", "platform": "youtube", "source_type": "vod_url", "status": "ready", "audio_only": false,
   "duration_ms": 10845000, "detected_language": "en", "has_chat": true,
   "channel": { "id": 4, "name": "NamaStreamer" },
   "suggested_layout_preset": { "id": 1, "code": "gaming" },
@@ -322,6 +324,11 @@ Untuk `language = id` (`mode = sentence`), `words` kosong dan setiap baris punya
 - **FR:** FR-016 · Dijalankan sinkron (Klip ≤ 90 detik, timeout 45 detik). Hasil disimpan ke `clips.translated_lines`; `force=true` menerjemahkan ulang walau cache ada.
 - **Request:** `{ "target": "id", "force": false }` · **Response 200:** `{ "translated_lines": [ … ] }`
 - **Error:** 409 `INVALID_STATE` (bahasa sumber sudah `id`), `SECRET_MISSING`; 502 `UPSTREAM_ERROR` setelah 2 percobaan (UI mengembalikan Bahasa Tampil ke `source`).
+
+### `POST /api/v1/clips/{id}/prepare-preview`
+- **FR:** FR-001, FR-015 · Menyiapkan dan meng-cache potongan MP4 (`streams/{id}/slices/slice_{s}_{e}.mp4`) untuk Klip pada Stream Mode Ringan (`audio_only = true`); untuk video utuh langsung mengembalikan URL `/media/streams/{stream_id}/source`.
+- **Request:** `{ "start_ms": 3600000, "end_ms": 3630000 }` (opsional; default memakai batas Klip) · **Response 200:** `{ "audio_only": true, "slice_start_ms": 3597000, "slice_end_ms": 3633000, "url": "/api/v1/media/clips/{id}/source?start_ms=3597000&end_ms=3633000" }`.
+- **Error:** 400 `VALIDATION_ERROR`, 409 `SOURCE_DELETED`, 502 `UPSTREAM_ERROR`.
 
 ### `POST /api/v1/clips/{id}/preview-render`
 - **Request:** `{ "at_ms": 3610000 }` (5 detik mulai `at_ms`, dibatasi dalam rentang Klip) · **Response 202:** `{ "job": { "id": 300, "job_type": "render", "purpose": "preview", "preview_at_ms": 3610000, "is_heavy": false } }`. Hasil di `/media/clips/{id}/preview`. Tidak mengubah status Klip; boleh untuk Klip berstatus apa pun kecuali `rendering`. Pratinjau baru menimpa yang lama; Job pratinjau sebelumnya yang masih `queued` dibatalkan.
@@ -495,6 +502,7 @@ Untuk `language = id` (`mode = sentence`), `words` kosong dan setiap baris punya
 - `frame?t_ms=3610000&w=640` → JPEG (FFmpeg seek), cache 60 detik.
 - `live.m3u8` → playlist HLS event berisi segmen yang sudah tersimpan; `#EXT-X-ENDLIST` ditambahkan setelah rekaman berhenti.
 - `clips/{id}/video?download=1` → `Content-Disposition: attachment; filename="{nama file render}"`.
+- `clips/{id}/source?start_ms=&end_ms=` → potongan MP4 ter-cache di `streams/{id}/slices/` untuk Mode Ringan (Range).
 - 409 `SOURCE_DELETED` untuk `/source` dan `/frame` jika video sumber dihapus.
 
 ## 4. Webhook
@@ -527,6 +535,7 @@ Keputusan yang diambil saat implementasi karena spesifikasi belum merinci; nomor
 - **K-42** Render pratinjau 5 detik: `POST /api/v1/clips/{id}/preview-render` menerima `at_ms` opsional (default `clip.start_ms`) yang di-clamp ke `[start_ms, max(start_ms, end_ms - 5000)]`, menolak Klip `rendering` dengan `409 INVALID_STATE` (`MSG_LOCKED`), dan membatalkan Job `preview` `queued` sebelumnya; `JobResponse` menyertakan `preview_at_ms`; `to_ass` melewati baris/kata yang sudah berakhir sebelum `clip_start_ms`; `GET /api/v1/media/clips/{id}/preview` mengirim `Cache-Control: no-store`; P-05 memutar hasil render `<video>` 9:16 dengan cache-bust `&v={job_id}` dan tombol "Tutup hasil pratinjau" tanpa melepas DOM `Player9x16` _(kode: `subtitles/ass.py`, `worker/handlers/render.py`, `clips.py`, `api/routes/clips.py`, `api/routes/media.py`, `api/schemas/jobs.py`, `api/schemas/clips.py`, `api/clips.ts`, `api/jobs.ts`, `P05EditorKlip.tsx`)_
 - **K-44** Dialog unggah & Paket Unggah manual: `GET /api/v1/clips/{id}/upload-dialog` mengembalikan seluruh 4 platform dengan `limits` (`caption_max`, khusus YouTube `title_max`) serta fallback draf template ketika `clip.caption_drafts` belum dibuat (`#shorts` default untuk YouTube); `POST /api/v1/clips/{id}/uploads` menyalin fallback draf bila `title`/`caption`/`hashtags` dihilangkan, melakukan `session.flush()` per baris agar aman dari batasan sentinel SQLAlchemy 2.0 saat multi-insert `pk()` `nullable=True`, memaksa `visibility=None` pada mode `manual` (CHECK SQLite), memperbarui `clip.caption_drafts`, dan menyisipkan `{kanal}`/`{Kanal}` pada `settings.caption_templates` ke `package.caption_full`; `DELETE /api/v1/uploads/{id}` mensyaratkan `?confirm=true` untuk status `uploaded` dan menolak `auto` `pending`/`uploading` dengan `409 INVALID_STATE` _(kode: `publishing/manual.py`, `api/schemas/uploads.py`, `api/routes/uploads.py`, `api/app.py`)_
 - **K-50** Impor file lokal & P-09 Penjelajah File: `GET /api/v1/fs/list` menyertakan field `path` pada tiap item agar navigasi lintas OS (Windows drive + POSIX root) akurat tanpa merangkai separator manual di frontend, melewati semua entri symlink via `os.scandir`/`os.lstat` (`follow_symlinks=False`), dan hanya menampilkan folder serta file video `.mp4`/`.mkv`/`.mov`/`.webm` (tidak pernah membaca isi file); batas ukuran memakai 20 GB desimal (`20_000_000_000` byte, selaras format ukuran UI); `probe_video` diperluas membaca trek video dan audio (`has_video`, `has_audio`) dalam satu panggilan FFprobe; `POST /api/v1/streams/local` mendukung `copy_to_workdir` (salin atomik `.tmp` -> `source.<ext>` dengan cek ruang disk `1.1x`) dan opsional `channel_id`; P-09 menyediakan navigasi klik dua kali, tombol `Buka`, keyboard Enter/Spasi, dan opsi pilih Kanal _(kode: `fs.py`, `api/routes/fs.py`, `media/probe.py`, `streams.py`, `api/schemas/streams.py`, `api/routes/streams.py`, `api/fs.ts`, `FileExplorerModal.tsx`, `Modal.tsx`, `P01Beranda.tsx`)_
+- **K-57** Mode Ringan (analisis audio saja & unduh potongan video per klip): `POST /api/v1/streams` menerima opsional `light_mode` (disimpan ke `jobs.checkpoint` tanpa migrasi skema DB), `POST /streams/inspect` mempertahankan bentuk JSON sebelumnya sambil menghitung `estimated_audio_bytes` secara internal; stream `audio_only` dideteksi via `slices.is_audio_only_source(video_path)` (`source_audio.<ext>`); `detect_layout` mengambil maks. 10 frame JPEG jarak jauh dengan fallback ke `center_crop` jika gagal; `slices.ensure_clip_slice` mengunduh serta men-cache potongan 15-90 dtk (`streams/{id}/slices/slice_{s}_{e}.mp4`, bantalan `SLICE_PAD_MS = 3000`) untuk `POST /clips/{id}/prepare-preview`, `GET /media/clips/{id}/source`, dan Job `render` (offset `-ss` dan `crop_path.sample_faces` disesuaikan relatif awal potongan); `storage.source_bytes` ikut menghitung folder `slices/` dan `DELETE /streams/{id}/source-video` membersihkan folder tersebut; Beranda P-01 menampilkan tombol `"Analisis Cepat (Tanpa Unduh Video)"` di samping `"Impor VOD"` serta `Player9x16` memakai frame JPEG jarak jauh saat mengunduh potongan dan `sliceOffsetMs` saat seek video _(kode: `media/ytdlp.py`, `media/fake.py`, `media/slices.py`, `storage.py`, `streams.py`, `worker/handlers/download.py`, `worker/handlers/detect_layout.py`, `worker/handlers/render.py`, `api/routes/clips.py`, `api/routes/media.py`, `api/schemas/streams.py`, `api/schemas/clips.py`, `api/streams.ts`, `api/clips.ts`, `P01Beranda.tsx`, `Player9x16.tsx`, `P04ReviewKlip.tsx`, `P05EditorKlip.tsx`)_
 
 ## Asumsi & Pertanyaan Terbuka
 - [ASUMSI] Pemilihan file lokal memakai penjelajah folder bawaan Klipin (`/fs/list`) karena browser tidak memberi path asli dari `<input type=file>`, dan menyalin file berukuran GB lewat HTTP tidak efisien.
@@ -538,6 +547,7 @@ Keputusan yang diambil saat implementasi karena spesifikasi belum merinci; nomor
 ## Riwayat Perubahan
 | Versi | Tanggal | Perubahan |
 |---|---|---|
+| 1.6 | 2026-11-22 | Mode Ringan tanpa unduh video penuh: `light_mode`, `audio_only`, `POST /clips/{id}/prepare-preview`, `GET /media/clips/{id}/source` (K-57) |
 | 1.5 | 2026-11-22 | Keputusan implementasi disetujui pemilik (K-42, K-44, K-50): pratinjau render 5 detik, Paket Unggah manual, impor file lokal & /fs/list |
 | 1.4 | 2026-11-22 | UBAH: pysubs2, Manifest Render, QA kontak sheet |
 | 1.3 | 2026-11-21 | Keputusan implementasi disetujui pemilik (K-3, K-6, K-7, K-9, K-13, K-14, K-25, K-29, K-35): bentuk respons yang belum dirinci (streams, channels, regions, klip, usage_estimate, system/health), kode `TOO_MANY_CONNECTIONS`, validasi Pengaturan, aturan PATCH Klip |

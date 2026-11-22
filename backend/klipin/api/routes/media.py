@@ -13,6 +13,7 @@ from klipin.api.deps import DbSession
 from klipin.api.errors import ApiError
 from klipin.config import get_config
 from klipin.db.models import Clip, SourceStream
+from klipin.media import slices, ytdlp
 from klipin.media.probe import ffmpeg_bin
 from klipin.worker.handlers.record_live import SEGMENT_PATTERN, segments_dir_for
 from klipin.worker.handlers.render import preview_video_path
@@ -44,6 +45,16 @@ def stream_frame(stream_id: int, db: DbSession,
         raise ApiError(400, "VALIDATION_ERROR", "Waktu di luar durasi video.",
                        {"t_ms": "Waktu di luar durasi video."})
     width = w - w % 2
+    if slices.is_audio_only_source(video):
+        try:
+            raw = slices.remote_frame_jpeg(
+                stream_id, stream.source_url, t_ms, width, timeout_s=FRAME_TIMEOUT_S
+            )
+        except (ytdlp.YtdlpError, RuntimeError, subprocess.SubprocessError, OSError) as exc:
+            log.warning("frame remote gagal", stream_id=stream_id, t_ms=t_ms, error=str(exc))
+            raise ApiError(502, "UPSTREAM_ERROR", "Frame tidak bisa dibuat dari video sumber.") from exc
+        return Response(raw, media_type="image/jpeg", headers={"Cache-Control": "private, max-age=60"})
+
     result = subprocess.run(
         [ffmpeg_bin(), "-hide_banner", "-loglevel", "error", "-ss", f"{t_ms / 1000:.3f}",
          "-i", str(video), "-frames:v", "1", "-vf", f"scale={width}:-2", "-c:v", "mjpeg",
@@ -63,6 +74,35 @@ def stream_source(stream_id: int, db: DbSession) -> FileResponse:
     _, video = stream_video(db, stream_id)
     media_type = "video/mp4" if video.suffix.lower() in (".mp4", ".m4v") else None
     return FileResponse(video, media_type=media_type)
+
+
+@router.get("/clips/{clip_id}/source")
+def clip_source(
+    clip_id: int,
+    db: DbSession,
+    start_ms: Annotated[int | None, Query(ge=0)] = None,
+    end_ms: Annotated[int | None, Query(ge=1)] = None,
+) -> FileResponse:
+    """Potongan video sumber Klip (Mode Ringan) atau video sumber penuh stream."""
+    clip = db.get(Clip, clip_id)
+    if clip is None:
+        raise ApiError(404, "NOT_FOUND", "Klip tidak ditemukan.")
+    stream, video = stream_video(db, clip.source_stream_id)
+    if not slices.is_audio_only_source(video):
+        media_type = "video/mp4" if video.suffix.lower() in (".mp4", ".m4v") else None
+        return FileResponse(video, media_type=media_type)
+    req_start = clip.start_ms if start_ms is None else start_ms
+    req_end = clip.end_ms if end_ms is None else end_ms
+    if req_end <= req_start:
+        raise ApiError(400, "VALIDATION_ERROR", "Rentang waktu tidak valid.")
+    try:
+        sl = slices.ensure_clip_slice(
+            stream.id, stream.source_url, req_start, req_end, duration_ms=stream.duration_ms
+        )
+    except (ytdlp.YtdlpError, OSError) as exc:
+        log.warning("unduh potongan pratinjau gagal", clip_id=clip_id, error=str(exc))
+        raise ApiError(502, "UPSTREAM_ERROR", "Gagal mengunduh potongan video klip.") from exc
+    return FileResponse(sl.path, media_type="video/mp4")
 
 
 def _rendered_clip_file(db: DbSession, clip_id: int, column: str, missing_msg: str) -> Path:

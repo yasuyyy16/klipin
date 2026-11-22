@@ -71,3 +71,10 @@ class PreviewRenderRequest(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
     at_ms: int | None = Field(None, ge=0)
+
+
+class PreparePreviewRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    start_ms: int | None = Field(None, ge=0)
+    end_ms: int | None = Field(None, ge=1)

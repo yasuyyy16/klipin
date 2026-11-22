@@ -19,7 +19,7 @@ from klipin.config import get_config
 from klipin.db.models import utcnow
 from klipin.layout import crop_path
 from klipin.layout.face_detect import FaceDetector
-from klipin.media import ffmpeg
+from klipin.media import ffmpeg, slices
 from klipin.media.probe import ffmpeg_bin
 from klipin.worker.context import JobContext
 from klipin.worker.handlers import register
@@ -109,6 +109,8 @@ def _build_layout_filter(
     src_w: int,
     src_h: int,
     render_dir: Path,
+    *,
+    source_offset_ms: int = 0,
 ) -> str:
     code = str(preset["code"])
     params = preset["params"] or {}
@@ -124,8 +126,8 @@ def _build_layout_filter(
     detector = FaceDetector()
     samples = crop_path.sample_faces(
         video,
-        clip["start_ms"],
-        clip["end_ms"],
+        max(0, int(clip["start_ms"]) - source_offset_ms),
+        max(1, int(clip["end_ms"]) - source_offset_ms),
         detector.detect,
         should_cancel=ctx.cancel_event.is_set,
     )
@@ -287,12 +289,28 @@ def run(ctx: JobContext) -> None:
 
     ctx.progress(5, "Menyiapkan layout & subtitle")
     clip, stream, preset, channel_name, style, out_setting = _load_render_inputs(ctx)
-    video = Path(str(stream["video_path"]))
+    raw_video = Path(str(stream["video_path"]))
     cfg = get_config()
     render_dir = cfg.klipin_home / "streams" / str(stream["id"]) / "render"
     render_dir.mkdir(parents=True, exist_ok=True)
     render_start_ms, render_end_ms = _render_window(clip, ctx)
     clip_window = {**clip, "start_ms": render_start_ms, "end_ms": render_end_ms}
+
+    if slices.is_audio_only_source(raw_video):
+        ctx.progress(8, "Mengunduh potongan video klip")
+        clip_slice = slices.ensure_clip_slice(
+            int(stream["id"]),
+            stream["source_url"],
+            render_start_ms,
+            render_end_ms,
+            duration_ms=stream["duration_ms"],
+            should_cancel=ctx.cancel_event.is_set,
+        )
+        render_video = clip_slice.path
+        source_offset_ms = clip_slice.start_ms
+    else:
+        render_video = raw_video
+        source_offset_ms = 0
 
     with ctx.engine.connect() as conn:
         clip_ns = SimpleNamespace(**clip)
@@ -302,9 +320,18 @@ def run(ctx: JobContext) -> None:
             for ln in built.lines
             if int(ln.end_ms) > render_start_ms and int(ln.start_ms) < render_end_ms
         ]
-        src_w, src_h = _video_dims(video, stream["video_width"], stream["video_height"])
+        src_w, src_h = _video_dims(render_video, stream["video_width"], stream["video_height"])
         layout_filter = _build_layout_filter(
-            ctx, conn, clip_window, stream, preset, video, src_w, src_h, render_dir
+            ctx,
+            conn,
+            clip_window,
+            stream,
+            preset,
+            render_video,
+            src_w,
+            src_h,
+            render_dir,
+            source_offset_ms=source_offset_ms,
         )
         if ctx.purpose == "final":
             out_dir = app_settings.output_dir(cfg.klipin_home, out_setting)
@@ -329,7 +356,7 @@ def run(ctx: JobContext) -> None:
     filtergraph = _chain_ass(layout_filter, ass_file)
 
     duration_ms = max(1, render_end_ms - render_start_ms)
-    start_s = render_start_ms / 1000
+    start_s = max(0, render_start_ms - source_offset_ms) / 1000
     duration_s = duration_ms / 1000
 
     ctx.progress(15, "Merender pratinjau" if ctx.purpose == "preview" else "Merender video")
@@ -346,7 +373,7 @@ def run(ctx: JobContext) -> None:
         "-ss",
         f"{start_s:.3f}",
         "-i",
-        str(video),
+        str(render_video),
         "-t",
         f"{duration_s:.3f}",
         "-filter_complex",

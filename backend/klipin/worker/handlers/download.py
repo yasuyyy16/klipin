@@ -79,15 +79,16 @@ def clear_chat(engine: Engine, stream_id: int) -> None:
 
 def _video(ctx: JobContext, url: str, dest: Path,
            download: Callable[..., ytdlp.DownloadResult]) -> None:
+    light_mode = bool(ctx.checkpoint.get("light_mode"))
     done = Path(ctx.checkpoint.get("video_path", ""))
     if ctx.checkpoint.get("video_done") and done.is_file():
-        ctx.log("video sudah terunduh, lanjut ke chat replay")
+        ctx.log("media sumber sudah terunduh, lanjut ke chat replay")
         return
-    ctx.progress(0, "Mengunduh video")
+    label = "Mengunduh audio saja (mode ringan)" if light_mode else "Mengunduh video"
+    ctx.progress(0, label)
     try:
         result = download(url, dest, should_cancel=ctx.cancel_event.is_set,
-                          on_progress=lambda p: ctx.progress(p * VIDEO_PCT // 100,
-                                                             "Mengunduh video"))
+                          on_progress=lambda p: ctx.progress(p * VIDEO_PCT // 100, label))
     except ytdlp.YtdlpError as e:
         ctx.log(f"yt-dlp: {e.detail[:500]}")
         if "No space left" in e.detail or "Errno 28" in e.detail:
@@ -96,7 +97,7 @@ def _video(ctx: JobContext, url: str, dest: Path,
     try:  # durasi file sebenarnya (metadata situs bisa berbeda); dipakai FR-005 & FR-022
         duration = probe.duration_ms(result.path)
     except (ValueError, RuntimeError, OSError) as e:
-        ctx.log(f"durasi video tidak terbaca, memakai metadata: {e}")
+        ctx.log(f"durasi media tidak terbaca, memakai metadata: {e}")
         duration = None
     with ctx.engine.begin() as conn:
         conn.execute(text(
@@ -139,14 +140,18 @@ def run(ctx: JobContext, *,
             "SELECT source_url, platform FROM source_streams WHERE id = :s"),
             {"s": ctx.source_stream_id}).one()
     dest = stream_dir(ctx.source_stream_id)
-    _video(ctx, url, dest, download or ytdlp.download_vod)
+    light_mode = bool(ctx.checkpoint.get("light_mode"))
+    dl = download or (ytdlp.download_audio if light_mode else ytdlp.download_vod)
+    _video(ctx, url, dest, dl)
     _chat(ctx, url, platform, dest, fetch_chat or ytdlp.download_live_chat)
     ctx.progress(100, "Selesai")
 
 
 @register("download")
 def handle(ctx: JobContext) -> None:
+    light_mode = bool(ctx.checkpoint.get("light_mode"))
     if get_config().klipin_providers == "fake":  # fixture lokal, tanpa jaringan
-        run(ctx, download=fake_media.download_vod, fetch_chat=fake_media.download_live_chat)
+        dl = fake_media.download_audio if light_mode else fake_media.download_vod
+        run(ctx, download=dl, fetch_chat=fake_media.download_live_chat)
         return
     run(ctx)

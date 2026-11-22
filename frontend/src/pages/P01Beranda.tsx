@@ -94,28 +94,34 @@ function UpdateYtdlpButton() {
 function MetadataCard({ url, info }: { url: string; info: InspectResult }) {
   const toast = useToast();
   const qc = useQueryClient();
-  const [busy, setBusy] = useState(false);
+  const [busyMode, setBusyMode] = useState<"vod" | "light" | "live" | null>(null);
   const [liveAnalysis, setLiveAnalysis] = useState(false);
   const [error, setError] = useState<ApiError | null>(null);
   const shortage = diskShortage(info);
+  const busy = busyMode !== null;
 
-  const onImport = async () => {
-    setBusy(true);
+  const onImport = async (lightMode: boolean) => {
+    setBusyMode(lightMode ? "light" : "vod");
     setError(null);
     try {
-      const { stream } = await importVod(url);
+      const { stream } = await importVod(url, lightMode);
       qc.invalidateQueries({ queryKey: ["streams"] });
       qc.invalidateQueries({ queryKey: ["jobs"] });
-      toast("Impor dimulai. Video sedang diunduh.", "success");
+      toast(
+        lightMode
+          ? "Analisis ringan dimulai. Hanya audio & chat yang diunduh dulu."
+          : "Impor dimulai. Video sedang diunduh.",
+        "success",
+      );
       navigate(`/streams/${stream.id}`);
     } catch (err) {
       setError(toApiError(err));
-      setBusy(false);
+      setBusyMode(null);
     }
   };
 
   const onStartLive = async () => {
-    setBusy(true);
+    setBusyMode("live");
     setError(null);
     try {
       const { stream } = await startLive(url, liveAnalysis);
@@ -125,7 +131,7 @@ function MetadataCard({ url, info }: { url: string; info: InspectResult }) {
       navigate(`/streams/${stream.id}/live`);
     } catch (err) {
       setError(toApiError(err));
-      setBusy(false);
+      setBusyMode(null);
     }
   };
 
@@ -194,11 +200,19 @@ function MetadataCard({ url, info }: { url: string; info: InspectResult }) {
           </button>
         </div>
       ) : (
-        <div className="space-y-2">
+        <div className="space-y-3">
           {shortage && <p role="alert" className="text-danger">{shortage}</p>}
-          <Button variant="primary" disabled={busy || shortage !== null} onClick={onImport}>
-            {busy ? "Membuat Stream Sumber…" : "Impor VOD"}
-          </Button>
+          <div className="flex flex-wrap items-center gap-2">
+            <Button variant="primary" disabled={busy} onClick={() => onImport(true)}>
+              {busyMode === "light" ? "Memulai Analisis Cepat…" : "Analisis Cepat (Tanpa Unduh Video)"}
+            </Button>
+            <Button disabled={busy || shortage !== null} onClick={() => onImport(false)}>
+              {busyMode === "vod" ? "Membuat Stream Sumber…" : "Impor VOD"}
+            </Button>
+          </div>
+          <p className="text-xs text-muted">
+            Analisis Cepat hanya mengunduh audio &amp; chat untuk mencari highlight; potongan video 15-90 detik baru diambil saat edit atau render.
+          </p>
         </div>
       )}
 

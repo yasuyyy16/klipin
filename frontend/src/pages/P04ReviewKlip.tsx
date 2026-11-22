@@ -829,6 +829,7 @@ export default function P04ReviewKlip({ params }: { params: Record<string, strin
                 PLATFORM_LABEL[stream.platform],
                 formatClock(stream.duration_ms),
                 stream.detected_language?.toUpperCase(),
+                stream.audio_only ? "Mode ringan (audio saja)" : null,
               ]
                 .filter(Boolean)
                 .join(" · ")}
@@ -1037,6 +1038,7 @@ export default function P04ReviewKlip({ params }: { params: Record<string, strin
             streamId={stream.id}
             durationMs={stream.duration_ms}
             sourceAvailable={sourceAvailable}
+            audioOnly={Boolean(stream.audio_only)}
             sourceUnavailableText={sourceUnavailableText}
             clip={selectedSummary ? { id: selectedSummary.id, start_ms: selectedSummary.start_ms, end_ms: selectedSummary.end_ms } : null}
             preset={effectivePreset}

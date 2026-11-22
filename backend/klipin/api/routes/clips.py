@@ -13,13 +13,14 @@ from klipin.api.schemas.clips import (
     NOT_NULLABLE,
     ClipCreateRequest,
     ClipPatchRequest,
+    PreparePreviewRequest,
     PreviewRenderRequest,
     SnapRequest,
     TranslateRequest,
 )
 from klipin.api.schemas.jobs import JobResponse
 from klipin.config import get_config
-from klipin.media import waveform
+from klipin.media import slices, waveform, ytdlp
 
 router = APIRouter(prefix="/api/v1", tags=["clips"])
 
@@ -99,6 +100,39 @@ def translate_clip(clip_id: int, db: DbSession, body: TranslateRequest | None = 
     target = body.target if body else "id"
     force = body.force if body else False
     return subtitles.translate_clip(db, clip_id, target=target, force=force)
+
+
+@router.post("/clips/{clip_id}/prepare-preview")
+def prepare_preview(
+    clip_id: int,
+    db: DbSession,
+    body: PreparePreviewRequest | None = None,
+) -> dict:
+    clip = clips.get_clip(db, clip_id)
+    stream, video = stream_video(db, clip.source_stream_id)
+    if not slices.is_audio_only_source(video):
+        return {
+            "audio_only": False,
+            "slice_start_ms": 0,
+            "slice_end_ms": stream.duration_ms,
+            "url": f"/api/v1/media/streams/{stream.id}/source",
+        }
+    req_start = clip.start_ms if body is None or body.start_ms is None else body.start_ms
+    req_end = clip.end_ms if body is None or body.end_ms is None else body.end_ms
+    if req_end <= req_start:
+        raise ApiError(400, "VALIDATION_ERROR", "Rentang waktu tidak valid.")
+    try:
+        sl = slices.ensure_clip_slice(
+            stream.id, stream.source_url, req_start, req_end, duration_ms=stream.duration_ms
+        )
+    except (ytdlp.YtdlpError, OSError) as exc:
+        raise ApiError(502, "UPSTREAM_ERROR", "Gagal mengunduh potongan video klip.") from exc
+    return {
+        "audio_only": True,
+        "slice_start_ms": sl.start_ms,
+        "slice_end_ms": sl.end_ms,
+        "url": f"/api/v1/media/clips/{clip.id}/source?start_ms={sl.start_ms}&end_ms={sl.end_ms}",
+    }
 
 
 @router.post("/clips/{clip_id}/preview-render", status_code=202)

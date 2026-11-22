@@ -31,6 +31,7 @@ class StreamCreateRequest(BaseModel):
     url: str = Field(min_length=1, max_length=2000)
     mode: Literal["vod", "live"]
     live_analysis_enabled: bool = False
+    light_mode: bool = False
 
 
 class ChannelRef(BaseModel):
@@ -77,6 +78,7 @@ class StreamDetailResponse(StreamResponse):
     source_url: str | None
     detected_language: str | None
     has_chat: bool
+    audio_only: bool = False
     suggested_layout_preset: PresetRef | None
     active_jobs: list[ActiveJob]
 

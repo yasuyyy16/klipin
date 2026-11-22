@@ -1,5 +1,5 @@
 # Arsitektur Sistem: Klipin
-> Versi 1.8 · 2026-11-22 · Status: Draf · Dokumen terkait: 01-prd.md, 02-requirements.md, 03-user-flow.md, 07-integrasi.md
+> Versi 1.9 · 2026-11-22 · Status: Draf · Dokumen terkait: 01-prd.md, 02-requirements.md, 03-user-flow.md, 07-integrasi.md
 
 ## 1. Gambaran Umum
 Klipin adalah **monolith lokal** dengan dua proses Python yang berbagi satu database SQLite dan satu folder kerja:
@@ -221,7 +221,7 @@ klipin/
 │       │   ├── pipeline.py     # aturan Job berikutnya (bagian 3.1)
 │       │   └── handlers/       # download.py, record_live.py, transcribe.py, detect_layout.py,
 │       │                       # score_highlights.py, render.py, upload.py
-│       ├── media/              # ytdlp.py, ffmpeg.py (filtergraph), probe.py
+│       ├── media/              # ytdlp.py, slices.py (Mode Ringan), ffmpeg.py (filtergraph), probe.py
 │       ├── layout/             # face_detect.py, regions.py, crop_path.py, presets.py
 │       ├── highlight/          # audio_signal.py, chat_signal.py, preselect.py, scoring.py
 │       ├── subtitles/          # build.py, ass.py, srt.py, translate.py
@@ -249,8 +249,9 @@ Folder kerja (default `~/Klipin`, bisa diubah):
 ├── klipin.db                   # + klipin.db-wal
 ├── backups/                    # klipin-YYYYMMDD.db (7 terakhir, NFR-010)
 ├── streams/{stream_id}/
-│   ├── source.mp4              # video sumber / hasil gabung live
+│   ├── source.mp4              # video sumber / hasil gabung live (atau source_audio.<ext> saat Mode Ringan)
 │   ├── segments/               # segmen live sementara (NFR-011)
+│   ├── slices/                 # potongan video 15-90 dtk per klip pada Mode Ringan (K-57)
 │   ├── audio/                  # chunk audio 16 kHz
 │   ├── chat.json               # chat replay mentah
 │   └── frames/                 # frame sampel deteksi (dihapus setelah detect_layout)
@@ -362,6 +363,7 @@ Keputusan yang diambil saat implementasi karena spesifikasi belum merinci; nomor
 ## Riwayat Perubahan
 | Versi | Tanggal | Perubahan |
 |---|---|---|
+| 1.9 | 2026-11-22 | Tambah Mode Ringan (audio saja, `media/slices.py`, folder `slices/` per klip) (K-57) |
 | 1.8 | 2026-11-22 | Tambah `openai_compat` dan `KLIPIN_LLM_BASE_URL` di §8.2 (K-56) |
 | 1.7 | 2026-11-22 | Tambah nilai cadangan `gemini` untuk `KLIPIN_LLM_PROVIDER` di §8.2 (K-55) |
 | 1.6 | 2026-11-22 | Keputusan implementasi disetujui pemilik (K-38, K-41, K-43, K-46, K-47, K-48, K-51): modul subtitle/ASS, render final, buka folder OS, record_live, pysubs2/Manifest Render/qa-sheet, Penanda Live non-duplikat, manajemen penyimpanan |

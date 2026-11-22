@@ -35,9 +35,9 @@ Klipin adalah aplikasi web lokal untuk satu pengguna yang mengubah livestream Yo
 | 1 | [PRD](./01-prd.md) | 1.3 | Tujuan & metrik, peran, lingkup MVP, 17 fitur, user story, Kamus Istilah, risiko |
 | 2 | [Spesifikasi Kebutuhan](./02-requirements.md) | 1.4 | FR-001–FR-027 dengan kriteria Given/When/Then, aturan bisnis, validasi, NFR, matriks penelusuran |
 | 3 | [User Flow & State](./03-user-flow.md) | 1.3 | UF-01–UF-08, alur error, state machine Stream Sumber, Job, Klip, Unggahan |
-| 4 | [Arsitektur Sistem](./04-arsitektur.md) | 1.8 | Komponen, pipeline Job, tech stack, ADR-001–ADR-009, struktur folder, env, instalasi & runbook lokal |
+| 4 | [Arsitektur Sistem](./04-arsitektur.md) | 1.9 | Komponen, pipeline Job, tech stack, ADR-001–ADR-009, struktur folder, env, instalasi & runbook lokal |
 | 5 | [Skema Database](./05-database.md) | 1.6 | ERD, 16 tabel, DDL SQLite tervalidasi, enum, seed, format JSON, retensi |
-| 6 | [Spesifikasi API](./06-api.md) | 1.5 | Konvensi & keamanan lokal, 75 endpoint, SSE, media |
+| 6 | [Spesifikasi API](./06-api.md) | 1.6 | Konvensi & keamanan lokal, 77 endpoint, SSE, media |
 | 7 | [Integrasi Pihak Ketiga](./07-integrasi.md) | 2.7 | yt-dlp, chat, transkripsi, LLM, OAuth & unggah per platform, Paket Unggah manual, batasan audit |
 | 8 | [UI/UX & Daftar Halaman](./08-ui-ux.md) | 1.3 | Prinsip, peta halaman, detail P-01–P-09, design token, pintasan keyboard, teks UI |
 | 9 | [Rencana Pengujian](./09-testing.md) | 1.4 | Strategi, TC-001–TC-076, uji keamanan lokal, NFR, evaluasi kualitas & A/B transkripsi |

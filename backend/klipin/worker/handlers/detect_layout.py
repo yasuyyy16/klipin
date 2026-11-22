@@ -9,6 +9,7 @@
   memverifikasi (dicatat di log Job).
 """
 
+import subprocess
 from collections.abc import Callable
 from pathlib import Path
 
@@ -19,13 +20,14 @@ from sqlalchemy import Connection, text
 from klipin.db.models import utcnow
 from klipin.layout.face_detect import Face, FaceDetector
 from klipin.layout.regions import Region, Suggestion, iou, suggest
-from klipin.media import probe
+from klipin.media import probe, slices, ytdlp
 from klipin.worker.context import JobContext
 from klipin.worker.handlers import register
 
 INTERVAL_MS = 10_000
 MAX_FRAMES = 600
 MIN_FRAMES = 10
+REMOTE_SAMPLES = 10
 EDGE_FRAMES = 30
 FRAME_WIDTH = 960
 CHECKPOINT_EVERY = 25
@@ -102,33 +104,40 @@ def _store(ctx: JobContext, found: Suggestion, channel_id: int | None) -> None:
                      {"p": preset_id, "now": utcnow(), "s": stream_id})
 
 
-def run(ctx: JobContext, *, detector_factory: Callable[[], object] = FaceDetector) -> Suggestion:
-    with ctx.engine.connect() as conn:
-        video, duration, channel_id, deleted = conn.execute(text(
-            "SELECT video_path, duration_ms, channel_id, source_deleted_at FROM source_streams "
-            "WHERE id = :s"), {"s": ctx.source_stream_id}).one()
-    if not video or deleted or not Path(video).is_file():
-        raise RuntimeError(MSG_NO_SOURCE)
-    try:
-        duration = duration or probe.duration_ms(Path(video))
-    except ValueError as e:
-        raise RuntimeError(MSG_UNREADABLE) from e
-    times = sample_times(duration)
+def _remote_sample_times(duration_ms: int) -> list[int]:
+    all_times = sample_times(duration_ms)
+    if len(all_times) <= REMOTE_SAMPLES:
+        return all_times
+    return [
+        all_times[round(i * (len(all_times) - 1) / (REMOTE_SAMPLES - 1))]
+        for i in range(REMOTE_SAMPLES)
+    ]
 
-    cap = cv2.VideoCapture(str(video))
-    if not cap.isOpened():
-        raise RuntimeError(MSG_UNREADABLE)
-    try:
-        faces_by_t: dict[str, list[list[float]]] = dict(ctx.checkpoint.get("faces") or {})
-        if faces_by_t:
-            ctx.log(f"{len(faces_by_t)}/{len(times)} sampel sudah dideteksi, dilewati")
-        detector = None
-        unreadable = 0
-        for i, t in enumerate(times):
-            if str(t) in faces_by_t:
-                continue
-            ctx.progress(i * 90 // len(times), f"Deteksi wajah {i + 1}/{len(times)}")
-            frame = _read(cap, t)
+
+def _run_remote_samples(
+    ctx: JobContext,
+    duration: int,
+    source_url: str | None,
+    detector_factory: Callable[[], object],
+) -> tuple[Suggestion, object | None]:
+    times = _remote_sample_times(duration)
+    faces_by_t: dict[str, list[list[float]]] = dict(ctx.checkpoint.get("faces") or {})
+    gray_frames: list[np.ndarray] = []
+    detector = None
+    unreadable = 0
+    for i, t in enumerate(times):
+        ctx.progress(i * 90 // len(times), f"Deteksi wajah {i + 1}/{len(times)}")
+        frame = None
+        try:
+            raw = slices.remote_frame_jpeg(ctx.source_stream_id, source_url, t, FRAME_WIDTH)
+            arr = np.frombuffer(raw, np.uint8)
+            frame = cv2.imdecode(arr, cv2.IMREAD_COLOR)
+        except (ytdlp.YtdlpError, RuntimeError, OSError, subprocess.SubprocessError):
+            frame = None
+
+        if frame is not None:
+            gray_frames.append(cv2.cvtColor(frame, cv2.COLOR_BGR2GRAY))
+        if str(t) not in faces_by_t:
             if frame is None:
                 unreadable += 1
                 faces: list[Face] = []
@@ -136,17 +145,71 @@ def run(ctx: JobContext, *, detector_factory: Callable[[], object] = FaceDetecto
                 detector = detector or detector_factory()
                 faces = detector.detect(frame)
             faces_by_t[str(t)] = [[f.x, f.y, f.w, f.h, f.score] for f in faces]
-            if (i + 1) % CHECKPOINT_EVERY == 0:
-                ctx.save_checkpoint({**ctx.checkpoint, "faces": faces_by_t})
-        if unreadable == len(times):
-            raise RuntimeError(MSG_UNREADABLE)
-        ctx.save_checkpoint({**ctx.checkpoint, "faces": faces_by_t})
 
-        ctx.progress(92, "Menyusun saran layout")
-        samples = [[Face(*f) for f in faces_by_t[str(t)]] for t in times]
-        found = suggest(samples, lambda: _gray_frames(cap, times))
-    finally:
-        cap.release()
+    ctx.save_checkpoint({**ctx.checkpoint, "faces": faces_by_t})
+    if unreadable == len(times):
+        fallback = Suggestion(
+            "center_crop",
+            [],
+            "Mode ringan: memakai Crop Tengah (bisa disesuaikan di Editor Klip).",
+            {"samples": 0},
+        )
+        return fallback, detector
+
+    ctx.progress(92, "Menyusun saran layout")
+    samples = [[Face(*f) for f in faces_by_t[str(t)]] for t in times]
+    return suggest(samples, lambda: gray_frames), detector
+
+
+def run(ctx: JobContext, *, detector_factory: Callable[[], object] = FaceDetector) -> Suggestion:
+    with ctx.engine.connect() as conn:
+        video, duration, channel_id, deleted, source_url = conn.execute(text(
+            "SELECT video_path, duration_ms, channel_id, source_deleted_at, source_url "
+            "FROM source_streams WHERE id = :s"), {"s": ctx.source_stream_id}).one()
+    if not video or deleted or not Path(video).is_file():
+        raise RuntimeError(MSG_NO_SOURCE)
+    try:
+        duration = duration or probe.duration_ms(Path(video))
+    except ValueError as e:
+        raise RuntimeError(MSG_UNREADABLE) from e
+
+    if slices.is_audio_only_source(video):
+        found, detector = _run_remote_samples(ctx, duration, source_url, detector_factory)
+    else:
+        times = sample_times(duration)
+
+        cap = cv2.VideoCapture(str(video))
+        if not cap.isOpened():
+            raise RuntimeError(MSG_UNREADABLE)
+        try:
+            faces_by_t: dict[str, list[list[float]]] = dict(ctx.checkpoint.get("faces") or {})
+            if faces_by_t:
+                ctx.log(f"{len(faces_by_t)}/{len(times)} sampel sudah dideteksi, dilewati")
+            detector = None
+            unreadable = 0
+            for i, t in enumerate(times):
+                if str(t) in faces_by_t:
+                    continue
+                ctx.progress(i * 90 // len(times), f"Deteksi wajah {i + 1}/{len(times)}")
+                frame = _read(cap, t)
+                if frame is None:
+                    unreadable += 1
+                    faces: list[Face] = []
+                else:
+                    detector = detector or detector_factory()
+                    faces = detector.detect(frame)
+                faces_by_t[str(t)] = [[f.x, f.y, f.w, f.h, f.score] for f in faces]
+                if (i + 1) % CHECKPOINT_EVERY == 0:
+                    ctx.save_checkpoint({**ctx.checkpoint, "faces": faces_by_t})
+            if unreadable == len(times):
+                raise RuntimeError(MSG_UNREADABLE)
+            ctx.save_checkpoint({**ctx.checkpoint, "faces": faces_by_t})
+
+            ctx.progress(92, "Menyusun saran layout")
+            samples = [[Face(*f) for f in faces_by_t[str(t)]] for t in times]
+            found = suggest(samples, lambda: _gray_frames(cap, times))
+        finally:
+            cap.release()
 
     _store(ctx, found, channel_id)
     detail = ", ".join(f"{k}={v}" for k, v in found.stats.items())

@@ -35,6 +35,7 @@ export interface StreamDetail extends Stream {
   source_url: string | null;
   detected_language: string | null;
   has_chat: boolean;
+  audio_only?: boolean;
   suggested_layout_preset: { id: number; code: string } | null;
   active_jobs: Pick<Job, "id" | "job_type" | "status" | "progress_pct" | "stage" | "awaiting_confirmation">[];
 }
@@ -85,8 +86,8 @@ export const STREAM_STATUS: Record<StreamStatus, { label: string; symbol: string
 export const PLATFORM_LABEL: Record<string, string> = { youtube: "YouTube", kick: "Kick", local: "File lokal" };
 
 export const inspectStream = (url: string) => post<InspectResult>("/streams/inspect", { url });
-export const importVod = (url: string) =>
-  post<{ stream: Stream; job: Job }>("/streams", { url, mode: "vod" });
+export const importVod = (url: string, lightMode = false) =>
+  post<{ stream: Stream; job: Job }>("/streams", { url, mode: "vod", light_mode: lightMode });
 export const startLive = (url: string, liveAnalysisEnabled = false) =>
   post<{ stream: Stream; job: Job }>("/streams", {
     url,

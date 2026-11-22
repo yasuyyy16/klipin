@@ -190,6 +190,26 @@ export const UPLOAD_STATUS_META: Record<UploadBadgeStatus, { symbol: string; lab
 export const streamSourceUrl = (streamId: number) =>
   `/api/v1/media/streams/${streamId}/source?t=${encodeURIComponent(TOKEN)}`;
 
+export const streamFrameUrl = (streamId: number, tMs: number, width = 640) =>
+  `/api/v1/media/streams/${streamId}/frame?t_ms=${Math.max(0, Math.round(tMs))}&w=${width}&t=${encodeURIComponent(TOKEN)}`;
+
+export const withMediaToken = (url: string) => {
+  const sep = url.includes("?") ? "&" : "?";
+  return `${url}${sep}t=${encodeURIComponent(TOKEN)}`;
+};
+
+export interface PreparePreviewResult {
+  audio_only: boolean;
+  slice_start_ms: number;
+  slice_end_ms: number | null;
+  url: string;
+}
+
+export const prepareClipPreview = (
+  clipId: number,
+  range?: { start_ms: number; end_ms: number },
+) => post<PreparePreviewResult>(`/clips/${clipId}/prepare-preview`, range);
+
 export function useStreamClips(streamId: number, statusFilter: string, sort: "score" | "start") {
   return useQuery({
     queryKey: ["clips", "stream", streamId, statusFilter, sort],

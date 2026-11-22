@@ -11,7 +11,7 @@ from urllib.parse import urlsplit
 
 import structlog
 from yt_dlp import YoutubeDL
-from yt_dlp.utils import DownloadCancelled, YoutubeDLError
+from yt_dlp.utils import DownloadCancelled, YoutubeDLError, download_range_func
 
 from klipin.config import get_config
 from klipin.worker.process import JobCancelled
@@ -19,6 +19,8 @@ from klipin.worker.process import JobCancelled
 log = structlog.get_logger(__name__)
 
 VOD_FORMAT = "bv*[height<=1080]+ba/b[height<=1080]"
+AUDIO_FORMAT = "ba[ext=m4a]/ba/b"
+REMOTE_FRAME_FORMAT = "bv*[height<=480]/b[height<=480]/bv*/b"
 MSG_URL_NOT_SUPPORTED = "URL tidak dikenali. Gunakan link VOD YouTube atau Kick."
 MSG_YTDLP_FAILED = "Gagal membaca video. Situs mungkin berubah, coba Perbarui yt-dlp di Pengaturan."
 
@@ -59,6 +61,7 @@ class InspectResult:
     has_chat_replay: bool
     estimated_size_bytes: int | None
     webpage_url: str | None
+    estimated_audio_bytes: int | None = None
 
 
 @dataclass(frozen=True)
@@ -130,6 +133,28 @@ def _estimate_size(info: dict[str, Any]) -> int | None:
     return total or None
 
 
+def _estimate_audio_size(info: dict[str, Any], live_status: str | None) -> int | None:
+    """Perkiraan ukuran trek audio untuk cek ruang disk Mode Ringan."""
+    if live_status == "is_live" or info.get("is_live") is True:
+        return None
+    duration = info.get("duration")
+    for group_key in ("requested_formats", "formats"):
+        audio_only = [
+            f for f in (info.get(group_key) or ())
+            if f.get("vcodec") == "none" and f.get("acodec") not in (None, "none")
+        ]
+        if audio_only:
+            best = max(audio_only, key=lambda f: float(f.get("abr") or f.get("tbr") or 0))
+            size = best.get("filesize") or best.get("filesize_approx")
+            if not size and (best.get("abr") or best.get("tbr")) and duration:
+                size = float(best.get("abr") or best.get("tbr")) * 1000 / 8 * float(duration)
+            if size:
+                return int(size)
+    if duration and float(duration) > 0:
+        return round(float(duration) * 16_000)  # cadangan estimasi ~128 kbps
+    return None
+
+
 def result_from_info(info: dict[str, Any], platform: str) -> InspectResult:
     """Ubah info dict yt-dlp menjadi `InspectResult`; tolak playlist/kanal/situs lain."""
     if (info.get("_type") not in {None, "video"} or not info.get("id")
@@ -150,6 +175,7 @@ def result_from_info(info: dict[str, Any], platform: str) -> InspectResult:
         has_chat_replay="live_chat" in (info.get("subtitles") or {}),
         estimated_size_bytes=_estimate_size(info),
         webpage_url=info.get("webpage_url"),
+        estimated_audio_bytes=_estimate_audio_size(info, live_status),
     )
 
 
@@ -238,6 +264,126 @@ def download_vod(
     fps = downloaded.get("fps")
     return DownloadResult(path=path, width=downloaded.get("width"),
                           height=downloaded.get("height"), fps=float(fps) if fps else None)
+
+
+def download_audio(
+    url: str,
+    dest_dir: Path,
+    *,
+    on_progress: Callable[[int], None] | None = None,
+    should_cancel: Callable[[], bool] | None = None,
+    ydl_cls: type[YoutubeDL] = YoutubeDL,
+) -> DownloadResult:
+    """Unduh audio saja untuk Mode Ringan ke `{dest_dir}/source_audio.<ext>`."""
+    dest_dir.mkdir(parents=True, exist_ok=True)
+    progress = _Progress(on_progress, should_cancel)
+    opts = {
+        **_base_opts(),
+        "format": AUDIO_FORMAT,
+        "outtmpl": {"default": str(dest_dir / "source_audio.%(ext)s")},
+        "continuedl": True,
+        "progress_hooks": [progress.hook],
+    }
+    try:
+        with ydl_cls(opts) as ydl:
+            result = ydl.extract_info(url, download=True)
+    except DownloadCancelled as e:
+        raise JobCancelled from e
+    except YoutubeDLError as e:
+        log.warning("unduh audio gagal", url=url, error=str(e))
+        raise YtdlpError(str(e)) from e
+    downloaded = (result.get("requested_downloads") or [result])[0]
+    path = Path(downloaded.get("filepath") or downloaded.get("_filename") or "")
+    if not path.is_file():
+        candidates = [p for p in dest_dir.glob("source_audio.*") if p.is_file() and p.suffix != ".part"]
+        if not candidates:
+            raise YtdlpError(f"hasil unduhan audio tidak ditemukan: {path}")
+        path = candidates[0]
+    return DownloadResult(path=path, width=None, height=None, fps=None)
+
+
+def extract_video_stream_url(url: str, *, ydl_cls: type[YoutubeDL] = YoutubeDL) -> str:
+    """Ambil URL stream video langsung untuk ekstraksi 1 frame jarak jauh (tanpa unduh penuh)."""
+    raw = url.strip()
+    platform_of(raw)
+    opts = {**_base_opts(), "skip_download": True, "format": REMOTE_FRAME_FORMAT}
+    try:
+        with ydl_cls(opts) as ydl:
+            info = ydl.extract_info(raw, download=False)
+    except YoutubeDLError as e:
+        log.warning("ambil URL video jarak jauh gagal", url=url, error=str(e))
+        raise YtdlpError(str(e)) from e
+    data = info or {}
+    if isinstance(data.get("url"), str) and data.get("vcodec") != "none":
+        return data["url"]
+    for fmt in data.get("requested_formats") or ():
+        if isinstance(fmt.get("url"), str) and fmt.get("vcodec") not in (None, "none"):
+            return fmt["url"]
+    video_formats = [
+        fmt for fmt in (data.get("formats") or ())
+        if isinstance(fmt.get("url"), str) and fmt.get("vcodec") not in (None, "none")
+    ]
+    if video_formats:
+        chosen = min(
+            video_formats,
+            key=lambda f: (0 if (f.get("height") or 9999) <= 480 else 1, -(f.get("height") or 0)),
+        )
+        return str(chosen["url"])
+    raise YtdlpError("URL stream video jarak jauh tidak ditemukan pada metadata yt-dlp.")
+
+
+def _cleanup_slice_temps(dest_dir: Path, prefix: str) -> None:
+    for tmp in dest_dir.glob(f"{prefix}*"):
+        tmp.unlink(missing_ok=True)
+
+
+def download_section(
+    url: str,
+    dest_dir: Path,
+    start_ms: int,
+    end_ms: int,
+    *,
+    should_cancel: Callable[[], bool] | None = None,
+    ydl_cls: type[YoutubeDL] = YoutubeDL,
+) -> Path:
+    """Unduh hanya potongan video [start_ms, end_ms] menjadi `{dest_dir}/slice_{start_ms}_{end_ms}.mp4`."""
+    dest_dir.mkdir(parents=True, exist_ok=True)
+    final_path = dest_dir / f"slice_{start_ms}_{end_ms}.mp4"
+    tmp_prefix = f".tmp_slice_{start_ms}_{end_ms}"
+    progress = _Progress(None, should_cancel)
+    opts = {
+        **_base_opts(),
+        "outtmpl": {"default": str(dest_dir / f"{tmp_prefix}.%(ext)s")},
+        "merge_output_format": "mp4",
+        "postprocessors": [{"key": "FFmpegVideoRemuxer", "preferedformat": "mp4"}],
+        "download_ranges": download_range_func(None, [(start_ms / 1000.0, end_ms / 1000.0)]),
+        "force_keyframes_at_cuts": True,
+        "overwrites": True,
+        "nopart": True,
+        "progress_hooks": [progress.hook],
+    }
+    try:
+        with ydl_cls(opts) as ydl:
+            result = ydl.extract_info(url, download=True)
+    except DownloadCancelled as e:
+        _cleanup_slice_temps(dest_dir, tmp_prefix)
+        raise JobCancelled from e
+    except YoutubeDLError as e:
+        _cleanup_slice_temps(dest_dir, tmp_prefix)
+        log.warning("unduh potongan gagal", url=url, start_ms=start_ms, end_ms=end_ms, error=str(e))
+        raise YtdlpError(str(e)) from e
+
+    downloaded = (result.get("requested_downloads") or [result])[0]
+    src = Path(downloaded.get("filepath") or downloaded.get("_filename") or "")
+    mp4_tmp = dest_dir / f"{tmp_prefix}.mp4"
+    if not src.is_file() and mp4_tmp.is_file():
+        src = mp4_tmp
+    if not src.is_file() or src.stat().st_size <= 0:
+        _cleanup_slice_temps(dest_dir, tmp_prefix)
+        raise YtdlpError(f"hasil unduhan potongan tidak ditemukan: {src}")
+    src.replace(final_path)
+    _cleanup_slice_temps(dest_dir, tmp_prefix)
+    return final_path
 
 
 def download_live_chat(

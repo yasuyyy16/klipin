@@ -32,7 +32,7 @@ def create_stream(body: StreamCreateRequest, db: DbSession) -> StreamCreateRespo
     if body.mode == "live":
         stream, job = streams.create_live(db, body.url, body.live_analysis_enabled)
     else:
-        stream, job = streams.create_vod(db, body.url)
+        stream, job = streams.create_vod(db, body.url, light_mode=body.light_mode)
     return StreamCreateResponse(stream=streams.summaries(db, [stream])[0],
                                 job=JobResponse.model_validate(job))
 

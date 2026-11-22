@@ -1,8 +1,8 @@
 import {
   forwardRef, useCallback, useEffect, useImperativeHandle, useMemo, useRef, useState,
 } from "react";
-import type { ClipSubtitlesResponse, TranscriptSegment } from "../api/clips";
-import { streamSourceUrl } from "../api/clips";
+import type { ClipSubtitlesResponse, PreparePreviewResult, TranscriptSegment } from "../api/clips";
+import { prepareClipPreview, streamFrameUrl, streamSourceUrl, withMediaToken } from "../api/clips";
 import type { CamRegion, LayoutPresetInfo } from "../api/streams";
 import type { SubtitleStyleItem } from "../api/styles";
 import { formatClock } from "../format";
@@ -19,6 +19,7 @@ interface Player9x16Props {
   streamId: number;
   durationMs: number | null;
   sourceAvailable: boolean;
+  audioOnly?: boolean;
   sourceUnavailableText?: string;
   clip: { id: number; start_ms: number; end_ms: number } | null;
   preset: LayoutPresetInfo | null;
@@ -258,7 +259,7 @@ function outlineShadow(color: string, widthPx: number): string | undefined {
 
 export const Player9x16 = forwardRef<Player9x16Handle, Player9x16Props>(function Player9x16(
   {
-    streamId, durationMs, sourceAvailable, sourceUnavailableText, clip, preset,
+    streamId, durationMs, sourceAvailable, audioOnly = false, sourceUnavailableText, clip, preset,
     regions, segments, subtitles, subtitleStyle, playheadMs, onPlayheadChange,
   },
   ref,
@@ -266,11 +267,65 @@ export const Player9x16 = forwardRef<Player9x16Handle, Player9x16Props>(function
   const primaryRef = useRef<HTMLVideoElement | null>(null);
   const secondaryRef = useRef<HTMLVideoElement | null>(null);
   const prevClipIdRef = useRef<number | null>(null);
+  const sliceSeqRef = useRef(0);
   const [playing, setPlaying] = useState(false);
   const [videoDims, setVideoDims] = useState({ w: 1920, h: 1080 });
   const [videoError, setVideoError] = useState(false);
+  const [sliceState, setSliceState] = useState<{ clipId: number; slice: PreparePreviewResult } | null>(null);
+  const [sliceBusy, setSliceBusy] = useState(false);
+  const [sliceError, setSliceError] = useState<string | null>(null);
+  const [sliceRetryNonce, setSliceRetryNonce] = useState(0);
+  const [frameFailed, setFrameFailed] = useState(false);
 
-  const srcUrl = useMemo(() => streamSourceUrl(streamId), [streamId]);
+  const activeSlice = useMemo(() => {
+    if (!audioOnly || !clip || !sliceState || sliceState.clipId !== clip.id) return null;
+    const { slice } = sliceState;
+    if (slice.slice_start_ms > clip.start_ms) return null;
+    if (slice.slice_end_ms !== null && slice.slice_end_ms < clip.end_ms) return null;
+    return slice;
+  }, [audioOnly, clip, sliceState]);
+
+  const clipId = clip?.id ?? null;
+  const clipStartMs = clip?.start_ms ?? null;
+  const clipEndMs = clip?.end_ms ?? null;
+
+  useEffect(() => {
+    if (!audioOnly || !sourceAvailable || clipId === null || clipStartMs === null || clipEndMs === null) return;
+    if (activeSlice) return;
+    const seq = ++sliceSeqRef.current;
+    let cancelled = false;
+    const timer = window.setTimeout(async () => {
+      setSliceBusy(true);
+      setSliceError(null);
+      setFrameFailed(false);
+      try {
+        const slice = await prepareClipPreview(clipId, { start_ms: clipStartMs, end_ms: clipEndMs });
+        if (!cancelled && seq === sliceSeqRef.current) {
+          setSliceState({ clipId, slice });
+          setVideoError(false);
+        }
+      } catch (err) {
+        if (!cancelled && seq === sliceSeqRef.current) {
+          setSliceError(err instanceof Error ? err.message : "Gagal memuat potongan video klip.");
+        }
+      } finally {
+        if (!cancelled && seq === sliceSeqRef.current) {
+          setSliceBusy(false);
+        }
+      }
+    }, 350);
+    return () => {
+      cancelled = true;
+      window.clearTimeout(timer);
+    };
+  }, [activeSlice, audioOnly, clipEndMs, clipId, clipStartMs, sliceRetryNonce, sourceAvailable]);
+
+  const srcUrl = useMemo(() => {
+    if (audioOnly) return activeSlice ? withMediaToken(activeSlice.url) : "";
+    return streamSourceUrl(streamId);
+  }, [activeSlice, audioOnly, streamId]);
+  const sliceOffsetMs = audioOnly && activeSlice ? activeSlice.slice_start_ms : 0;
+  const readyForVideo = sourceAvailable && (!audioOnly || (activeSlice !== null && srcUrl !== ""));
   const maxMs = durationMs ?? clip?.end_ms ?? 0;
   const rangeStart = clip ? clip.start_ms : 0;
   const rangeEnd = clip ? clip.end_ms : maxMs;
@@ -302,20 +357,22 @@ export const Player9x16 = forwardRef<Player9x16Handle, Player9x16Props>(function
   const seekTo = useCallback(
     (ms: number) => {
       const clamped = clamp(ms, 0, Math.max(0, maxMs || ms));
-      const sec = clamped / 1000;
+      const sec = Math.max(0, (clamped - sliceOffsetMs) / 1000);
       if (primaryRef.current) primaryRef.current.currentTime = sec;
       syncSecondary(sec);
       onPlayheadChange(Math.round(clamped));
     },
-    [maxMs, onPlayheadChange, syncSecondary],
+    [maxMs, onPlayheadChange, sliceOffsetMs, syncSecondary],
   );
 
   const step = useCallback(
     (deltaMs: number) => {
-      const current = primaryRef.current ? primaryRef.current.currentTime * 1000 : playheadMs;
+      const current = primaryRef.current
+        ? Math.round(primaryRef.current.currentTime * 1000) + sliceOffsetMs
+        : playheadMs;
       seekTo(current + deltaMs);
     },
-    [playheadMs, seekTo],
+    [playheadMs, seekTo, sliceOffsetMs],
   );
 
   const pause = useCallback(() => {
@@ -326,11 +383,11 @@ export const Player9x16 = forwardRef<Player9x16Handle, Player9x16Props>(function
 
   const togglePlay = useCallback(() => {
     const vid = primaryRef.current;
-    if (!vid || !sourceAvailable || videoError) return;
+    if (!vid || !readyForVideo || videoError) return;
     if (vid.paused) {
-      const curMs = vid.currentTime * 1000;
+      const curMs = Math.round(vid.currentTime * 1000) + sliceOffsetMs;
       if (clip && curMs >= clip.end_ms - 80 && curMs <= clip.end_ms + 400) {
-        vid.currentTime = clip.start_ms / 1000;
+        vid.currentTime = Math.max(0, (clip.start_ms - sliceOffsetMs) / 1000);
         syncSecondary(vid.currentTime);
       }
       vid.play().then(() => {
@@ -342,7 +399,7 @@ export const Player9x16 = forwardRef<Player9x16Handle, Player9x16Props>(function
       syncSecondary(vid.currentTime, false);
       setPlaying(false);
     }
-  }, [clip, sourceAvailable, syncSecondary, videoError]);
+  }, [clip, readyForVideo, sliceOffsetMs, syncSecondary, videoError]);
 
   useImperativeHandle(ref, () => ({ seekTo, step, togglePlay, pause }), [pause, seekTo, step, togglePlay]);
 
@@ -354,11 +411,11 @@ export const Player9x16 = forwardRef<Player9x16Handle, Player9x16Props>(function
     const vid = primaryRef.current;
     if (vid && vid.readyState >= 1) {
       vid.pause();
-      const sec = clip.start_ms / 1000;
+      const sec = Math.max(0, (clip.start_ms - sliceOffsetMs) / 1000);
       vid.currentTime = sec;
       syncSecondary(sec, false);
     }
-  }, [clip, syncSecondary]);
+  }, [clip, sliceOffsetMs, syncSecondary]);
 
   useEffect(() => {
     if (!playing) return;
@@ -366,12 +423,12 @@ export const Player9x16 = forwardRef<Player9x16Handle, Player9x16Props>(function
     const tick = () => {
       const vid = primaryRef.current;
       if (!vid) return;
-      const ms = Math.round(vid.currentTime * 1000);
+      const ms = Math.round(vid.currentTime * 1000) + sliceOffsetMs;
       onPlayheadChange(ms);
       syncSecondary(vid.currentTime, !vid.paused);
       if (clip && ms >= clip.end_ms && ms <= clip.end_ms + 400) {
         vid.pause();
-        syncSecondary(clip.end_ms / 1000, false);
+        syncSecondary(Math.max(0, (clip.end_ms - sliceOffsetMs) / 1000), false);
         setPlaying(false);
         return;
       }
@@ -379,7 +436,7 @@ export const Player9x16 = forwardRef<Player9x16Handle, Player9x16Props>(function
     };
     frame = window.requestAnimationFrame(tick);
     return () => window.cancelAnimationFrame(frame);
-  }, [clip, onPlayheadChange, playing, syncSecondary]);
+  }, [clip, onPlayheadChange, playing, sliceOffsetMs, syncSecondary]);
 
   const sliderMin = Math.min(rangeStart, rangeEnd);
   const sliderMax = Math.max(sliderMin + 1, rangeEnd);
@@ -391,13 +448,36 @@ export const Player9x16 = forwardRef<Player9x16Handle, Player9x16Props>(function
         className="relative aspect-[9/16] h-[min(66vh,720px)] w-auto max-w-full overflow-hidden rounded-card border border-border bg-black"
         aria-label="Pratinjau vertikal 9:16"
       >
-        {!sourceAvailable || videoError ? (
+        {!sourceAvailable ? (
           <div className="flex h-full w-full items-center justify-center p-6 text-center text-muted">
-            <p>
-              {videoError
-                ? "Video pratinjau tidak dapat dimuat."
-                : sourceUnavailableText ?? "Video sumber belum tersedia untuk pratinjau."}
+            <p>{sourceUnavailableText ?? "Video sumber belum tersedia untuk pratinjau."}</p>
+          </div>
+        ) : audioOnly && !clip ? (
+          <div className="flex h-full w-full items-center justify-center p-6 text-center text-muted">
+            <p>Pilih salah satu klip di daftar untuk memuat pratinjau video (mode ringan).</p>
+          </div>
+        ) : audioOnly && sliceError ? (
+          <div className="flex h-full w-full flex-col items-center justify-center gap-3 p-6 text-center text-muted">
+            <p>{sliceError}</p>
+            <Button onClick={() => setSliceRetryNonce((n) => n + 1)}>Coba muat ulang video</Button>
+          </div>
+        ) : audioOnly && !readyForVideo ? (
+          <div className="relative flex h-full w-full items-center justify-center p-6 text-center text-muted">
+            {!frameFailed && clip && (
+              <img
+                src={streamFrameUrl(streamId, clip.start_ms, 640)}
+                alt="Pratinjau frame klip"
+                onError={() => setFrameFailed(true)}
+                className="absolute inset-0 h-full w-full object-cover opacity-65"
+              />
+            )}
+            <p className="relative rounded-input bg-black/75 px-3 py-1.5 text-xs text-text">
+              {sliceBusy ? "Mengunduh potongan video klip…" : "Menyiapkan pratinjau potongan klip…"}
             </p>
+          </div>
+        ) : videoError ? (
+          <div className="flex h-full w-full items-center justify-center p-6 text-center text-muted">
+            <p>Video pratinjau tidak dapat dimuat.</p>
           </div>
         ) : (
           <>
@@ -419,8 +499,9 @@ export const Player9x16 = forwardRef<Player9x16Handle, Player9x16Props>(function
                       if (index === 0 && v.videoWidth > 0 && v.videoHeight > 0) {
                         setVideoDims({ w: v.videoWidth, h: v.videoHeight });
                         setVideoError(false);
-                        if (clip && Math.abs(v.currentTime * 1000 - playheadMs) > 200) {
-                          v.currentTime = playheadMs / 1000;
+                        const currentStreamMs = Math.round(v.currentTime * 1000) + sliceOffsetMs;
+                        if (clip && Math.abs(currentStreamMs - playheadMs) > 200) {
+                          v.currentTime = Math.max(0, (playheadMs - sliceOffsetMs) / 1000);
                         }
                       } else if (index === 1 && primaryRef.current) {
                         v.currentTime = primaryRef.current.currentTime;
@@ -436,7 +517,7 @@ export const Player9x16 = forwardRef<Player9x16Handle, Player9x16Props>(function
                     } : undefined}
                     onTimeUpdate={index === 0 ? (e) => {
                       if (!e.currentTarget.paused) return;
-                      onPlayheadChange(Math.round(e.currentTarget.currentTime * 1000));
+                      onPlayheadChange(Math.round(e.currentTarget.currentTime * 1000) + sliceOffsetMs);
                     } : undefined}
                     onError={index === 0 ? () => setVideoError(true) : undefined}
                     className="pointer-events-none object-cover"
@@ -514,7 +595,7 @@ export const Player9x16 = forwardRef<Player9x16Handle, Player9x16Props>(function
           max={sliderMax}
           step={100}
           value={sliderVal}
-          disabled={!sourceAvailable || videoError}
+          disabled={!readyForVideo || videoError}
           onChange={(e) => seekTo(Number(e.target.value))}
           className="w-full accent-primary"
         />
@@ -523,7 +604,7 @@ export const Player9x16 = forwardRef<Player9x16Handle, Player9x16Props>(function
             <Button
               variant="primary"
               className="min-h-10 px-4"
-              disabled={!sourceAvailable || videoError}
+              disabled={!readyForVideo || videoError}
               onClick={togglePlay}
               aria-label={playing ? "Jeda pratinjau (Spasi)" : "Putar pratinjau (Spasi)"}
             >
@@ -532,14 +613,14 @@ export const Player9x16 = forwardRef<Player9x16Handle, Player9x16Props>(function
           </div>
           <div className="flex items-center gap-2">
             <Button
-              disabled={!sourceAvailable || videoError}
+              disabled={!readyForVideo || videoError}
               onClick={() => step(-1000)}
               aria-label="Mundur 1 detik (panah kiri)"
             >
               -1 dtk
             </Button>
             <Button
-              disabled={!sourceAvailable || videoError}
+              disabled={!readyForVideo || videoError}
               onClick={() => step(1000)}
               aria-label="Maju 1 detik (panah kanan)"
             >

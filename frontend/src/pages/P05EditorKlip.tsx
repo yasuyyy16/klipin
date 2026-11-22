@@ -91,6 +91,7 @@ function EditorBody({
   streamDurationMs,
   streamChannel,
   sourceDeleted,
+  audioOnly,
   presets,
   subtitleStyles,
   streamFallbackRegions,
@@ -100,6 +101,7 @@ function EditorBody({
   streamDurationMs: number | null;
   streamChannel: { id: number; name: string } | null;
   sourceDeleted: boolean;
+  audioOnly: boolean;
   presets: LayoutPresetInfo[];
   subtitleStyles: SubtitleStyleItem[];
   streamFallbackRegions: CamRegion[];
@@ -667,6 +669,7 @@ function EditorBody({
               streamId={clip.source_stream_id}
               durationMs={streamDurationMs}
               sourceAvailable={!sourceDeleted}
+              audioOnly={audioOnly}
               sourceUnavailableText="Video sumber sudah dihapus."
               clip={{ id: clip.id, start_ms: draftStartMs, end_ms: draftEndMs }}
               preset={activePreset}
@@ -945,6 +948,7 @@ export default function P05EditorKlip({ params }: { params: Record<string, strin
       streamDurationMs={streamQuery.data?.duration_ms ?? null}
       streamChannel={streamQuery.data?.channel ?? null}
       sourceDeleted={streamQuery.data?.storage.source_deleted ?? false}
+      audioOnly={Boolean(streamQuery.data?.audio_only)}
       presets={presetsQuery.data?.items ?? []}
       subtitleStyles={stylesQuery.data?.items ?? []}
       streamFallbackRegions={regionsQuery.data?.regions ?? []}

@@ -1,5 +1,6 @@
 """Stream Sumber dari URL: inspect, buat (mode `vod`/`live`), hentikan live, daftar, detail (FR-001, FR-003, FR-024)."""
 
+import json
 import os
 import shutil
 import stat
@@ -17,7 +18,7 @@ from klipin.api.errors import ApiError
 from klipin.config import get_config
 from klipin.db.models import Channel, Clip, Job, LayoutPreset, SourceStream, utcnow
 from klipin.media import fake as fake_media
-from klipin.media import probe, ytdlp
+from klipin.media import probe, slices, ytdlp
 from klipin.worker import pipeline
 
 log = structlog.get_logger(__name__)
@@ -109,6 +110,7 @@ def _create_url_stream(
     duration_ms: int | None,
     live_analysis_enabled: bool = False,
     live_started_at: str | None = None,
+    light_mode: bool = False,
 ) -> tuple[SourceStream, Job]:
     existing = session.scalar(select(SourceStream.id).where(
         SourceStream.platform == info.platform,
@@ -117,7 +119,8 @@ def _create_url_stream(
     if existing is not None:
         raise ApiError(409, "INVALID_STATE", MSG_DUPLICATE,
                        {"existing_stream_id": str(existing)})
-    check_disk(info.estimated_size_bytes, disk_free_bytes(get_config().klipin_home))
+    expected_bytes = info.estimated_audio_bytes if light_mode else info.estimated_size_bytes
+    check_disk(expected_bytes, disk_free_bytes(get_config().klipin_home))
 
     stream = SourceStream(
         channel_id=_find_or_create_channel(session, info),
@@ -133,21 +136,22 @@ def _create_url_stream(
     )
     session.add(stream)
     session.flush()
-    job_id = pipeline.create_job(session.connection(), job_type, stream.id)
+    extra_cols = {"checkpoint": json.dumps({"light_mode": True})} if light_mode else {}
+    job_id = pipeline.create_job(session.connection(), job_type, stream.id, **extra_cols)
     session.commit()
     log.info("stream dibuat", stream_id=stream.id, job_id=job_id, platform=info.platform,
-             source_type=source_type)
+             source_type=source_type, light_mode=light_mode)
     return stream, session.get(Job, job_id)
 
 
-def create_vod(session: Session, url: str) -> tuple[SourceStream, Job]:
+def create_vod(session: Session, url: str, *, light_mode: bool = False) -> tuple[SourceStream, Job]:
     """Buat Stream Sumber `vod_url` (`queued`) + Job `download` dalam satu transaksi."""
     info = run_inspect(url)
     if info.is_live:
         raise ApiError(409, "INVALID_STATE", MSG_STILL_LIVE)
     return _create_url_stream(
         session, url, info, source_type="vod_url", status="queued",
-        job_type="download", duration_ms=info.duration_ms,
+        job_type="download", duration_ms=info.duration_ms, light_mode=light_mode,
     )
 
 
@@ -353,7 +357,11 @@ def summaries(session: Session, streams: list[SourceStream]) -> list[dict[str, A
         "storage": {
             "source_bytes": 0
             if s.source_deleted_at
-            else (_file_size(s.video_path) + storage.dir_size(storage.stream_workdir(s.id) / "segments")),
+            else (
+                _file_size(s.video_path)
+                + storage.dir_size(storage.stream_workdir(s.id) / "segments")
+                + storage.dir_size(storage.stream_workdir(s.id) / "slices")
+            ),
             "rendered_bytes": rendered[s.id],
             "source_deleted": s.source_deleted_at is not None,
         },
@@ -373,6 +381,7 @@ def detail(session: Session, stream: SourceStream) -> dict[str, Any]:
         "source_url": stream.source_url,
         "detected_language": stream.detected_language,
         "has_chat": bool(stream.has_chat),
+        "audio_only": slices.is_audio_only_source(stream.video_path),
         "suggested_layout_preset": {"id": preset.id, "code": preset.code} if preset else None,
         "active_jobs": [{"id": j.id, "job_type": j.job_type, "status": j.status,
                          "progress_pct": j.progress_pct, "stage": j.stage,
