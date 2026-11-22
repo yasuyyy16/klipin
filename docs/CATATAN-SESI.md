@@ -4,7 +4,7 @@ Dibaca agent sebelum melanjutkan task di device mana pun. Riwayat percakapan dan
 tidak ikut ter-clone, jadi semua yang penting dicatat di sini. Spesifikasi di `docs/spec/`
 tetap sumber kebenaran; file ini hanya mencatat hal yang belum (atau tidak) masuk ke sana.
 
-Terakhir diperbarui: 2026-11-22, setelah T-060 selesai (Windows 11) & pemindahan keputusan #36–#54 ke docs/spec/.
+Terakhir diperbarui: 2026-11-22, setelah T-060 & penambahan adapter LLM Google Gemini (K-55).
 
 ## Posisi kerja
 
@@ -18,7 +18,7 @@ Terakhir diperbarui: 2026-11-22, setelah T-060 selesai (Windows 11) & pemindahan
 Keputusan baru dicatat di sini dengan status **Menunggu** (jangan diubah tanpa bertanya).
 Setelah pemilik menyetujui, isinya dipindah ke dokumen spesifikasi terkait (bagian
 "Keputusan implementasi", versi naik + baris Riwayat Perubahan) dan baris di sini tinggal
-indeks. Per 2026-11-22 keputusan #1–#54 sudah disetujui; nomor berikutnya: #55.
+indeks. Per 2026-11-22 keputusan #1–#55 sudah disetujui; nomor berikutnya: #56.
 
 | # | Ringkas | Status |
 |---|---|---|
@@ -76,6 +76,7 @@ indeks. Per 2026-11-22 keputusan #1–#54 sudah disetujui; nomor berikutnya: #55
 | 52 | Draf caption per platform (AnthropicCaptionWriter, cache & fallback template) | Disetujui 2026-11-22, isi lengkap di `07-integrasi.md v2.5` § Keputusan implementasi |
 | 53 | Tes E2E Playwright (run_server.py, PLAYWRIGHT_CHANNEL, favicon inline, CI) | Disetujui 2026-11-22, isi lengkap di `09-testing.md v1.4` § Keputusan implementasi |
 | 54 | Token kontras WCAG AA (--color-primary-fill, --color-primary-ink, danger text-bg) | Disetujui 2026-11-22, isi lengkap di `08-ui-ux.md v1.3` § Keputusan implementasi |
+| 55 | Adapter LLM Google Gemini API (AI Studio v1beta, header x-goog-api-key, masker AIza..., P-07 Pengaturan) | Disetujui pemilik 2026-11-22, isi lengkap di `07-integrasi.md v2.6` § Keputusan implementasi |
 
 ## Sengaja ditunda ke task tertentu
 

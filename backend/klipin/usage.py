@@ -21,6 +21,7 @@ PRICING_LINKS = {
     "deepgram": "https://deepgram.com/pricing",
     "assemblyai": "https://www.assemblyai.com/pricing",
     "anthropic": "https://claude.com/pricing#api",
+    "gemini": "https://ai.google.dev/pricing",
 }
 
 

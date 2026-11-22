@@ -51,7 +51,7 @@ class SettingsPatchRequest(BaseModel):
     confirm_usage_over_min: int | None = Field(None, ge=0)
     max_audio_minutes_per_job: int | None = Field(None, ge=1)
     transcriber_provider: Literal["deepgram", "assemblyai"] | None = None
-    llm_provider: Literal["anthropic"] | None = None
+    llm_provider: Literal["anthropic", "gemini"] | None = None
     llm_models: LlmModels | None = None
     kick_live_chat_enabled: bool | None = None
     default_subtitle_style: str | None = None

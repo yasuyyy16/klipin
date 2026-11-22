@@ -122,14 +122,11 @@ def _normalize_hashtags(raw: Any) -> list[str]:
     return out
 
 
-def parse_captions(
-    message: Any,
+def parse_captions_text(
+    text_body: str,
     platforms: list[PlatformLimit],
 ) -> tuple[dict[str, PlatformCaptionDraft] | None, str]:
-    """Validasi JSON output per platform; kembalikan `(drafts, "")` atau `(None, detail)`."""
-    if message.stop_reason == "max_tokens":
-        return None, "respons caption terpotong max_tokens"
-    text_body = next((b.text for b in message.content if getattr(b, "type", "") == "text"), "")
+    """Validasi string JSON caption per platform; kembalikan `(drafts, "")` atau `(None, detail)`."""
     try:
         raw = json.loads(text_body)
     except ValueError as exc:
@@ -165,6 +162,17 @@ def parse_captions(
             hashtags=tags,
         )
     return drafts, ""
+
+
+def parse_captions(
+    message: Any,
+    platforms: list[PlatformLimit],
+) -> tuple[dict[str, PlatformCaptionDraft] | None, str]:
+    """Validasi JSON output per platform; kembalikan `(drafts, "")` atau `(None, detail)`."""
+    if message.stop_reason == "max_tokens":
+        return None, "respons caption terpotong max_tokens"
+    text_body = next((b.text for b in message.content if getattr(b, "type", "") == "text"), "")
+    return parse_captions_text(text_body, platforms)
 
 
 class AnthropicCaptionWriter(CaptionWriter):

@@ -14,6 +14,7 @@ SECRETS = [
     "1//0gAbCdEfGhIjKlMnOpQrStUv",
     "EAAGm0PX4ZCpsBAKZCZBabcdefghijk123",
     "act.abcdefghijklmnopqrstuvwxyz123",
+    "AIzaSyD_ujiContohKeyGemini1234567890",
     "a1b2c3d4e5f60718293a4b5c6d7e8f90a1b2c3d4",  # gaya key Deepgram (40 hex)
 ]
 

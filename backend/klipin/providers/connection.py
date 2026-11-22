@@ -43,5 +43,19 @@ def test_connection(provider: str, value: str) -> dict:
                     "error": f"Tes koneksi gagal: {type(e).__name__}"}
         return {"ok": True, "provider": provider,
                 "latency_ms": int((time.perf_counter() - start) * 1000)}
+    if provider == "gemini":
+        from klipin.providers.llm import gemini
+
+        start = time.perf_counter()
+        try:
+            gemini.test_key(value)
+        except gemini.GeminiAuthError:
+            return {"ok": False, "provider": provider,
+                    "error": "API key Gemini tidak valid atau ditolak penyedia."}
+        except gemini.GeminiApiError as e:
+            return {"ok": False, "provider": provider,
+                    "error": f"Tes koneksi gagal: {e}"}
+        return {"ok": True, "provider": provider,
+                "latency_ms": int((time.perf_counter() - start) * 1000)}
     return {"ok": False, "provider": provider,
             "error": "Tes koneksi untuk penyedia ini belum tersedia di versi ini."}

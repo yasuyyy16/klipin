@@ -54,7 +54,7 @@ Daftar berikut diperiksa otomatis oleh `klipin doctor`:
    Buka `http://127.0.0.1:8765` di browser. Saat pertama kali dijalankan, database `{KLIPIN_HOME}/klipin.db` otomatis dibuat dan dimigrasi ke skema terbaru.
 
 6. **Isi API key**:
-   Masuk ke halaman **Pengaturan** (`#/settings`) lalu simpan API key penyedia transkripsi (`Deepgram` atau `AssemblyAI`) dan LLM (`Anthropic`). Key disimpan ke keyring OS (Windows Credential Manager / macOS Keychain). Jika OS tidak memiliki backend keyring yang aktif, isi `TRANSCRIBER_API_KEY` dan `LLM_API_KEY` di `.env`.
+   Masuk ke halaman **Pengaturan** (`#/settings`) lalu simpan API key penyedia transkripsi (`Deepgram` atau `AssemblyAI`) dan LLM (`Anthropic` atau `Google Gemini`). Key disimpan ke keyring OS (Windows Credential Manager / macOS Keychain). Jika OS tidak memiliki backend keyring yang aktif, isi `TRANSCRIBER_API_KEY` dan `LLM_API_KEY` di `.env`.
 
 ## Konfigurasi Lingkungan (`.env`)
 
@@ -68,7 +68,7 @@ Semua variabel di `.env` bersifat opsional; baris kosong memakai nilai default. 
 | `KLIPIN_FFMPEG_PATH` | *(kosong)* | Path lengkap ke biner `ffmpeg` jika tidak ada di `PATH` (`ffprobe` dicari di folder yang sama). |
 | `KLIPIN_MAX_HEAVY_JOBS` | `1` | Cadangan jumlah Job berat bersamaan bila Pengaturan belum diisi. |
 | `KLIPIN_TRANSCRIBER` | `deepgram` | Cadangan penyedia transkripsi (`deepgram` atau `assemblyai`); nilai Pengaturan di DB selalu menang. |
-| `KLIPIN_LLM_PROVIDER` | `anthropic` | Cadangan penyedia LLM (`anthropic`); nilai Pengaturan di DB selalu menang. |
+| `KLIPIN_LLM_PROVIDER` | `anthropic` | Cadangan penyedia LLM (`anthropic` atau `gemini`); nilai Pengaturan di DB selalu menang. |
 | `TRANSCRIBER_API_KEY` | *(kosong)* | Cadangan key transkripsi jika keyring OS tidak tersedia. |
 | `LLM_API_KEY` | *(kosong)* | Cadangan key LLM jika keyring OS tidak tersedia. |
 | `KLIPIN_LOG_LEVEL` | `INFO` | Level log (`DEBUG`, `INFO`, `WARNING`, `ERROR`). |

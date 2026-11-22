@@ -18,7 +18,7 @@ export interface Settings {
   confirm_usage_over_min: number | null;
   max_audio_minutes_per_job: number;
   transcriber_provider: "deepgram" | "assemblyai";
-  llm_provider: "anthropic";
+  llm_provider: "anthropic" | "gemini";
   llm_models: { judge_highlight: string | null; translate_lines: string | null; write_captions: string | null };
   kick_live_chat_enabled: boolean;
   default_subtitle_style: string;

@@ -76,11 +76,8 @@ def build_prompt(inp: TranslateInput) -> str:
     return "\n\n".join(parts)
 
 
-def parse_translation(message: Any, expected_count: int) -> tuple[list[str] | None, str]:
-    """Kembalikan daftar teks terjemahan sesuai indeks `0..expected_count-1`, atau `(None, detail)`."""
-    if message.stop_reason == "max_tokens":
-        return None, "respons terjemahan terpotong max_tokens"
-    text = next((b.text for b in message.content if getattr(b, "type", "") == "text"), "")
+def parse_translation_text(text: str, expected_count: int) -> tuple[list[str] | None, str]:
+    """Validasi JSON terjemahan terhadap skema dan indeks baris `0..expected_count-1`."""
     try:
         raw = json.loads(text)
         if isinstance(raw, list):
@@ -99,6 +96,14 @@ def parse_translation(message: Any, expected_count: int) -> tuple[list[str] | No
     if any(not txt for txt in ordered):
         return None, "baris terjemahan kosong"
     return ordered, ""
+
+
+def parse_translation(message: Any, expected_count: int) -> tuple[list[str] | None, str]:
+    """Kembalikan daftar teks terjemahan sesuai indeks `0..expected_count-1`, atau `(None, detail)`."""
+    if message.stop_reason == "max_tokens":
+        return None, "respons terjemahan terpotong max_tokens"
+    text = next((b.text for b in message.content if getattr(b, "type", "") == "text"), "")
+    return parse_translation_text(text, expected_count)
 
 
 class AnthropicTranslator(Translator):

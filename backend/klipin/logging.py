@@ -31,6 +31,7 @@ _TOKEN_SHAPES = re.compile(
     |\b1//[\w-]{20,}            # Google refresh token
     |\bEAA[A-Za-z0-9]{20,}      # Meta access token
     |\b(?:act|rft)\.[\w.-]{20,} # TikTok access/refresh token
+    |\bAIza[\w-]{20,}           # Google / Gemini API key
     |\b[a-fA-F0-9]{32,}\b       # key hex panjang (Deepgram, AssemblyAI)
     """
 )

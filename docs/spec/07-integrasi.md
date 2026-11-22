@@ -1,5 +1,5 @@
 # Integrasi Pihak Ketiga: Klipin
-> Versi 2.5 · 2026-11-22 · Status: Draf · Dokumen terkait: 01-prd.md, 02-requirements.md, 04-arsitektur.md, 05-database.md, 06-api.md
+> Versi 2.6 · 2026-11-22 · Status: Draf · Dokumen terkait: 01-prd.md, 02-requirements.md, 04-arsitektur.md, 05-database.md, 06-api.md
 
 Fakta tentang layanan pihak ketiga di dokumen ini dicek pada 2026-11-20 dan **bisa berubah**. Harga tidak ditulis; cek di situs penyedia. Setiap integrasi dibungkus adapter (ADR-003) agar mudah diganti.
 
@@ -10,7 +10,7 @@ Fakta tentang layanan pihak ketiga di dokumen ini dicek pada 2026-11-20 dan **bi
 | INT-02 Chat replay YouTube | yt-dlp (`live_chat`) | Pesan Chat untuk Sinyal Chat | FR-010 | Opsional (skor tetap jalan tanpa chat) |
 | INT-03 Chat Kick | Kick (tidak resmi untuk chat lampau) | Pesan Chat Kick | FR-010 | Opsional, eksperimental |
 | INT-04 Transkripsi | **Default: Deepgram** (Nova-3); alternatif: AssemblyAI | Kata + timestamp + pembicara + bahasa | FR-005, FR-004 | Wajib |
-| INT-05 LLM | **Default: Anthropic Claude API**; adapter terbuka untuk penyedia lain | Sinyal LLM, saran judul, terjemahan EN→ID | FR-011, FR-016 | Wajib untuk Sinyal LLM & terjemahan |
+| INT-05 LLM | **Default: Anthropic Claude API**; alternatif: **Google Gemini API** (AI Studio) | Sinyal LLM, saran judul, terjemahan EN→ID | FR-011, FR-016 | Wajib untuk Sinyal LLM & terjemahan |
 | INT-06 OAuth 2.0 per platform | Google, TikTok, Meta | Izin posting ke akun Pengguna | FR-019 | Opsional (hanya mode `auto`) |
 | INT-07 Unggah otomatis YouTube | YouTube Data API v3 (`videos.insert`) | Unggah Klip | FR-020 | Opsional (F-11, Could) |
 | INT-10 Unggah otomatis TikTok | TikTok Content Posting API (Direct Post) | Unggah Klip | FR-020 | Opsional (F-12, Could) |
@@ -108,6 +108,7 @@ Pilihan final ditentukan dengan uji A/B pada 3 sampel stream (Indo gaming, Indo 
 - **Idempotensi:** hasil disimpan di `highlight_windows`; jendela `done` tidak dinilai ulang saat `rescore`. Terjemahan di-cache di `clips.translated_lines` (`force=true` untuk ulang).
 - **Biaya & kuota:** per token input/output; cek harga terbaru di situs penyedia. Kontrol: pra-seleksi BR-003 (≤ 120 jendela/jam), transkrip jendela dipangkas ≤ 1.500 token, `max_tokens` output 300.
 - **Fallback:** tanpa LLM (key kosong/gagal) → skor memakai Audio + Chat saja ("skor parsial"), judul default `"{Kanal} - {mm:ss}"`, terjemahan tidak tersedia.
+- **Alternatif Google Gemini API (`gemini`):** memakai REST API `v1beta` (`generativelanguage.googleapis.com`) lewat header `x-goog-api-key` (tidak pernah memakai query `?key=`). Memanggil `POST /v1beta/models/{model}:generateContent` dengan `system_instruction` dan `generationConfig` (`responseMimeType = "application/json"`, `responseSchema` subset OpenAPI uppercase tanpa `additionalProperties`), melewati bagian `thought: true` pada respons model berpikir, memakai paralel maks. 2 untuk `judge_highlight` serta menghormati header `Retry-After` pada HTTP 429, dan memeriksa koneksi API key via `GET /v1beta/models?pageSize=1`.
 
 ### Pola umum unggah otomatis (berlaku untuk INT-07, INT-10, INT-11, INT-12)
 Semua adapter mengimplementasikan antarmuka `Publisher` (04-arsitektur.md ADR-008):
@@ -237,6 +238,7 @@ Klipin tidak menampilkan harga; dialog konfirmasi pemakaian dan Pengaturan hanya
 | Deepgram | https://deepgram.com/pricing |
 | AssemblyAI | https://www.assemblyai.com/pricing |
 | Anthropic (Claude API) | https://claude.com/pricing#api |
+| Google Gemini (AI Studio) | https://ai.google.dev/pricing |
 
 ## Keputusan implementasi (disetujui pemilik 2026-11-21 & 2026-11-22)
 Keputusan yang diambil saat implementasi karena spesifikasi belum merinci; nomor K-xx sama dengan riwayat di `docs/CATATAN-SESI.md`.
@@ -250,6 +252,7 @@ Keputusan yang diambil saat implementasi karena spesifikasi belum merinci; nomor
 - **K-33** `HighlightJudge` (`providers/llm/`): SDK resmi `anthropic` 2.x, `messages.create` + `output_config.format` (JSON schema tanpa batas angka; batas dicek Pydantic: skor 0–100, kategori enum, `reason` ≤ 200, `title` ≤ 100 karakter); `max_tokens` 300 dan `effort: low` (kontrol biaya INT-05) — **risiko**: model yang thinking-nya selalu aktif bisa terpotong di 300 token (dianggap `invalid` lalu dicoba ulang 1×); perlu dicek dengan panggilan sungguhan (butuh izin biaya). `max_tokens` terpotong → `invalid`; `refusal` → `failed` tanpa coba ulang; 429/5xx/529/jaringan → 3× backoff 2/4/8 + jitter (retry SDK dimatikan); 400/401/403/404 → `JudgeUnavailable` (seluruh Job memakai skor parsial, sesuai Fallback INT-05). Tanpa API key LLM atau tanpa `llm_models.judge_highlight` → `JudgeUnavailable` (bukan gagal Job). Tes koneksi Anthropic: `GET /v1/models?limit=1` (tanpa biaya token). Prompt: transkrip dipangkas 6.000 karakter (±1.500 token); "±90 detik" ditafsirkan pemanggil (T-039). Server-side `fallbacks` tidak dipakai karena model dipilih Pengguna. Dependensi baru: `anthropic` _(kode: `providers/llm/`)_
 - **K-39** Terjemahan EN→ID: `AnthropicTranslator` memakai `max_tokens=1024`, `effort=low`, timeout `20s`, maks. 2 percobaan per request sinkron (`backoff=1s + jitter 0,25s` agar total di bawah batas 45 dtk), dengan indeks baris `0..N-1` wajib utuh agar memetakan 1:1 ke timestamp `source_lines`; respons terjemahan juga menyertakan `mode="sentence"` dan `warnings`; bila API key/model belum diisi (`409 SECRET_MISSING`) atau gagal setelah 2 percobaan (`502 UPSTREAM_ERROR`), `clips.subtitle_language` yang terlanjur `"id"` dikembalikan ke `"source"` secara atomik; saat sukses pada Klip `rendered`/`render_failed`, status beralih ke `approved` (`needs_rerender=true`) _(kode: `providers/llm/anthropic_translate.py`, `subtitles/translate.py`, `api/routes/clips.py`)_
 - **K-52** Draf caption per platform: `AnthropicCaptionWriter` memakai `max_tokens=1024`, `effort=low`, timeout `25s`, maks. 2 percobaan, skema JSON dinamis per platform yang diminta, serta validasi 3-8 hashtag berawalan `#` dan batas panjang per platform (`CAPTION_MAX_CHARS`, YouTube `TITLE_MAX_CHARS=100` tanpa `<`/`>`); `POST /api/v1/clips/{id}/captions` memakai transkrip efektif dari `build_subtitles` (mengikuti Bahasa Tampil Klip), memanfaatkan cache `clips.caption_drafts` tanpa menimpa draf `edited=true` kecuali `force=true`, dan saat API key/model kosong atau LLM gagal mengembalikan `200` dengan template bawaan + `warning: "Draf otomatis tidak tersedia."` tanpa meracuni cache; P-08 mengisi draf otomatis saat platform dicentang, menyimpan edit ke `PATCH /api/v1/clips/{id}/captions` (debounce 600 ms), dan menyediakan tombol `"Buat ulang draf"` (`force=true`); fixture `anthropic_captions_success.json` & `anthropic_captions_invalid.json` ditambahkan ke `tests/fixtures/providers/` _(kode: `providers/llm/anthropic_captions.py`, `providers/llm/fake.py`, `publishing/captions.py`, `api/routes/uploads.py`, `UploadDialog.tsx`)_
+- **K-55** Adapter LLM Google Gemini API (`gemini`): memakai `httpx` ke REST API `v1beta` lewat header `x-goog-api-key` (bukan query `?key=`); mendukung `GeminiJudge` (`max_parallel=2`, `maxOutputTokens=2048`, backoff `2/5/10` dtk + `Retry-After` maks. `30s`), `GeminiTranslator` (`maxOutputTokens=4096`), `GeminiCaptionWriter` (`maxOutputTokens=4096`), serta `test_key` via `GET /v1beta/models?pageSize=1`; mengonversi skema JSON ke `responseSchema` uppercase tanpa `additionalProperties`, melewati part `thought: true`, menoleransi pagar markdown JSON, memakai ulang `parse_translation_text`/`parse_captions_text`, menyamarkan key `AIza...` di `logging.py`, menambahkan `pricing_links["gemini"]`, serta mengaktifkan dropdown `llm_provider` (`anthropic` | `gemini`) di P-07 Pengaturan _(kode: `providers/llm/gemini.py`, `providers/llm/__init__.py`, `providers/connection.py`, `api/schemas/settings.py`, `config.py`, `usage.py`, `logging.py`, `frontend/src/api/settings.ts`, `P07Pengaturan.tsx`)_
 
 ## Asumsi & Pertanyaan Terbuka
 - [ASUMSI] Deepgram dipilih sebagai default karena request sinkron cocok dengan checkpoint per chunk; keputusan bisa dibalik setelah uji A/B kualitas Bahasa Indonesia (09-testing.md).
@@ -285,6 +288,7 @@ Keputusan yang diambil saat implementasi karena spesifikasi belum merinci; nomor
 ## Riwayat Perubahan
 | Versi | Tanggal | Perubahan |
 |---|---|---|
+| 2.6 | 2026-11-22 | Keputusan implementasi K-55: tambah adapter Google Gemini API (AI Studio v1beta) untuk INT-05 dan tautan harga resmi |
 | 2.5 | 2026-11-22 | Keputusan implementasi disetujui pemilik (K-39, K-52): adapter terjemahan Anthropic EN->ID dan draf caption per platform |
 | 2.4 | 2026-11-21 | Keputusan implementasi disetujui pemilik (K-11, K-12, K-15, K-21, K-23, K-24, K-33): penyaringan URL yt-dlp, perkiraan ukuran, kata reaksi, antarmuka Transcriber, detail adapter Deepgram/AssemblyAI/Anthropic |
 | 1.0 | 2026-11-20 | Draf awal |

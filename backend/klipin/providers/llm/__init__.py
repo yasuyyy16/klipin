@@ -84,6 +84,10 @@ def get_judge(engine: Engine) -> HighlightJudge:
         from klipin.providers.llm.anthropic_judge import AnthropicJudge
 
         return AnthropicJudge(key, model)
+    if provider == "gemini":
+        from klipin.providers.llm.gemini import GeminiJudge
+
+        return GeminiJudge(key, model)
     raise JudgeUnavailable(f"Penyedia LLM {provider} belum tersedia di versi ini.")
 
 
@@ -104,6 +108,10 @@ def get_translator(engine: Engine) -> Translator:
         from klipin.providers.llm.anthropic_translate import AnthropicTranslator
 
         return AnthropicTranslator(key, model)
+    if provider == "gemini":
+        from klipin.providers.llm.gemini import GeminiTranslator
+
+        return GeminiTranslator(key, model)
     raise TranslatorUnavailable(f"Penyedia LLM {provider} belum tersedia di versi ini.")
 
 
@@ -124,17 +132,22 @@ def get_caption_writer(engine: Engine) -> CaptionWriter:
         from klipin.providers.llm.anthropic_captions import AnthropicCaptionWriter
 
         return AnthropicCaptionWriter(key, model)
+    if provider == "gemini":
+        from klipin.providers.llm.gemini import GeminiCaptionWriter
+
+        return GeminiCaptionWriter(key, model)
     raise CaptionWriterUnavailable(f"Penyedia LLM {provider} belum tersedia di versi ini.")
 
 
 def judge_all(judge: HighlightJudge, windows: Sequence[WindowInput], *,
               should_cancel: Callable[[], bool] | None = None,
               on_result: Callable[[WindowInput, JudgeResult], None] | None = None,
-              parallel: int = PARALLEL) -> dict[int, JudgeResult]:
+              parallel: int | None = None) -> dict[int, JudgeResult]:
     """Nilai semua jendela, maks. `parallel` permintaan sekaligus. `JudgeUnavailable` dan
     `JobCancelled` dari satu jendela diteruskan ke pemanggil (sisa antrean dibatalkan)."""
+    workers = parallel if parallel is not None else getattr(judge, "max_parallel", PARALLEL)
     results: dict[int, JudgeResult] = {}
-    with ThreadPoolExecutor(max_workers=parallel, thread_name_prefix="judge") as pool:
+    with ThreadPoolExecutor(max_workers=workers, thread_name_prefix="judge") as pool:
         futures = {pool.submit(judge.judge, w, should_cancel=should_cancel): w for w in windows}
         try:
             for future, window in futures.items():

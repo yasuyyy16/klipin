@@ -22,7 +22,7 @@ class Config(BaseSettings):
     klipin_ffmpeg_path: Path | None = None
     klipin_max_heavy_jobs: int = Field(1, ge=1)
     klipin_transcriber: Literal["deepgram", "assemblyai"] = "deepgram"
-    klipin_llm_provider: Literal["anthropic"] = "anthropic"
+    klipin_llm_provider: Literal["anthropic", "gemini"] = "anthropic"
     transcriber_api_key: SecretStr | None = None
     llm_api_key: SecretStr | None = None
     google_oauth_client_id: str | None = None

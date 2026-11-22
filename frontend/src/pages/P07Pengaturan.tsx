@@ -236,17 +236,19 @@ function TabApi({ s }: { s: Settings }) {
               </select>
             )}
           </Field>
-          <Field label="Penyedia LLM">
+          <Field label="Penyedia LLM" error={errors.llm_provider}>
             {(p) => (
-              <select {...p} className={inputClass} value={form.llm_provider} disabled>
+              <select {...p} className={inputClass} value={form.llm_provider}
+                onChange={(e) => setForm((f) => ({ ...f, llm_provider: e.target.value as Settings["llm_provider"] }))}>
                 <option value="anthropic">Anthropic Claude</option>
+                <option value="gemini">Google Gemini (AI Studio)</option>
               </select>
             )}
           </Field>
         </div>
         <fieldset className="space-y-3">
           <legend className="font-medium">Model LLM per tugas</legend>
-          <p className="text-xs text-muted">Isi nama model dari konsol penyedia. Kosongkan jika belum dipilih.</p>
+          <p className="text-xs text-muted">Isi nama model dari konsol penyedia yang dipilih (klik Simpan setelah mengganti penyedia sebelum Tes koneksi). Kosongkan jika belum dipilih.</p>
           <div className="grid gap-5 sm:grid-cols-3">
             {([
               ["judge_highlight", "Menilai highlight"],
@@ -283,7 +285,7 @@ function TabApi({ s }: { s: Settings }) {
         <p className="text-xs text-muted">
           Batas durasi tetap berlaku walau konfirmasi dimatikan. Klipin tidak menampilkan harga;{" "}
           cek halaman harga:{" "}
-          {[["Deepgram", "deepgram"], ["AssemblyAI", "assemblyai"], ["Anthropic", "anthropic"]].map(([label, k], i) => (
+          {[["Deepgram", "deepgram"], ["AssemblyAI", "assemblyai"], ["Anthropic", "anthropic"], ["Google Gemini", "gemini"]].map(([label, k], i) => (
             <span key={k}>
               {i > 0 && " · "}
               <a href={s.pricing_links[k]} target="_blank" rel="noreferrer" className="text-text underline">{label}</a>

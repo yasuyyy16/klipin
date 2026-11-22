@@ -75,6 +75,7 @@ def test_rule_messages(api, payload, field, message):
     {"score_min_threshold": 101},
     {"max_heavy_jobs": 0},
     {"transcriber_provider": "whisper"},
+    {"llm_provider": "openai"},
     {"upload_platforms_enabled": ["youtube", "twitter"]},
     {"manual_upload_urls": {"tiktok": "http://tiktok.com/upload"}},
     {"output_dir": "   "},
@@ -84,6 +85,14 @@ def test_rule_messages(api, payload, field, message):
 ])
 def test_invalid_patch_rejected(api, payload):
     assert error(api.patch("/api/v1/settings", json=payload))["code"] == "VALIDATION_ERROR"
+
+
+def test_patch_llm_provider_gemini_and_pricing_link(api):
+    resp = api.patch("/api/v1/settings", json={"llm_provider": "gemini"})
+    assert resp.status_code == 200
+    body = resp.json()
+    assert body["llm_provider"] == "gemini"
+    assert body["pricing_links"]["gemini"] == "https://ai.google.dev/pricing"
 
 
 def test_output_dir_absolute_kept(api, tmp_path):
