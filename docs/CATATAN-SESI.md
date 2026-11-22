@@ -4,14 +4,14 @@ Dibaca agent sebelum melanjutkan task di device mana pun. Riwayat percakapan dan
 tidak ikut ter-clone, jadi semua yang penting dicatat di sini. Spesifikasi di `docs/spec/`
 tetap sumber kebenaran; file ini hanya mencatat hal yang belum (atau tidak) masuk ke sana.
 
-Terakhir diperbarui: 2026-11-22, setelah T-059.
+Terakhir diperbarui: 2026-11-22, setelah T-060 (Windows 11 + README).
 
 ## Posisi kerja
 
-- Fase 0 (T-001–T-007), Fase 1 (T-008–T-020), Fase 2 MVP-1 (T-021–T-050, T-063), Fase 3 MVP-2 (T-051–T-056), serta T-057, T-058, dan T-059 (Fase 4) selesai; Checkpoint 0, 1, 2, dan 3 lulus.
-- Task berikutnya: **T-060** (Smoke test manual Windows 11 + macOS & README instalasi pengguna).
+- Fase 0 (T-001–T-007), Fase 1 (T-008–T-020), Fase 2 MVP-1 (T-021–T-050, T-063), Fase 3 MVP-2 (T-051–T-056), serta T-057, T-058, T-059, dan parsial T-060 (`klipin doctor` Windows 11 + `README.md`) selesai; Checkpoint 0, 1, 2, dan 3 lulus.
+- Sisa Fase 4 yang menunggu perangkat/API/penilaian pemilik: **T-060** (smoke test manual macOS), **T-061** (A/B transkripsi nyata Deepgram vs AssemblyAI pada Set Evaluasi), dan **T-062** (evaluasi kualitas 09-testing.md §4.2 & pengukuran area aman subtitle).
 - Satu commit per task, format `T-0xx: ringkasan`. CI GitHub Actions (ubuntu + windows) wajib hijau.
-- Tes: `KLIPIN_PROVIDERS=fake uv run pytest` (497 tes setelah T-059); frontend `pnpm lint && pnpm build && pnpm test:e2e`.
+- Tes: `KLIPIN_PROVIDERS=fake uv run pytest` (496 tes setelah T-059); frontend `pnpm lint && pnpm build && pnpm test:e2e`.
 
 ## Keputusan di luar spesifikasi
 
