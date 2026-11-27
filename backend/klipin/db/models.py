@@ -197,8 +197,73 @@ class Clip(Base):
     rendered_at: Mapped[str | None] = mapped_column(Text)
     render_error: Mapped[str | None] = mapped_column(Text)
     render_manifest: Mapped[Any] = mapped_column(JsonText, nullable=True)
+    source_volume_pct: Mapped[int] = mapped_column(
+        Integer, nullable=False, server_default=text("100"))
+    segments: Mapped[Any] = mapped_column(JsonText, nullable=True)
+    cut_ms: Mapped[int] = mapped_column(Integer, nullable=False, server_default=text("0"))
     created_at: Mapped[str] = created()
     updated_at: Mapped[str] = updated()
+
+
+class MediaAsset(Base):
+    """File milik Pengguna untuk diedit ke Klip (FR-028); disimpan di `{KLIPIN_HOME}/assets/`."""
+
+    __tablename__ = "media_assets"
+    id: Mapped[int] = pk()
+    kind: Mapped[str] = mapped_column(Text, nullable=False)
+    name: Mapped[str] = mapped_column(Text, nullable=False)
+    ext: Mapped[str] = mapped_column(Text, nullable=False)
+    size_bytes: Mapped[int] = mapped_column(Integer, nullable=False)
+    duration_ms: Mapped[int | None] = mapped_column(Integer)
+    width: Mapped[int | None] = mapped_column(Integer)
+    height: Mapped[int | None] = mapped_column(Integer)
+    has_audio: Mapped[int] = flag()
+    created_at: Mapped[str] = created()
+
+
+class ClipLayer(Base):
+    __tablename__ = "clip_layers"
+    __table_args__ = (
+        Index("ix_layers_clip", "clip_id", "sort_order"),
+        Index("ix_layers_asset", "asset_id"),
+        Index("ux_layers_bumper", "clip_id", "role", unique=True,
+              sqlite_where=text("role IN ('intro','outro')")),
+    )
+    id: Mapped[int] = pk()
+    clip_id: Mapped[int] = fk("clips.id", "CASCADE", nullable=False)
+    asset_id: Mapped[int] = fk("media_assets.id", "RESTRICT", nullable=False)
+    role: Mapped[str] = mapped_column(Text, nullable=False)
+    sort_order: Mapped[int] = mapped_column(Integer, nullable=False)
+    start_ms: Mapped[int] = mapped_column(Integer, nullable=False, server_default=text("0"))
+    duration_ms: Mapped[int | None] = mapped_column(Integer)
+    trim_start_ms: Mapped[int] = mapped_column(Integer, nullable=False, server_default=text("0"))
+    fit: Mapped[str] = mapped_column(Text, nullable=False, server_default=text("'box'"))
+    x_pct: Mapped[float] = mapped_column(REAL, nullable=False, server_default=text("50"))
+    y_pct: Mapped[float] = mapped_column(REAL, nullable=False, server_default=text("50"))
+    width_pct: Mapped[float] = mapped_column(REAL, nullable=False, server_default=text("40"))
+    volume_pct: Mapped[int] = mapped_column(Integer, nullable=False, server_default=text("100"))
+    loop: Mapped[int] = flag()
+
+
+class ClipText(Base):
+    """Teks bebas di atas video Klip (FR-029); waktu = waktu hasil, seperti lapisan."""
+
+    __tablename__ = "clip_texts"
+    __table_args__ = (Index("ix_texts_clip", "clip_id", "sort_order"),)
+    id: Mapped[int] = pk()
+    clip_id: Mapped[int] = fk("clips.id", "CASCADE", nullable=False)
+    sort_order: Mapped[int] = mapped_column(Integer, nullable=False)
+    start_ms: Mapped[int] = mapped_column(Integer, nullable=False, server_default=text("0"))
+    duration_ms: Mapped[int] = mapped_column(Integer, nullable=False)
+    x_pct: Mapped[float] = mapped_column(REAL, nullable=False, server_default=text("50"))
+    y_pct: Mapped[float] = mapped_column(REAL, nullable=False, server_default=text("20"))
+    font_size: Mapped[int] = mapped_column(Integer, nullable=False, server_default=text("80"))
+    color: Mapped[str] = mapped_column(Text, nullable=False, server_default=text("'#FFFFFF'"))
+    outline_color: Mapped[str] = mapped_column(Text, nullable=False,
+                                               server_default=text("'#000000'"))
+    outline_width: Mapped[int] = mapped_column(Integer, nullable=False, server_default=text("4"))
+    # terakhir: nama `text` menutupi fungsi `text()` untuk baris sesudahnya di badan kelas
+    text: Mapped[str] = mapped_column(Text, nullable=False)
 
 
 class UploadAccount(Base):

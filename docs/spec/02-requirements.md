@@ -1,5 +1,5 @@
 # Spesifikasi Kebutuhan: Klipin
-> Versi 1.4 · 2026-11-22 · Status: Draf · Dokumen terkait: 01-prd.md, 07-integrasi.md
+> Versi 1.9 · 2026-11-27 · Status: Draf · Dokumen terkait: 01-prd.md, 07-integrasi.md
 
 ## 1. Kebutuhan Fungsional
 Semua FR dijalankan oleh peran **Pengguna** (satu-satunya peran). Istilah mengikuti Kamus Istilah di 01-prd.md.
@@ -38,10 +38,10 @@ Semua FR dijalankan oleh peran **Pengguna** (satu-satunya peran). Istilah mengik
 ### FR-004 Penanda Live
 - **Fitur/Story:** F-03, US-003, US-004
 - **Peran:** Pengguna
-- **Deskripsi:** Saat merekam, Pengguna dapat (a) menekan "Tandai Mulai" lalu "Tandai Selesai", atau (b) menekan "Klip N detik terakhir" (N default 60, bisa diatur 15–90). Setiap aksi membuat Penanda Live dan langsung membuat Klip berstatus `candidate` (`origin = live_marker`) yang bisa direview sebelum stream selesai, memakai potongan dari segmen yang sudah terekam.
+- **Deskripsi:** Saat merekam, Pengguna dapat (a) menekan "Tandai Mulai" lalu "Tandai Selesai", atau (b) menekan "Klip N detik terakhir" (N default 60, bisa diatur 15–180). Setiap aksi membuat Penanda Live dan langsung membuat Klip berstatus `candidate` (`origin = live_marker`) yang bisa direview sebelum stream selesai, memakai potongan dari segmen yang sudah terekam.
 - **Kriteria penerimaan:**
   - [ ] Given rekaman berjalan ≥ 60 detik, when Pengguna menekan "Klip 60 detik terakhir", then Penanda Live dibuat dengan rentang [waktu_sekarang − 60 detik, waktu_sekarang] menurut timeline rekaman, dan Kandidat Klip muncul di daftar dalam ≤ 2 menit (termasuk transkripsi potongan tersebut).
-  - [ ] Given "Tandai Mulai" ditekan, when "Tandai Selesai" ditekan > 90 detik kemudian, then Klip tetap dibuat, diberi peringatan "Durasi melebihi 90 detik", dan wajib di-trim sebelum disetujui (BR-004).
+  - [ ] Given "Tandai Mulai" ditekan, when "Tandai Selesai" ditekan > 3 menit kemudian, then Klip tetap dibuat, diberi peringatan "Durasi melebihi 3 menit", dan wajib di-trim sebelum disetujui (BR-004).
   - [ ] Given rekaman baru berjalan 20 detik, when "Klip 60 detik terakhir" ditekan, then rentang dipotong menjadi [0, 20 detik] dan tampil info "Rekaman baru 20 detik".
 
 ### Transkripsi & Layout
@@ -266,13 +266,40 @@ Semua FR dijalankan oleh peran **Pengguna** (satu-satunya peran). Istilah mengik
   - [ ] Given LLM gagal atau API key kosong, when dialog dibuka, then draf terisi template default `"{judul Klip} | Klip dari {Kanal}"` dengan pesan "Draf otomatis tidak tersedia."
   - [ ] Given Pengguna mengedit caption lalu menutup dialog, when dialog dibuka lagi, then hasil edit tetap ada (tidak ditimpa draf baru).
 
+### FR-028 Edit berlapis (file milik Pengguna)
+- **Deskripsi:** Pengguna mengunggah file ke pustaka (dipakai ulang antar Klip), lalu memasangnya ke Klip sebagai lapisan dengan peran `overlay` (gambar/video di atas Klip), `audio` (musik/efek suara), `intro`, atau `outro`. Waktu lapisan relatif terhadap awal Klip. Lapisan `overlay` punya posisi, ukuran, atau "penuhi layar"; urutan daftar = urutan tumpukan. Subtitle selalu di atas lapisan. Volume suara asli dan tiap lapisan 0–200%.
+- **Batas:** gambar PNG/JPG/WebP ≤ 20 MB; audio MP3/M4A/AAC/WAV/OGG/FLAC ≤ 100 MB; video MP4/MOV/WebM/MKV ≤ 500 MB; ≤ 20 lapisan per Klip; maksimal satu `intro` dan satu `outro`, masing-masing ≤ 15 detik (gambar default 3 detik).
+- **Aturan:** durasi BR-004 tetap berlaku untuk rentang Klip; intro & outro menambah durasi hasil render. Intro/outro disambung hanya pada render final, dan waktu di `.srt` digeser sepanjang intro. Mengubah lapisan Klip `rendered`/`render_failed` mengembalikannya ke `approved`; Klip `rendering` terkunci. Tanpa lapisan dan volume asli 100%, perintah render & Manifest Render sama seperti sebelumnya.
+- **Kriteria penerimaan:**
+  - [ ] Given file yang isinya tidak cocok dengan ekstensinya (mis. playlist bernama `.mp4`), when diunggah, then ditolak dan tidak ada file tersisa.
+  - [ ] Given file masih dipakai Klip, when dihapus dari pustaka, then ditolak `409` dengan jumlah Klip.
+  - [ ] Given Klip berlapis disetujui, when dirender, then overlay & suara muncul pada waktunya dan durasi hasil = intro + Klip + outro.
+
+### FR-029 Editor timeline
+- **Deskripsi:** Klip terpilih diedit di timeline (jalur Teks, Subtitle, Overlay, Video, Audio). Video utama adalah daftar potongan video sumber dalam urutan tampil: bisa **dipotong** di garis waktu, potongan **dihapus**, **diseret** untuk mengubah urutan, ujungnya **ditarik** untuk memendekkan atau melebarkan lagi dari video sumber, diberi **kecepatan** 0,5x–2x (nada suara tetap), dan diberi **transisi** fade hitam/putih ke potongan berikutnya. **Teks bebas** (judul/keterangan) ditambahkan di jalur Teks, diatur isi, ukuran, warna, dan outline-nya, lalu diseret di pratinjau untuk posisinya. Balok lapisan (FR-028) bisa digeser, ditarik ujungnya, dipotong, dan dihapus; file pustaka bisa diseret ke timeline. Tersedia Urungkan/Ulangi, magnet (menempel ke tepi balok & garis waktu), dan zoom. Perubahan tersimpan otomatis.
+- **Aturan:** waktu lapisan mengacu ke durasi **hasil**. Saat video utama berubah, lapisan tetap menempel pada momen yang sama; lapisan yang mulai di detik 0 tetap di 0. Render, `.srt`, pratinjau 5 detik, dan pratinjau langsung melewati bagian yang dibuang; subtitle kata di bagian terbuang ikut hilang. Mengubah awal/akhir Klip lewat trimmer membuang potongan di luar rentang. Durasi: BR-004. Maksimal 50 potongan, masing-masing ≥ 0,2 detik; satu bagian video sumber tidak boleh dipakai dua kali. Transisi 500 ms (separuh di tiap sisi sambungan) tidak mengubah durasi dan hanya memudarkan video utama, bukan lapisan, subtitle, atau teks. Maksimal 20 teks per Klip, 1–200 karakter; teks memakai waktu hasil seperti lapisan. Intro/outro tidak bisa dipotong.
+- **Kriteria penerimaan:**
+  - [ ] Given video utama dipotong dan bagian tengah dihapus, when dirender, then gambar dan suara bagian itu tidak ada, keduanya tetap sinkron, dan waktu `.srt` bergeser.
+  - [ ] Given Klip disetujui, when edit membuat hasil < 15 detik, then ditolak.
+  - [ ] Given sebuah edit, when ditekan Urungkan, then keadaan sebelumnya kembali dan tersimpan.
+  - [ ] Given potongan B diseret ke depan potongan A, when dirender, then gambar, suara, dan subtitle B muncul lebih dulu.
+  - [ ] Given potongan diberi kecepatan 2x dan fade hitam, when dirender, then durasinya setengah, nada suara tetap, dan layar gelap tepat di sambungan.
+  - [ ] Given teks bebas di 2–6 detik, when dirender, then teks hanya tampil di rentang itu, di posisi dan ukuran yang sama dengan pratinjau.
+
+- **K-74** (disetujui pemilik 2026-11-27) Gambar mini file pustaka (FR-028): frame video & gelombang suara dibuat server (06-api.md), cache gelombang ikut terhapus bersama file; pustaka dan balok lapisan di timeline menampilkan isi file sesuai `trim_start_ms` & `loop`.
+- **K-75** (disetujui pemilik 2026-11-27) Susun ulang potongan: `clips.segments` = urutan tampil, sumber tidak boleh dipakai dua kali; `clips.start_ms`/`end_ms` = batas sumber. Baris subtitle yang melintasi sambungan dipecah per potongan. Lapisan & teks tetap di waktu hasilnya saat urutan berubah. Seret potongan = pindah urutan, klik = pindah garis waktu; pratinjau memutar sesuai urutan dan mulai dari potongan pertama.
+- **K-76** (disetujui pemilik 2026-11-27) Teks bebas: tabel `clip_texts` (05-database.md), dirender libass di file ASS yang sama dengan subtitle (Layer 1, Montserrat, bungkus 908 px) walau subtitle dimatikan; pratinjau memakai rumus K-73 (08-ui-ux.md). Teks berisi spasi saja diterima (sedang diketik ulang) tetapi tidak dirender.
+- **K-77** (disetujui pemilik 2026-11-27) Kecepatan 0,5x–2x: render `setpts` + `atempo` (panjang audio dipaksa sama dengan video), pratinjau `playbackRate` per potongan. Durasi hasil bisa lebih panjang dari bahan, jadi `cut_ms` boleh negatif dan batas 15 detik dihitung dari durasi hasil (migrasi `0009`).
+- **K-78** (disetujui pemilik 2026-11-27) Transisi `fade_black`/`fade_white` di ujung potongan (crossfade tidak dibuat karena mengubah durasi). Render `fade` + `afade` pada video utama sebelum lapisan; pratinjau memakai lapisan warna dengan rumus yang sama. Potongan terakhir tidak bisa diberi transisi.
+- **K-71** (disetujui pemilik 2026-11-27) BR-004 dilonggarkan. Pratinjau jalur wajah IRL/Podcast (`GET /clips/{id}/crop-path`) hanya dihitung bila rentang sumber ≤ 3 menit, karena berjalan di dalam request (±1/3 durasi video); selebihnya respons memuat `too_long: true` dan render tetap mengikuti wajah. Terjemahan dikirim per 20 baris. Rincian Klip memuat `untranscribed_ms` (bagian terpakai tanpa transkrip) dan editor menawarkan "Lengkapi transkrip"; menjadwalkan transkripsi mengembalikan Klip `rendered`/`render_failed` ke `approved`.
+
 ## 2. Aturan Bisnis
 | ID | Aturan | Berlaku di |
 |---|---|---|
 | BR-001 | Skor Highlight = 100 × (w_audio × Sinyal Audio + w_chat × Sinyal Chat + w_llm × Sinyal LLM/100). Bobot default w_audio = 0,30, w_chat = 0,20, w_llm = 0,50; total wajib 1,00 | FR-012, FR-021 |
 | BR-002 | Jika Sinyal Chat tidak tersedia, w_chat dibagi ke w_audio dan w_llm secara proporsional. Jika Sinyal LLM null untuk satu jendela, skor jendela memakai Sinyal yang tersedia saja dan diberi tanda "skor parsial" | FR-010, FR-011, FR-012 |
 | BR-003 | Pra-seleksi LLM: hanya jendela 60 detik (geser 30 detik) dengan (0,6 × Audio + 0,4 × Chat) di persentil ≥ 80, ditambah sampel acak 5% jendela lain, maks. 120 jendela per jam stream, yang dikirim ke LLM | FR-011 |
-| BR-004 | Durasi Klip 15–90 detik. Rentang di luar batas dikoreksi otomatis untuk `origin = auto` atau wajib di-trim Pengguna sebelum `approved` untuk `origin = live_marker`/`manual` | FR-004, FR-011, FR-012, FR-014, FR-015 |
+| BR-004 | Durasi **hasil** Klip (setelah potongan & kecepatan, FR-029) 15 detik–3 menit dan **rentang video sumber** (awal paling kecil s.d. akhir paling besar, apa pun urutan potongannya) ≤ 10 menit. Kandidat `origin = auto` tetap 15–90 detik; rentang di luar itu dikoreksi otomatis. Klip lain wajib memenuhi batas sebelum `approved`; selagi `candidate`/`rejected` hasil boleh melebihi 3 menit. Intro & outro (FR-028) menambah durasi file di luar batas ini | FR-004, FR-011, FR-012, FR-014, FR-015, FR-029 |
 | BR-005 | Kandidat Klip `origin = auto` dalam satu Stream Sumber tidak boleh tumpang tindih > 5 detik; jika bentrok, yang skornya lebih tinggi dipertahankan | FR-012 |
 | BR-006 | Jumlah Kandidat Klip `origin = auto` = min(20, maks(3, ceil(durasi_jam × 5))), hanya jendela dengan Skor Highlight ≥ 40 | FR-012 |
 | BR-007 | Hanya Klip `approved` (atau `render_failed`) yang boleh dirender; hanya Klip `rendered` yang boleh diunggah, baik manual maupun otomatis | FR-018, FR-020, FR-025 |
@@ -289,8 +316,8 @@ Semua FR dijalankan oleh peran **Pengguna** (satu-satunya peran). Istilah mengik
 |---|---|---|
 | URL Impor | Wajib; domain `youtube.com`, `youtu.be`, atau `kick.com`; dapat di-resolve yt-dlp | "URL tidak dikenali. Gunakan link VOD YouTube atau Kick." |
 | File lokal | Ekstensi mp4/mkv/mov/webm; ada trek video dan audio; ≤ 20 GB | "Format tidak didukung atau file tidak memiliki audio." |
-| Durasi "Klip N detik terakhir" | Bilangan bulat 15–90 | "Pilih durasi antara 15 dan 90 detik." |
-| Rentang Klip | `start_ms` < `end_ms`; durasi 15–90 detik saat disetujui; dalam durasi Stream Sumber | "Durasi klip harus 15–90 detik." |
+| Durasi "Klip N detik terakhir" | Bilangan bulat 15–180 | "Pilih durasi antara 15 dan 180 detik." |
+| Rentang Klip | `start_ms` < `end_ms`; saat disetujui hasil 15 detik–3 menit dan rentang sumber ≤ 10 menit; dalam durasi Stream Sumber | "Durasi klip harus 15 detik–3 menit, dengan bahan video sumber maksimal 10 menit." |
 | Region Cam | x, y, lebar, tinggi di 0–1; lebar & tinggi ≥ 0,05; x+lebar ≤ 1; y+tinggi ≤ 1 | "Area kamera di luar frame atau terlalu kecil." |
 | Judul unggahan (YouTube) | Wajib untuk platform `youtube`; 1–100 karakter; tanpa karakter `<` `>` | "Judul wajib 1–100 karakter." |
 | Caption/deskripsi unggahan | Panjang maksimum sesuai batas platform di konfigurasi adapter (07-integrasi.md); default batas aman 2.000 karakter jika belum dikonfirmasi | "Caption melebihi batas {Platform} ({n} karakter)." |
@@ -335,6 +362,8 @@ Semua FR dijalankan oleh peran **Pengguna** (satu-satunya peran). Istilah mengik
 | F-12 Unggah otomatis TikTok, Instagram, Facebook | US-016 | FR-019, FR-020 |
 | F-16 Mode Unggah & unggah manual | US-017, US-018 | FR-025, FR-026 |
 | F-17 Caption per platform | US-019 | FR-027 |
+| F-18 Edit berlapis | (permintaan pemilik) | FR-028 |
+| F-19 Editor timeline | (permintaan pemilik) | FR-029 |
 | F-13 Pengaturan & perkiraan pemakaian | US-014 | FR-021, FR-022 |
 | F-14 Manajemen penyimpanan | — | FR-024 |
 | F-15 Pemantauan Job | US-015 | FR-023 |
@@ -346,6 +375,8 @@ Keputusan yang diambil saat implementasi karena spesifikasi belum merinci; nomor
 - **K-31** (angka dikalibrasi ulang di T-062) Sinyal Chat: ember 10 dtk setelah digeser mundur `chat_delay_ms` (offset < 0 diabaikan); bobot reaksi 1,5× dihitung ulang dari teks dengan `chat_reaction_words` saat skor (kolom `is_reaction` hanya hasil impor); rasio terhadap median ember ±150 dtk dengan lantai 1 pesan; sinyal = (rasio − 1)/4 dibatasi 0–1 (5× median = 1); sinyal jendela = ember tertinggi yang beririsan. BR-002 (`highlight/scoring.py`): tanpa chat → `w_chat` dibagi proporsional ke audio & LLM; LLM null → bobot audio+chat dinormalkan ulang dan `partial = true`; skor dibulatkan ke integer 0–100. Pembaca Pengaturan lewat Connection: `app_settings.value` _(kode: `highlight/chat_signal.py`, `highlight/scoring.py`)_
 - **K-32** Pra-seleksi BR-003 (`highlight/preselect.py`): jendela terakhir dipotong di akhir rentang, jendela < 15 dtk tidak dibuat (kecuali stream sangat pendek: 1 jendela); tanpa chat skor pra-seleksi = Audio saja; persentil 80 inklusif (nilai sama → ikut); sampel acak 5% = ceil(5% × sisa) dengan seed id Stream Sumber (hasil sama saat rescore); batas = ceil(jam × 120), yang dipertahankan: skor tertinggi lalu sampel acak; `store` menghapus jendela di luar set baru dan tidak menimpa kolom `llm_*`. `build_windows(start, end, …)` menerima rentang transkripsi (pemanggilnya T-039). Dependensi dev baru: `hypothesis` _(kode: `highlight/preselect.py`)_
 - **K-34** `score_highlights`: rentang jendela = `checkpoint.range` Job `transcribe` seluruh stream terakhir yang sukses (FR-022); bila `highlight_windows` sudah ada (rescore/coba ulang) sinyal & pra-seleksi tersimpan dipakai ulang tanpa dekode audio — perubahan Jeda Chat/kata reaksi baru berlaku pada stream yang dianalisis ulang dari awal. LLM hanya untuk jendela terpilih yang belum `done` (`invalid`/`failed` dicoba lagi saat rescore). Konteks transkrip = jendela ±15 dtk (≈ 90 dtk), waktu relatif awal jendela (bisa negatif). Koreksi BR-004: saran LLM dijepit ke jendela, < 15 dtk diperpanjang simetris lalu digeser masuk ke jendela, > 90 dtk dipendekkan di tengah. BR-005 juga menghindari Klip `auto` yang sudah direview (approved/rejected/rendering/rendered/render_failed); kuota BR-006 hanya untuk kandidat baru. Judul tanpa LLM: `"{Kanal atau judul stream} - mm:ss"` (h:mm:ss bila ≥ 1 jam); gaya subtitle = `default_subtitle_style`. Rescore: stream `ready` → `processing` → `ready`. `FakeJudge` menyarankan seluruh jendela _(kode: `highlight/candidates.py`, `worker/handlers/score_highlights.py`, `streams.rescore`)_
+
+- **K-68** (disetujui pemilik 2026-11-27) `score_highlights` pada mode transkripsi kandidat dulu (checkpoint Job `transcribe` seluruh stream terakhir berisi `ranges`, keputusan #60): Kandidat Klip `auto` hanya dipilih dari jendela dengan `llm_status = done`, agar skor parsial jendela yang tidak dinilai tidak mengungguli jendela yang dinilai LLM. Jumlah kandidat boleh lebih sedikit dari batas BR-006. Bila tidak ada satu pun jendela yang berhasil dinilai, semua jendela dipakai dengan skor parsial (BR-002). Mode `full` tidak berubah. _(kode: `worker/handlers/score_highlights.py`)_
 
 ## Asumsi & Pertanyaan Terbuka
 - [ASUMSI] Bobot skor default (30/20/50), ambang skor 40, dan rumus jumlah kandidat (BR-006) adalah titik awal; dikalibrasi setelah uji dengan 3–5 stream nyata.
@@ -360,6 +391,11 @@ Keputusan yang diambil saat implementasi karena spesifikasi belum merinci; nomor
 ## Riwayat Perubahan
 | Versi | Tanggal | Perubahan |
 |---|---|---|
+| 1.9 | 2026-11-27 | FR-029: susun ulang potongan, kecepatan, transisi fade, teks bebas; BR-004 dari durasi hasil & batas sumber; tambah K-74–K-78 (keputusan #74–#78) |
+| 1.8 | 2026-11-27 | BR-004 dilonggarkan: hasil Klip 15 detik–3 menit, bahan ≤ 10 menit (keputusan #71); tambah K-71 |
+| 1.7 | 2026-11-27 | Tambah FR-029 Editor timeline; BR-004 diperjelas untuk video yang dipotong (keputusan #70) |
+| 1.6 | 2026-11-27 | Tambah FR-028 Edit berlapis (keputusan #69) |
+| 1.5 | 2026-11-27 | Keputusan implementasi K-68: pada mode transkripsi kandidat dulu, Kandidat Klip `auto` hanya dari jendela yang dinilai LLM |
 | 1.4 | 2026-11-22 | UBAH: pysubs2, Manifest Render, QA kontak sheet |
 | 1.3 | 2026-11-21 | Keputusan implementasi disetujui pemilik (K-30, K-31, K-32, K-34): pemetaan Sinyal Audio/Chat ke 0–1, detail pra-seleksi BR-003, koreksi BR-004/BR-005 dan rescore |
 | 1.0 | 2026-11-20 | Draf awal |

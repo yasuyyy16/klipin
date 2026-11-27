@@ -1,6 +1,8 @@
+import type { ClipLayer, ClipText } from "./assets";
 import { useQuery } from "@tanstack/react-query";
 import { api, patch, post, put, TOKEN } from "./client";
 import type { CamRegion, LayoutPresetInfo } from "./streams";
+import type { CaptionDraftEntry } from "./uploads";
 
 export type ClipStatus = "candidate" | "approved" | "rejected" | "rendering" | "rendered" | "render_failed";
 export type ClipOrigin = "auto" | "live_marker" | "manual";
@@ -35,6 +37,9 @@ export interface ClipSummary {
 export interface SubtitleOverrides {
   words: Record<string, string>;
   line_breaks_after_word_ids: number[];
+  position_x_pct?: number | null;
+  position_y_pct?: number | null;
+  enabled?: boolean;
 }
 
 export interface TranslatedLineItem {
@@ -81,7 +86,17 @@ export interface ClipDetail extends ClipSummary {
   translated_lines: TranslatedLineItem[] | null;
   available_languages: string[];
   detected_language: string | null;
+  caption_drafts?: Record<UploadPlatform, CaptionDraftEntry>;
+  caption_templates?: Record<UploadPlatform, string>;
   render_error: string | null;
+  layers: ClipLayer[];
+  /** teks bebas (FR-029) */
+  texts?: ClipText[];
+  source_volume_pct: number;
+  /** potongan video sumber yang dipakai, urut (satu potongan = tidak dipotong) */
+  segments: { start_ms: number; end_ms: number }[];
+  /** lama bagian terpakai yang belum ditranskripsi; subtitle di sana kosong */
+  untranscribed_ms: number;
   output: {
     video_url: string;
     srt_url: string;
@@ -311,6 +326,11 @@ export const translateClipSubtitles = (id: number, force = false) =>
     { target: "id", force },
   );
 
+export const transcribeClip = (id: number) =>
+  post<{ job: { id: number; status: string } | null; already_transcribed?: boolean }>(
+    `/clips/${id}/transcribe`,
+  );
+
 export interface WaveformData {
   from_ms: number;
   to_ms: number;
@@ -334,6 +354,46 @@ export function useStreamWaveform(
       ),
     enabled: enabled && Number.isFinite(streamId) && streamId > 0 && safeTo > safeFrom,
     staleTime: 60_000,
+  });
+}
+
+export interface ClipCropPathPoint {
+  t_ms: number;
+  x_pct: number;
+  track?: 0 | 1;
+}
+
+export interface ClipCropPath {
+  clip_id: number;
+  preset: "irl" | "podcast" | string;
+  start_ms: number;
+  end_ms: number;
+  crop_w_pct: number;
+  hard_cuts: boolean;
+  active_source?: "visual" | "transcript" | null;
+  faces_found: number;
+  samples: number;
+  pending_slice: boolean;
+  /** bahan > 3 menit: jalur wajah hanya dihitung saat render */
+  too_long?: boolean;
+  points: ClipCropPathPoint[];
+}
+
+export function useClipCropPath(
+  clipId: number | null,
+  presetCode: "irl" | "podcast" | null,
+  enabled: boolean,
+  cacheKeySuffix = "",
+) {
+  return useQuery({
+    queryKey: ["clips", "crop-path", clipId, presetCode, cacheKeySuffix],
+    queryFn: () =>
+      api<ClipCropPath>(
+        `/clips/${clipId}/crop-path${presetCode ? `?preset=${presetCode}` : ""}`,
+      ),
+    enabled: enabled && clipId !== null && Number.isFinite(clipId) && clipId > 0 && presetCode !== null,
+    staleTime: 60_000,
+    retry: false,
   });
 }
 

@@ -1,5 +1,5 @@
 # Spesifikasi API: Klipin
-> Versi 1.6 · 2026-11-22 · Status: Draf · Dokumen terkait: 02-requirements.md, 03-user-flow.md, 04-arsitektur.md, 05-database.md, 07-integrasi.md
+> Versi 1.10 · 2026-11-27 · Status: Draf · Dokumen terkait: 02-requirements.md, 03-user-flow.md, 04-arsitektur.md, 05-database.md, 07-integrasi.md
 
 API ini hanya dipakai oleh Web UI Klipin sendiri (React SPA) di komputer yang sama. API tidak dirancang untuk publik.
 
@@ -14,7 +14,7 @@ API ini hanya dipakai oleh Web UI Klipin sendiri (React SPA) di komputer yang sa
   - SSE dan URL media (dipakai di `<video src>`, yang tidak bisa memasang header) memakai query `?t={token}`.
 - **Format error standar:**
 ```json
-{ "error": { "code": "VALIDATION_ERROR", "message": "Durasi klip harus 15–90 detik.", "fields": { "end_ms": "Durasi klip harus 15–90 detik." } } }
+{ "error": { "code": "VALIDATION_ERROR", "message": "Durasi klip harus 15 detik–3 menit, dengan bahan video sumber maksimal 10 menit.", "fields": { "end_ms": "Durasi klip harus 15 detik–3 menit, dengan bahan video sumber maksimal 10 menit." } } }
 ```
 | Kode | HTTP | Kapan |
 |---|---|---|
@@ -230,11 +230,11 @@ Callback OAuth berada di root (`http://localhost:8765/oauth/callback/{platform}`
   "info": null }
 ```
 `info` berisi "Rekaman baru 20 detik" jika rentang dipotong (FR-004).
-- **Error:** 400 `VALIDATION_ERROR` (`seconds` di luar 15–90); 409 `INVALID_STATE` (stream tidak `recording`, atau masih ada penanda `start_end` terbuka).
+- **Error:** 400 `VALIDATION_ERROR` (`seconds` di luar 15–180); 409 `INVALID_STATE` (stream tidak `recording`, atau masih ada penanda `start_end` terbuka).
 
 ### `PATCH /api/v1/markers/{id}`
 - **Request:** `{ "end": true }` → `end_ms` = posisi rekaman sekarang. Membuat Klip + Job `transcribe` rentang.
-- **Response 200:** seperti `POST /markers`, ditambah `"warning": "Durasi melebihi 90 detik"` bila berlaku.
+- **Response 200:** seperti `POST /markers`, ditambah `"warning": "Durasi melebihi 3 menit"` bila berlaku.
 
 ### `GET /api/v1/streams/{id}/clips?status=candidate,approved&sort=score&limit=50&offset=0`
 - `sort`: `score` (default, DESC) atau `start` (ASC). Default tanpa `status` = semua kecuali `rejected`.
@@ -285,7 +285,7 @@ Callback OAuth berada di root (`http://localhost:8765/oauth/callback/{platform}`
   "translated_lines": [{ "start_ms": 3601200, "end_ms": 3603900, "text": "Gila, dia beneran lompat!" }]
 }
 ```
-- **Aturan:** status `rendering` → 409. Edit langsung pada Klip `rendered`/`render_failed` (lewat `PATCH /clips/{id}` atau `PUT /clips/{id}/regions`) mengubah status menjadi `approved` dengan `needs_rerender = true`. Sebaliknya, perubahan pada Gaya Subtitle (`PATCH /subtitle-styles/{id}`), Preset Layout, atau Region Cam Kanal/stream yang dirujuk membiarkan Status Klip tetap `rendered` dan membuat `needs_rerender = true` saat dihitung dari `render_manifest.input_hash` (FR-018). Jika Klip `approved` dan durasi baru di luar 15–90 detik → 400 (BR-004). `subtitle_language = id` ditolak jika `detected_language = id`. `word_highlight` + `subtitle_language = id` → gaya dipaksa mode `sentence` saat render (BR-008), respons memuat `"warnings": ["Terjemahan memakai mode kalimat"]`.
+- **Aturan:** status `rendering` → 409. Edit langsung pada Klip `rendered`/`render_failed` (lewat `PATCH /clips/{id}` atau `PUT /clips/{id}/regions`) mengubah status menjadi `approved` dengan `needs_rerender = true`. Sebaliknya, perubahan pada Gaya Subtitle (`PATCH /subtitle-styles/{id}`), Preset Layout, atau Region Cam Kanal/stream yang dirujuk membiarkan Status Klip tetap `rendered` dan membuat `needs_rerender = true` saat dihitung dari `render_manifest.input_hash` (FR-018). Jika Klip `approved` dan durasi baru melanggar BR-004 → 400. `subtitle_language = id` ditolak jika `detected_language = id`. `word_highlight` + `subtitle_language = id` → gaya dipaksa mode `sentence` saat render (BR-008), respons memuat `"warnings": ["Terjemahan memakai mode kalimat"]`.
 - **Response 200:** objek Klip seperti `GET /clips/{id}`.
 - **Error:** 400 `VALIDATION_ERROR`; 409 `INVALID_STATE`, `SOURCE_DELETED`.
 
@@ -293,7 +293,7 @@ Callback OAuth berada di root (`http://localhost:8765/oauth/callback/{platform}`
 - **FR:** FR-014 · **Idempoten:** ya jika status sudah target (200 tanpa perubahan)
 - Transisi sesuai 03-user-flow.md 4.3. `approve` dari `candidate` saja; `reject` dari `candidate`/`approved`; `restore` dari `rejected`; `unapprove` dari `approved`.
 - **Response 200:** `{ "id": 55, "status": "approved" }`
-- **Error:** 400 `VALIDATION_ERROR` (approve dengan durasi di luar 15–90 detik, `fields.duration_ms`); 409 `INVALID_STATE`.
+- **Error:** 400 `VALIDATION_ERROR` (approve dengan durasi di luar BR-004, `fields.duration_ms`); 409 `INVALID_STATE`.
 
 ### `POST /api/v1/clips/{id}/snap`
 - **Request:** `{ "edge": "end", "position_ms": 3655000 }` · **Response 200:** `{ "snapped_ms": 3654500, "segment_id": 884 }` (batas Segmen Transkrip terdekat ±2 detik; tanpa kandidat → `snapped_ms = position_ms`).
@@ -321,7 +321,7 @@ Callback OAuth berada di root (`http://localhost:8765/oauth/callback/{platform}`
 Untuk `language = id` (`mode = sentence`), `words` kosong dan setiap baris punya `text`.
 
 ### `POST /api/v1/clips/{id}/translate`
-- **FR:** FR-016 · Dijalankan sinkron (Klip ≤ 90 detik, timeout 45 detik). Hasil disimpan ke `clips.translated_lines`; `force=true` menerjemahkan ulang walau cache ada.
+- **FR:** FR-016 · Dijalankan sinkron, dikirim ke LLM per 20 baris (timeout adapter per kelompok). Hasil disimpan ke `clips.translated_lines`; `force=true` menerjemahkan ulang walau cache ada.
 - **Request:** `{ "target": "id", "force": false }` · **Response 200:** `{ "translated_lines": [ … ] }`
 - **Error:** 409 `INVALID_STATE` (bahasa sumber sudah `id`), `SECRET_MISSING`; 502 `UPSTREAM_ERROR` setelah 2 percobaan (UI mengembalikan Bahasa Tampil ke `source`).
 
@@ -505,6 +505,17 @@ Untuk `language = id` (`mode = sentence`), `words` kosong dan setiap baris punya
 - `clips/{id}/source?start_ms=&end_ms=` → potongan MP4 ter-cache di `streams/{id}/slices/` untuk Mode Ringan (Range).
 - 409 `SOURCE_DELETED` untuk `/source` dan `/frame` jika video sumber dihapus.
 
+### Edit berlapis (FR-028)
+- `GET /api/v1/assets` → `{ "items": [{ "id", "kind": "image|audio|video", "name", "size_bytes", "duration_ms", "width", "height", "has_audio", "created_at", "used_count", "url" }] }`.
+- `POST /api/v1/assets?name=logo.png` → 201 objek file. Body = isi file mentah (`application/octet-stream`); `name` hanya untuk label & ekstensi. Format & batas ukuran: FR-028; `400 VALIDATION_ERROR` bila jenis, isi, atau ukuran tidak sesuai.
+- `DELETE /api/v1/assets/{id}` → `{ "deleted": true }`; `409 INVALID_STATE` bila masih dipakai.
+- `PUT /api/v1/clips/{id}/edit` → rincian Klip (FR-028, FR-029). Body `{ "segments": [{ "start_ms", "end_ms", "speed": 1, "transition": "none|fade_black|fade_white" }] | null, "texts": [{ "text", "start_ms", "duration_ms", "x_pct", "y_pct", "font_size", "color", "outline_color", "outline_width" }] | null, "source_volume_pct": 100, "layers": [{ "asset_id", "role": "overlay|audio|intro|outro", "start_ms", "duration_ms": null, "trim_start_ms", "fit": "box|full", "x_pct", "y_pct", "width_pct", "volume_pct", "loop" }] }`. `layers` mengganti seluruh daftar; `segments`/`texts` null atau tidak dikirim = tidak diubah. Urutan `segments` = urutan tampil di hasil (K-75); `speed` 0,5–2; `400` dengan pesan "Potongan video tidak boleh memakai bagian video sumber yang sama dua kali." bila sumber dipakai dua kali. Disimpan atomik. `400` bila potongan tidak valid atau melanggar BR-004; `409` bila Klip `rendering` atau video sumber sudah dihapus.
+- `GET /api/v1/clips/{id}` menambah `layers` (beserta `asset`), `source_volume_pct`, `segments` (dengan `speed` & `transition`), dan `texts`. `duration_ms` pada Klip = durasi hasil (setelah kecepatan).
+- `GET /api/v1/media/assets/{id}/frame?t_ms=&w=&t=` → JPEG satu frame file video pustaka (`w` 16–640, default 160; waktu melewati ujung = frame terakhir; `Cache-Control: private, max-age=86400`); `400` untuk file bukan video (K-74).
+- `GET /api/v1/assets/{id}/waveform?from_ms=0&to_ms=&points=200` → `{ "from_ms", "to_ms", "peaks": [0–1] }` untuk file audio/video bersuara; `to_ms` dipangkas ke durasi file; `400` bila rentang > 10 menit atau di luar durasi, `409 INVALID_STATE` bila file tanpa suara (K-74).
+- `GET /api/v1/media/assets/{id}?t=` → isi file (Range, `nosniff`).
+- Rincian Klip memuat `untranscribed_ms`; `GET /clips/{id}/crop-path` memuat `too_long: true` (tanpa titik) bila rentang sumber > 3 menit; `POST /clips/{id}/transcribe` yang membuat Job mengembalikan Klip `rendered`/`render_failed` ke `approved` (K-71).
+
 ## 4. Webhook
 Tidak berlaku: tidak ada layanan luar yang memanggil Klipin selain redirect OAuth (`/oauth/callback/{platform}`). Status publikasi asinkron TikTok/Instagram/Facebook diperiksa dengan polling dari Worker, bukan webhook. Penyedia transkripsi dipanggil secara sinkron per potongan, bukan dengan callback, karena Klipin tidak punya URL publik.
 
@@ -513,7 +524,7 @@ Tidak berlaku: tidak ada layanan luar yang memanggil Klipin selain redirect OAut
 |---|---|---|
 | Ukuran body JSON | 1 MB | Tidak ada unggah file lewat API (file lokal dirujuk lewat path) |
 | `POST /streams/inspect` | Maks. 1 request berjalan sekaligus | yt-dlp berat; request berikutnya menunggu |
-| `POST /clips/{id}/translate` | Timeout 45 detik | Klip ≤ 90 detik |
+| `POST /clips/{id}/translate` | Timeout per 20 baris | Rentang Klip (BR-004) |
 | `POST /secrets/{name}/test` | Timeout 10 detik | |
 | `GET /streams/{id}/transcript` | Rentang ≤ 30 menit | Respons tetap < 2 MB |
 | `GET /media/.../frame` | `w` ≤ 1280 | |
@@ -526,7 +537,7 @@ Keputusan yang diambil saat implementasi karena spesifikasi belum merinci; nomor
 - **K-3** Koneksi SSE ke-6 ditolak `429` dengan kode baru `TOO_MANY_CONNECTIONS` (belum ada di tabel error 06-api.md §1) _(kode: `api/routes/events.py`)_
 - **K-6** Respons Job memuat `stream_title` (untuk kolom "Objek" P-06); event SSE `job.updated` memuat `started_at`/`finished_at` _(kode: `api/routes/jobs.py`, `api/routes/events.py`)_
 - **K-7** `GET /system/health` = cek `klipin doctor` tanpa cek port (port dipakai server itu sendiri); respons `{ok, checks[], home, backup_dir}` _(kode: `api/routes/system.py`)_
-- **K-9** Validasi PATCH /settings untuk kunci yang tidak punya aturan di 02-requirements.md §3: `score_min_threshold` 0–100, `live_last_n_default_s` 15–90, enum penyedia, `default_subtitle_style` harus ada di DB, kunci asing ditolak _(kode: `api/schemas/settings.py`)_
+- **K-9** Validasi PATCH /settings untuk kunci yang tidak punya aturan di 02-requirements.md §3: `score_min_threshold` 0–100, `live_last_n_default_s` 15–180, enum penyedia, `default_subtitle_style` harus ada di DB, kunci asing ditolak _(kode: `api/schemas/settings.py`)_
 - **K-13** Bentuk respons `GET /streams` (tidak dirinci di 06-api.md): item = `id, title, platform, source_type, status, duration_ms, error_message, created_at, channel_id, channel{id,name}, storage, clip_counts`; `clip_counts` memuat keenam status Klip. Detail menambah `source_url`, `detected_language`, `has_chat`, `suggested_layout_preset`, `active_jobs` (+ `stage`, `awaiting_confirmation`). `POST /streams` 201 memakai item yang sama untuk `stream` _(kode: `api/schemas/streams.py`)_
 - **K-14** Nilai `fields` error dikirim sebagai string (`required_bytes`, `free_bytes`, `existing_stream_id`), mengikuti tipe `fields` yang ada. Pesan duplikat: "Video ini sudah pernah diimpor." (tidak ada di 08-ui-ux §7). Timeout inspect 10 dtk → 502 `UPSTREAM_ERROR` "yt-dlp tidak menjawab dalam 10 detik. Coba lagi." _(kode: `streams.py`)_
 - **K-25** FR-022: `transcribe` ditahan bila durasi > ambang konfirmasi **atau** > `max_audio_minutes_per_job` (batas berlaku walau konfirmasi mati); durasi tak diketahui → tidak ditahan. Perkiraan jendela LLM = round(jam × 120) (batas BR-003; cocok dengan contoh 06-api 2 j 10 m → 260), minimal 1. `usage_estimate` menambah `duration_ms`, `max_audio_ms`, `over_limit` (usul tambah ke 06-api.md). Rentang konfirmasi disimpan di `checkpoint.range` (bukan `scope_*`) agar Job tetap dianggap seluruh stream dan lanjut ke `score_highlights`; validasi: di dalam durasi, selesai > mulai, panjang ≤ batas. Konfirmasi tanpa rentang saat melebihi batas → 409. Setelah unduh, `duration_ms` diperbarui dari FFprobe file asli. GET /settings memuat `pricing_links`. P-04 menampilkan banner + dialog konfirmasi yang sama dengan P-06 _(kode: `usage.py`, `jobs.confirm_job`, `pipeline.on_success`, `handlers/download.py`, `components/UsageConfirmDialog.tsx`)_
@@ -547,6 +558,10 @@ Keputusan yang diambil saat implementasi karena spesifikasi belum merinci; nomor
 ## Riwayat Perubahan
 | Versi | Tanggal | Perubahan |
 |---|---|---|
+| 1.10 | 2026-11-27 | `PUT /clips/{id}/edit` menerima `speed`/`transition` per potongan dan `texts`; rincian Klip memuat `texts`; endpoint gambar mini `GET /media/assets/{id}/frame` & `GET /assets/{id}/waveform` (keputusan #74–#78) |
+| 1.9 | 2026-11-27 | BR-004 dilonggarkan: hasil Klip 15 detik–3 menit, bahan ≤ 10 menit (keputusan #71); `untranscribed_ms`, `too_long` |
+| 1.8 | 2026-11-27 | `PUT /clips/{id}/layers` diganti `PUT /clips/{id}/edit` yang juga menyimpan potongan video; `segments` di rincian Klip (FR-029, keputusan #70) |
+| 1.7 | 2026-11-27 | Tambah endpoint pustaka file & lapisan Klip (FR-028, keputusan #69) |
 | 1.6 | 2026-11-22 | Mode Ringan tanpa unduh video penuh: `light_mode`, `audio_only`, `POST /clips/{id}/prepare-preview`, `GET /media/clips/{id}/source` (K-57) |
 | 1.5 | 2026-11-22 | Keputusan implementasi disetujui pemilik (K-42, K-44, K-50): pratinjau render 5 detik, Paket Unggah manual, impor file lokal & /fs/list |
 | 1.4 | 2026-11-22 | UBAH: pysubs2, Manifest Render, QA kontak sheet |

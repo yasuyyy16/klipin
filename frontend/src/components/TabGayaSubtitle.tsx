@@ -11,6 +11,9 @@ import {
   type SubtitleMode,
   type SubtitleStyleItem,
 } from "../api/styles";
+import {
+  WRAP_WIDTH_PCT, measureFontHeightEm, outlineShadow, previewFontPx, winHeightEm,
+} from "../editor/subtitleLook";
 import { Button } from "./Button";
 import { ConfirmDialog } from "./ConfirmDialog";
 import { Field, inputClass } from "./Field";
@@ -75,12 +78,13 @@ function nextCopyName(baseName: string, existing: SubtitleStyleItem[]): string {
 }
 
 function StylePreviewCanvas({ form, compact = false }: { form: StyleFormState; compact?: boolean }) {
-  const outlinePx = form.outline_width > 0 ? Math.max(1, Math.round(form.outline_width * 0.4)) : 0;
-  const textShadow =
-    outlinePx > 0
-      ? `${-outlinePx}px ${-outlinePx}px 0 ${form.outline_color}, ${outlinePx}px ${-outlinePx}px 0 ${form.outline_color}, ${-outlinePx}px ${outlinePx}px 0 ${form.outline_color}, ${outlinePx}px ${outlinePx}px 0 ${form.outline_color}`
-      : undefined;
-  const scaledPx = Math.max(compact ? 11 : 12, Math.round((form.font_size / 1920) * (compact ? 220 : 320)));
+  // tinggi kanvas 9:16 untuk lebar w-24 (96 px) / w-44 (176 px); skala sama dengan render libass
+  const frameHeight = ((compact ? 96 : 176) * 16) / 9;
+  const winEm = winHeightEm(form.font_family, measureFontHeightEm(form.font_family));
+  const truePx = previewFontPx(form.font_size, frameHeight, winEm);
+  // gambar kecil di daftar gaya diberi batas minimum agar tetap terbaca
+  const scaledPx = compact ? Math.max(9, truePx) : truePx;
+  const textShadow = outlineShadow(form.outline_color, form.outline_width, frameHeight * (scaledPx / truePx));
 
   return (
     <div
@@ -91,14 +95,16 @@ function StylePreviewCanvas({ form, compact = false }: { form: StyleFormState; c
     >
       <div className="h-[35%] w-full border-b border-white/10 bg-white/5" />
       <div
-        className="absolute inset-x-1.5 flex -translate-y-1/2 justify-center text-center"
-        style={{ top: `${form.position_pct}%` }}
+        className="absolute left-1/2 flex -translate-x-1/2 -translate-y-1/2 justify-center text-center"
+        style={{ top: `${form.position_pct}%`, width: `${WRAP_WIDTH_PCT}%` }}
       >
         <p
-          className="font-bold leading-tight"
+          className="font-bold"
           style={{
-            fontFamily: `${form.font_family}, sans-serif`,
+            fontFamily: `"${form.font_family}", sans-serif`,
             fontSize: `${scaledPx}px`,
+            lineHeight: winEm,
+            textWrap: "balance",
             color: form.primary_color,
             textTransform: form.uppercase ? "uppercase" : undefined,
             textShadow,

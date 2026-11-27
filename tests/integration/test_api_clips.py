@@ -107,10 +107,13 @@ def test_tc027_approve_reject_restore(api, db):
     assert r.status_code == 409 and r.json()["error"]["code"] == "INVALID_STATE"
 
 
-def test_tc028_approve_100_seconds_rejected_and_db_check(api, db):
+def test_tc028_approve_over_3_minutes_rejected_and_db_check(api, db):
+    with db.begin() as conn:  # 190 detik: di atas batas hasil 3 menit
+        conn.execute(text("UPDATE clips SET end_ms = 290000 WHERE id = 12"))
     r = api.post("/api/v1/clips/12/approve")
     assert r.status_code == 400
-    assert r.json()["error"]["fields"] == {"duration_ms": "Durasi klip harus 15–90 detik."}
+    assert r.json()["error"]["fields"] == {"duration_ms": (
+        "Durasi klip harus 15 detik–3 menit, dengan bahan video sumber maksimal 10 menit.")}
     with pytest.raises(Exception, match="CHECK"), db.begin() as conn:
         conn.execute(text("UPDATE clips SET status = 'approved' WHERE id = 12"))
 
@@ -271,8 +274,8 @@ def test_tc032_edit_rendered_becomes_approved(api, db):
 
 def test_patch_rules(api, db):
     api.post("/api/v1/clips/10/approve")
-    r = api.patch("/api/v1/clips/10", json={"end_ms": 120_000})  # approved jadi 120 dtk
-    assert r.status_code == 400 and "15–90" in r.json()["error"]["message"]
+    r = api.patch("/api/v1/clips/10", json={"end_ms": 200_000})  # approved jadi 200 dtk
+    assert r.status_code == 400 and "3 menit" in r.json()["error"]["message"]
     assert api.patch("/api/v1/clips/11", json={"end_ms": 200_000}).status_code == 200  # candidate
     assert api.patch("/api/v1/clips/11", json={"start_ms": None}).status_code == 400
     with db.begin() as conn:
@@ -399,3 +402,95 @@ def test_source_deleted(api, db):
     assert r.status_code == 409
     assert api.post("/api/v1/streams/1/clips",
                     json={"start_ms": 0, "end_ms": 20_000}).status_code == 409
+
+
+def test_subtitle_position_xy_patch_validation_and_rerender(api, db):
+    # Posisi valid tersimpan & memicu needs_rerender pada klip rendered (id=14)
+    r = api.patch(
+        "/api/v1/clips/14",
+        json={
+            "subtitle_overrides": {
+                "words": {},
+                "line_breaks_after_word_ids": [],
+                "position_x_pct": 25,
+                "position_y_pct": 85,
+            }
+        },
+    )
+    assert r.status_code == 200
+    body = r.json()
+    assert body["subtitle_overrides"]["position_x_pct"] == 25
+    assert body["subtitle_overrides"]["position_y_pct"] == 85
+    assert body["status"] == "approved" and body["needs_rerender"] is True
+
+    # Di luar rentang area aman ditolak 400
+    for bad in (
+        {"position_x_pct": 5},
+        {"position_x_pct": 95},
+        {"position_y_pct": 2},
+        {"position_y_pct": 98},
+    ):
+        err = api.patch(
+            "/api/v1/clips/10",
+            json={"subtitle_overrides": {"words": {}, "line_breaks_after_word_ids": [], **bad}},
+        )
+        assert err.status_code == 400, bad
+
+
+def test_clip_transcribe_on_demand_and_idempotent(api, db):
+    # Klip 10 (0..30s) sudah tercakup di transcription_chunks (0..600s) -> already_transcribed
+    covered = api.post("/api/v1/clips/10/transcribe")
+    assert covered.status_code == 200
+    assert covered.json() == {"job": None, "already_transcribed": True}
+
+    # Perpanjang durasi stream dan buat klip di luar rentang yang sudah ditranskripsi
+    with db.begin() as conn:
+        conn.execute(text("UPDATE source_streams SET duration_ms = 900000 WHERE id = 1"))
+    created = api.post("/api/v1/streams/1/clips", json={"start_ms": 650_000, "end_ms": 680_000})
+    assert created.status_code == 201
+    cid = created.json()["id"]
+
+    r1 = api.post(f"/api/v1/clips/{cid}/transcribe")
+    assert r1.status_code == 202
+    j1 = r1.json()["job"]
+    assert r1.json()["already_transcribed"] is False
+    assert j1["job_type"] == "transcribe"
+    assert j1["clip_id"] == cid
+    assert j1["is_heavy"] is False
+    assert (j1["scope_start_ms"], j1["scope_end_ms"]) == (648_000, 682_000)
+
+    r2 = api.post(f"/api/v1/clips/{cid}/transcribe")
+    assert r2.status_code == 202
+    assert r2.json()["job"]["id"] == j1["id"]
+    assert q(db, "SELECT count(*) FROM jobs WHERE clip_id = :c AND job_type = 'transcribe'", c=cid) == [(1,)]
+
+
+def test_patch_subtitle_overrides_enabled_false_marks_rerender(api, db):
+    _ = db
+    r = api.patch(
+        "/api/v1/clips/14",
+        json={
+            "subtitle_overrides": {
+                "words": {},
+                "line_breaks_after_word_ids": [],
+                "enabled": False,
+            }
+        },
+    )
+    assert r.status_code == 200
+    body = r.json()
+    assert body["subtitle_overrides"]["enabled"] is False
+    assert body["status"] == "approved" and body["needs_rerender"] is True
+
+    re_enabled = api.patch(
+        "/api/v1/clips/14",
+        json={
+            "subtitle_overrides": {
+                "words": {},
+                "line_breaks_after_word_ids": [],
+                "enabled": True,
+            }
+        },
+    )
+    assert re_enabled.status_code == 200
+    assert re_enabled.json()["subtitle_overrides"]["enabled"] is True

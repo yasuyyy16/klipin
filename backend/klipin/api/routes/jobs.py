@@ -47,8 +47,10 @@ def get_job(job_id: int, db: DbSession) -> JobDetailResponse:
     job = jobs.get_job(db, job_id)
     detail = _with_titles(db, [job], JobDetailResponse)[0]
     if job.job_type == "transcribe" and job.awaiting_confirmation and job.source_stream_id:
-        estimate = usage.usage_estimate(db.connection(), job.source_stream_id,
-                                        (job.checkpoint or {}).get("range"))
+        cp = job.checkpoint or {}
+        estimate = usage.usage_estimate(
+            db.connection(), job.source_stream_id, cp.get("range"), cp.get("ranges")
+        )
         detail = detail.model_copy(update={"usage_estimate": UsageEstimate(**estimate)})
     return detail
 

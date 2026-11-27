@@ -59,6 +59,20 @@ def test_vod_chain_to_ready(db):
     assert jobs(db) == [
         ("download", "succeeded"),
         ("detect_layout", "succeeded"),
+        ("score_highlights", "succeeded"),
+        ("transcribe", "succeeded"),
+        ("score_highlights", "succeeded"),
+    ]
+    assert stream_status(db) == ("ready", None)
+
+
+def test_vod_chain_full_mode(db):
+    with db.begin() as conn:
+        conn.execute(text("UPDATE settings SET value = '\"full\"' WHERE key = 'transcribe_mode'"))
+    run_until_idle(db)
+    assert jobs(db) == [
+        ("download", "succeeded"),
+        ("detect_layout", "succeeded"),
         ("transcribe", "succeeded"),
         ("score_highlights", "succeeded"),
     ]
@@ -71,7 +85,14 @@ def test_transcribe_failure_fails_stream(db, monkeypatch):
 
     monkeypatch.setitem(HANDLERS, "transcribe", broken)  # pulih otomatis; jangan hapus handler asli
     run_until_idle(db)
-    assert ("score_highlights", "succeeded") not in jobs(db)
+    with db.connect() as conn:
+        finalize_count = conn.execute(
+            text(
+                "SELECT count(*) FROM jobs WHERE job_type = 'score_highlights' "
+                "AND json_extract(checkpoint, '$.phase') = 'finalize'"
+            )
+        ).scalar()
+    assert finalize_count == 0
     assert ("transcribe", "failed") in jobs(db)
     assert stream_status(db) == ("failed", "API transkripsi menolak audio")
 

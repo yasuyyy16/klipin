@@ -32,23 +32,22 @@ test("UF-01 -> UF-03 -> UF-04 (manual) end-to-end dengan KLIPIN_PROVIDERS=fake",
   await expect(page.getByText("Transkripsi ✓")).toBeVisible();
   await expect(page.getByText("Skor ✓")).toBeVisible();
 
-  // ── UF-03: Review Klip (P-04) -> Edit di P-05 -> Setujui & kembali ──
-  const editLink = page.getByRole("link", { name: /Edit di Editor Klip/i });
-  await expect(editLink).toBeVisible();
-  await editLink.click();
-
-  await expect(page).toHaveURL(/#\/clips\/\d+\/edit$/);
+  // ── UF-03: Review & Editor terpadu di P-04 -> geser posisi subtitle -> judul -> Setujui ──
   await page.getByRole("tab", { name: "Subtitle" }).click();
   await expect(page.getByText("halo").first()).toBeVisible();
+  const posXSlider = page.getByLabel("Posisi horizontal (X)");
+  await expect(posXSlider).toBeVisible();
+  await posXSlider.fill("35");
+  await posXSlider.dispatchEvent("pointerup");
+  await expect(page.getByText("Tersimpan")).toBeVisible();
 
-  await page.getByRole("tab", { name: "Info" }).click();
-  const titleInput = page.getByLabel(/Judul/i).first();
+  await page.getByRole("tab", { name: "Skor" }).click();
+  const titleInput = page.getByLabel(/Judul Klip/i);
   await titleInput.fill("Momen E2E Terbaik");
   await titleInput.blur();
   await expect(page.getByText("Tersimpan")).toBeVisible();
 
-  await page.getByRole("button", { name: /Setujui & kembali/i }).click();
-  await expect(page).toHaveURL(/#\/streams\/\d+$/);
+  await page.getByRole("button", { name: "Setujui (A)" }).click();
   await expect(page.getByText("Momen E2E Terbaik").first()).toBeVisible();
 
   // ── UF-04 (manual): Render MP4 9:16 -> Dialog Unggah P-08 -> Paket -> Tandai diposting ──
@@ -96,6 +95,19 @@ test("UF-01 -> UF-03 -> UF-04 (manual) end-to-end dengan KLIPIN_PROVIDERS=fake",
 
   // Badge unggahan TikTok tampil di daftar Klip P-04.
   await expect(page.getByText("TT").first()).toBeVisible();
+
+  // Rute lama #/clips/:id/edit tetap mengalihkan ke halaman terpadu.
+  const streamUrl = page.url();
+  const streamMatch = /#\/streams\/(\d+)/.exec(streamUrl);
+  expect(streamMatch).toBeTruthy();
+  const clipId = await page.evaluate(async (sid) => {
+    const token = document.querySelector('meta[name="klipin-token"]')?.getAttribute("content") ?? "";
+    const res = await fetch(`/api/v1/streams/${sid}/clips`, { headers: { "X-Klipin-Token": token } });
+    const data = await res.json();
+    return data.items[0]?.id as number;
+  }, streamMatch![1]);
+  await page.goto(`/#/clips/${clipId}/edit`);
+  await expect(page).toHaveURL(new RegExp(`#/streams/${streamMatch![1]}\\?clip=${clipId}&tab=layout$`));
 
   expect(consoleErrors).toEqual([]);
   expect(pageErrors).toEqual([]);

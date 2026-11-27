@@ -61,17 +61,44 @@ def estimated_llm_windows(audio_ms: int) -> int:
     return max(1, round(audio_ms / HOUR_MS * LLM_WINDOWS_PER_HOUR)) if audio_ms > 0 else 0
 
 
-def usage_estimate(conn: Connection, stream_id: int, range_ms: dict | None) -> dict[str, Any]:
+def ranges_audio_ms(ranges: list | None) -> int:
+    if not ranges:
+        return 0
+    total = 0
+    for item in ranges:
+        if isinstance(item, (list, tuple)) and len(item) == 2:
+            total += max(0, int(item[1]) - int(item[0]))
+    return total
+
+
+def usage_estimate(
+    conn: Connection,
+    stream_id: int,
+    range_ms: dict | None,
+    ranges: list | None = None,
+) -> dict[str, Any]:
     duration = conn.execute(text("SELECT duration_ms FROM source_streams WHERE id = :s"),
                             {"s": stream_id}).scalar() or 0
-    audio_ms = range_ms["end_ms"] - range_ms["start_ms"] if range_ms else duration
+    if range_ms:
+        audio_ms = range_ms["end_ms"] - range_ms["start_ms"]
+        est_llm = estimated_llm_windows(audio_ms)
+    elif ranges is not None:
+        audio_ms = ranges_audio_ms(ranges)
+        preselected = conn.execute(
+            text("SELECT count(*) FROM highlight_windows WHERE source_stream_id = :s AND preselected = 1"),
+            {"s": stream_id},
+        ).scalar() or 0
+        est_llm = int(preselected) if preselected else estimated_llm_windows(audio_ms)
+    else:
+        audio_ms = duration
+        est_llm = estimated_llm_windows(audio_ms)
     _, max_ms = limits(conn)
     cfg = get_config()
     transcriber = _setting(conn, "transcriber_provider") or cfg.klipin_transcriber
     llm = _setting(conn, "llm_provider") or cfg.klipin_llm_provider
     return {
         "audio_ms": audio_ms,
-        "estimated_llm_windows": estimated_llm_windows(audio_ms),
+        "estimated_llm_windows": est_llm,
         "duration_ms": duration,
         "max_audio_ms": max_ms,
         "over_limit": audio_ms > max_ms,

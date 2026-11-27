@@ -12,6 +12,9 @@ class SubtitleOverrides(BaseModel):
 
     words: dict[str, str] = Field(default_factory=dict)
     line_breaks_after_word_ids: list[int] = Field(default_factory=list)
+    position_x_pct: int | None = Field(None, ge=10, le=90)
+    position_y_pct: int | None = Field(None, ge=5, le=95)
+    enabled: bool | None = None
 
     @model_validator(mode="after")
     def _ids(self) -> "SubtitleOverrides":
@@ -41,6 +44,65 @@ class ClipPatchRequest(BaseModel):
     title: str | None = Field(None, max_length=100)
     subtitle_overrides: SubtitleOverrides | None = None
     translated_lines: list[TranslatedLine] | None = None
+
+
+class ClipLayerInput(BaseModel):
+    """Satu lapisan edit (FR-028); waktu relatif terhadap awal Klip."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    asset_id: int = Field(ge=1)
+    role: Literal["overlay", "audio", "intro", "outro"]
+    start_ms: int = Field(0, ge=0, le=600_000)
+    duration_ms: int | None = Field(None, ge=100, le=600_000)
+    trim_start_ms: int = Field(0, ge=0)
+    fit: Literal["box", "full"] = "box"
+    x_pct: float = Field(50, ge=0, le=100)
+    y_pct: float = Field(50, ge=0, le=100)
+    width_pct: float = Field(40, ge=5, le=100)
+    volume_pct: int = Field(100, ge=0, le=200)
+    loop: bool = False
+
+
+class ClipSegmentInput(BaseModel):
+    """Satu potongan video sumber yang dipakai (FR-029), ms relatif awal Stream Sumber."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    start_ms: int = Field(ge=0)
+    end_ms: int = Field(gt=0)
+    # kecepatan putar (nada suara tetap) & transisi di ujung potongan ke potongan berikutnya
+    speed: float = Field(1.0, ge=0.5, le=2.0)
+    transition: Literal["none", "fade_black", "fade_white"] = "none"
+
+
+class ClipTextInput(BaseModel):
+    """Teks bebas di atas video (FR-029); waktu = waktu hasil, posisi = titik tengah teks.
+
+    Teks berisi spasi saja diterima (sedang diketik ulang di editor) tetapi tidak dirender.
+    """
+
+    model_config = ConfigDict(extra="forbid")
+
+    text: str = Field(min_length=1, max_length=200)
+    start_ms: int = Field(0, ge=0)
+    duration_ms: int = Field(ge=100, le=600_000)
+    x_pct: float = Field(50, ge=0, le=100)
+    y_pct: float = Field(20, ge=0, le=100)
+    font_size: int = Field(80, ge=24, le=200)
+    color: str = Field("#FFFFFF", pattern=r"^#[0-9A-Fa-f]{6}$")
+    outline_color: str = Field("#000000", pattern=r"^#[0-9A-Fa-f]{6}$")
+    outline_width: int = Field(4, ge=0, le=12)
+
+
+class ClipEditRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    segments: list[ClipSegmentInput] | None = Field(None, min_length=1, max_length=50)
+    layers: list[ClipLayerInput] = Field(max_length=20)
+    source_volume_pct: int = Field(100, ge=0, le=200)
+    # None = teks tidak diubah (klien lama yang belum mengenal teks tetap aman)
+    texts: list[ClipTextInput] | None = Field(None, max_length=20)
 
 
 NOT_NULLABLE = ("start_ms", "end_ms", "layout_preset_id", "subtitle_style_id", "subtitle_language")

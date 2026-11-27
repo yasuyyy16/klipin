@@ -11,6 +11,9 @@ from klipin.subtitles.build import ClipLike, StyleLike, SubtitleLine
 
 PLAY_RES_X = 1080
 PLAY_RES_Y = 1920
+# Lebar bungkus baris = PLAY_RES_X - 2 x MARGIN_X (berlaku juga dengan \pos). Pratinjau di
+# frontend (`src/editor/subtitleLook.ts`) memakai lebar yang sama; ubah keduanya bersamaan.
+MARGIN_X = 86
 FONTS_DIR = ROOT_DIR / "fonts"
 
 
@@ -82,17 +85,19 @@ def _word_highlight_text(
     highlight_inline: str,
     uppercase: bool,
     y_pos: int,
+    x_pos: int = PLAY_RES_X // 2,
 ) -> str:
-    pieces: list[str] = [f"{{\\an5\\pos({PLAY_RES_X // 2},{y_pos})}}"]
+    pieces: list[str] = [f"{{\\an5\\pos({x_pos},{y_pos})}}"]
     active = words[active_idx]
-    k_cs = max(1, round((int(active.end_ms) - int(active.start_ms)) / 10))
 
     if active_idx > 0:
         before = " ".join(_format_word(w.text, uppercase) for w in words[:active_idx])
         pieces.append(f"{{\\1c{primary_inline}}}{before} ")
 
     active_txt = _format_word(active.text, uppercase)
-    pieces.append(f"{{\\1c{highlight_inline}\\k{k_cs}}}{active_txt}")
+    # Tanpa tag \k: tiap kata sudah punya event sendiri, dan \k membuat libass menggabungkan
+    # kata sesudahnya ke suku karaoke yang sama sehingga ikut berwarna highlight.
+    pieces.append(f"{{\\1c{highlight_inline}}}{active_txt}")
 
     if active_idx + 1 < len(words):
         after = " ".join(_format_word(w.text, uppercase) for w in words[active_idx + 1 :])
@@ -106,6 +111,8 @@ def to_ass(
     style: StyleLike | Mapping[str, Any],
     clip_start_ms: int = 0,
     mode: str | None = None,
+    position_x_pct: int | None = None,
+    position_y_pct: int | None = None,
 ) -> str:
     """Konversi baris subtitle Klip ke dokumen ASS memakai pysubs2 pada kanvas 1080×1920."""
     actual_mode = mode or str(_attr(style, "mode"))
@@ -116,16 +123,19 @@ def to_ass(
     outline_hex = str(_attr(style, "outline_color"))
     outline_width = int(_attr(style, "outline_width"))
     uppercase = bool(_attr(style, "uppercase"))
-    position_pct = int(_attr(style, "position_pct"))
+    eff_x_pct = 50 if position_x_pct is None else int(position_x_pct)
+    eff_y_pct = int(_attr(style, "position_pct")) if position_y_pct is None else int(position_y_pct)
 
-    y_pos = round(PLAY_RES_Y * position_pct / 100)
+    x_pos = round(PLAY_RES_X * eff_x_pct / 100)
+    y_pos = round(PLAY_RES_Y * eff_y_pct / 100)
     margin_v = max(0, PLAY_RES_Y - y_pos)
 
     primary_inline = hex_to_ass_color(primary_hex, inline=True)
     highlight_inline = hex_to_ass_color(highlight_hex, inline=True)
 
     subs = pysubs2.SSAFile()
-    subs.info["WrapStyle"] = "2"
+    # 0 = bungkus otomatis dengan baris seimbang, agar baris panjang tidak terpotong di tepi video
+    subs.info["WrapStyle"] = "0"
     subs.info["ScaledBorderAndShadow"] = "yes"
     subs.info["PlayResX"] = str(PLAY_RES_X)
     subs.info["PlayResY"] = str(PLAY_RES_Y)
@@ -142,13 +152,13 @@ def to_ass(
         outline=float(outline_width),
         shadow=0.0,
         alignment=pysubs2.Alignment.BOTTOM_CENTER,
-        marginl=60,
-        marginr=60,
+        marginl=MARGIN_X,
+        marginr=MARGIN_X,
         marginv=margin_v,
         encoding=1,
     )
 
-    pos_tag = f"{{\\an5\\pos({PLAY_RES_X // 2},{y_pos})}}"
+    pos_tag = f"{{\\an5\\pos({x_pos},{y_pos})}}"
 
     for line in lines:
         if int(line.end_ms) <= int(clip_start_ms):
@@ -175,6 +185,7 @@ def to_ass(
                     highlight_inline,
                     uppercase,
                     y_pos,
+                    x_pos=x_pos,
                 )
                 subs.events.append(
                     pysubs2.SSAEvent(start=start_rel, end=end_rel, style="Default", text=text)

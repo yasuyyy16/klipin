@@ -30,6 +30,12 @@ class OpenFolderRequest(BaseModel):
         return self
 
 
+class CookiesPayload(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    content: str
+
+
 @router.get("/health")
 def health() -> dict:
     """Setara `klipin doctor`, tanpa cek port (port sedang dipakai server ini sendiri)."""
@@ -50,3 +56,18 @@ def update_ytdlp() -> dict:
 @router.post("/open-folder")
 def open_folder(body: OpenFolderRequest, db: DbSession) -> dict:
     return system.open_folder(db, body.target, clip_id=body.clip_id, stream_id=body.stream_id)
+
+
+@router.get("/cookies")
+def get_cookies() -> dict:
+    return system.cookies_status()
+
+
+@router.put("/cookies")
+def put_cookies(body: CookiesPayload) -> dict:
+    return system.save_cookies(body.content)
+
+
+@router.delete("/cookies")
+def delete_cookies() -> dict:
+    return system.delete_cookies()

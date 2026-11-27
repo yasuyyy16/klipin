@@ -1,5 +1,5 @@
 # Rencana Pengujian: Klipin
-> Versi 1.4 · 2026-11-22 · Status: Draf · Dokumen terkait: 02-requirements.md, 03-user-flow.md, 04-arsitektur.md, 05-database.md, 06-api.md, 07-integrasi.md, 08-ui-ux.md
+> Versi 1.5 · 2026-11-27 · Status: Draf · Dokumen terkait: 02-requirements.md, 03-user-flow.md, 04-arsitektur.md, 05-database.md, 06-api.md, 07-integrasi.md, 08-ui-ux.md
 
 ## 1. Strategi
 | Level | Yang diuji | Alat | Alasan |
@@ -46,7 +46,7 @@ Minimal satu kasus sukses + satu kasus gagal per FR prioritas Must; FR Should/Co
 | TC-025 | FR-012 | Kandidat valid | Stream 3 jam fixture sinyal sintetis | 1–20 Kandidat Klip, durasi 15–90 detik, overlap ≤ 5 detik, urut skor turun, semua skor ≥ 40 |
 | TC-026 | FR-012 | Hitung ulang skor | Ubah bobot → `POST /streams/{id}/rescore` | Klip `auto`/`candidate` diganti; Klip `approved`/`rendered`/`live_marker` tidak berubah; `FakeJudge` tidak dipanggil untuk jendela `done` |
 | TC-027 | FR-014 | Setujui & tolak | `approve` lalu `reject` lalu `restore` | Status `approved` → `rejected` → `candidate` |
-| TC-028 | FR-014, BR-004 | Setujui durasi 100 detik | Klip `live_marker` 100 detik → `approve` | 400 `VALIDATION_ERROR` (`duration_ms`); CHECK DB juga menolak update langsung |
+| TC-028 | FR-014, BR-004 | Setujui durasi di atas batas | Klip `live_marker` 190 detik → `approve` | 400 `VALIDATION_ERROR` (`duration_ms`); CHECK DB juga menolak update langsung |
 | TC-029 | FR-014 | Klip manual dari timeline | `POST /streams/{id}/clips` rentang 40 detik | Klip `manual`/`candidate` dengan subtitle dari kata yang ada |
 | TC-030 | FR-015 | Jepret batas kalimat | `POST /clips/{id}/snap` di tengah kalimat | `snapped_ms` = akhir Segmen Transkrip terdekat (±2 detik) |
 | TC-031 | FR-015, BR-011 | Edit kata subtitle | PATCH `subtitle_overrides` "gua"→"gue" → render | .srt & frame berisi "gue"; `transcript_words` tetap "gua" |
@@ -189,6 +189,7 @@ Keputusan yang diambil saat implementasi karena spesifikasi belum merinci; nomor
 ## Riwayat Perubahan
 | Versi | Tanggal | Perubahan |
 |---|---|---|
+| 1.5 | 2026-11-27 | TC-028 mengikuti batas BR-004 baru (keputusan #71) |
 | 1.4 | 2026-11-22 | Keputusan implementasi disetujui pemilik (K-53: E2E Playwright & CI) serta catatan NFR-007 Windows 11 lulus (macOS ditunda) |
 | 1.3 | 2026-11-22 | Catat hasil pengukuran NFR-001 s.d. NFR-010 (T-059) |
 | 1.2 | 2026-11-22 | UBAH: pysubs2, Manifest Render, QA kontak sheet |

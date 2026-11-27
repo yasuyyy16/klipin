@@ -142,6 +142,22 @@ class AnthropicJudge(HighlightJudge):
         return JudgeResult("invalid", detail=detail, attempts=MAX_VALIDATION_ATTEMPTS)
 
 
+def list_models(api_key: str, *, client: anthropic.Anthropic | None = None) -> list[dict[str, str]]:
+    """Ambil daftar model Anthropic yang tersedia."""
+    c = client or anthropic.Anthropic(api_key=api_key, max_retries=0, timeout=10.0)
+    page = c.models.list(limit=100)
+    models: list[dict[str, str]] = []
+    seen: set[str] = set()
+    for m in getattr(page, "data", None) or []:
+        model_id = str(getattr(m, "id", "") or "").strip()
+        if not model_id or model_id in seen:
+            continue
+        seen.add(model_id)
+        label = str(getattr(m, "display_name", None) or model_id).strip() or model_id
+        models.append({"id": model_id, "label": label})
+    return models
+
+
 def test_key(api_key: str, *, client: anthropic.Anthropic | None = None) -> None:
     """Tes koneksi tanpa biaya token: `GET /v1/models` (daftar model)."""
     c = client or anthropic.Anthropic(api_key=api_key, max_retries=0, timeout=10.0)

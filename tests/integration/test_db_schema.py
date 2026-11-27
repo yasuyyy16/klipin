@@ -13,6 +13,7 @@ TABLES = {
     "layout_presets", "channels", "source_streams", "subtitle_styles", "live_markers", "clips",
     "upload_accounts", "uploads", "jobs", "transcription_chunks", "transcript_segments",
     "transcript_words", "chat_messages", "highlight_windows", "cam_regions", "settings",
+    "media_assets", "clip_layers",
 }
 
 
@@ -64,12 +65,13 @@ def test_models_match_migrations(engine):
 
 
 @pytest.mark.parametrize(("status", "dur_ms", "ok"), [
-    ("candidate", 5_000, True),     # kandidat boleh di luar 15-90 detik
+    ("candidate", 5_000, True),     # kandidat boleh di luar batas BR-004
     ("rejected", 120_000, True),
     ("approved", 14_999, False),
     ("approved", 15_000, True),
-    ("approved", 90_000, True),
-    ("approved", 90_001, False),
+    ("approved", 90_001, True),
+    ("approved", 180_000, True),
+    ("approved", 180_001, False),
     ("rendered", 10_000, False),
 ])
 def test_clip_duration_check(base_rows, status, dur_ms, ok):

@@ -1,5 +1,5 @@
 # Product Requirements Document: Klipin
-> Versi 1.3 · 2026-11-22 · Status: Draf · Dokumen terkait: semua
+> Versi 1.7 · 2026-11-27 · Status: Draf · Dokumen terkait: semua
 
 ## 1. Ringkasan
 Klipin adalah aplikasi web lokal (berjalan di komputer sendiri, dibuka lewat browser di `localhost`) yang mengubah rekaman livestream YouTube dan Kick menjadi klip vertikal 9:16 siap upload. Klipin mengunduh VOD atau merekam live yang sedang berjalan. Setelah itu, Klipin mentranskripsi audio, mendeteksi posisi kamera/wajah untuk menyusun layout sesuai jenis stream (gaming, podcast, IRL, dll.), dan meranking momen yang berpotensi jadi klip berdasarkan gabungan sinyal audio, chat, dan analisis AI atas transkrip. Klip yang disetujui diberi subtitle otomatis (Indonesia/Inggris) dan dirender menjadi MP4 + .srt. Untuk tiap Klip, Pengguna memilih Mode Unggah: **manual** (Paket Unggah berisi file + caption siap salin) atau **otomatis** lewat API YouTube, TikTok, Instagram, dan Facebook. Pengguna MVP adalah satu orang: pemilik aplikasi yang membuat klip untuk dirinya sendiri.
@@ -36,6 +36,8 @@ Klipin adalah aplikasi web lokal (berjalan di komputer sendiri, dibuka lewat bro
 - Review & edit: trim awal/akhir, ganti Preset Layout, geser Region Cam, edit teks subtitle, edit judul.
 - Subtitle otomatis: Indonesia untuk stream Indonesia; untuk stream Inggris bisa pilih tampil Inggris atau terjemahan Indonesia. Tersedia beberapa Gaya Subtitle (kalimat biasa, highlight per kata).
 - Render MP4 9:16 dengan subtitle ter-burn, plus file .srt.
+- Editor timeline per Klip (F-19): potong, hapus, lebarkan, dan susun ulang potongan video utama; kecepatan 0,5x–2x dan transisi fade hitam/putih per potongan; teks bebas; geser dan ubah panjang lapisan di beberapa jalur.
+- Edit berlapis per Klip (F-18): gambar & video di atas Klip, musik/efek suara, intro & outro dari file milik Pengguna.
 - Unggah manual: Paket Unggah per platform (MP4, .srt, judul/caption/hashtag siap salin), lalu catat URL postingan secara manual.
 - Struktur data Unggahan sudah mendukung Mode Unggah `manual` dan `auto` per platform sejak MVP (05-database.md), tetapi di MVP hanya mode `manual` yang aktif.
 - Halaman Pengaturan: API key, bobot skor, folder penyimpanan, dan perkiraan durasi audio yang akan dikirim ke API sebelum Job jalan.
@@ -49,7 +51,7 @@ Klipin adalah aplikasi web lokal (berjalan di komputer sendiri, dibuka lewat bro
 - Multi-pengguna, login, atau versi online/SaaS.
 - Klip horizontal 16:9.
 - Transkripsi/LLM yang berjalan lokal (offline).
-- Editor video lengkap (multi-track, efek transisi, musik latar).
+- Fitur editor video lanjutan: crossfade (transisi yang memendekkan durasi), keyframe, dan filter. Editor timeline (F-19) dengan susun ulang potongan, kecepatan, transisi fade, dan teks bebas termasuk dalam lingkup.
 
 ## 6. Fitur
 | ID | Fitur | Deskripsi | Prioritas | Peran |
@@ -68,6 +70,8 @@ Klipin adalah aplikasi web lokal (berjalan di komputer sendiri, dibuka lewat bro
 | F-12 | Unggah otomatis TikTok, Instagram, Facebook | Hubungkan akun TikTok, Instagram (Reels), dan Facebook (Reels Halaman) via OAuth; unggah Klip lewat API resmi masing-masing | Could | Pengguna |
 | F-16 | Mode Unggah & unggah manual | Per Klip pilih Mode Unggah per platform: `manual` (Paket Unggah: unduh MP4 + .srt, salin caption/hashtag, buka halaman upload platform, isi URL postingan) atau `auto` (kirim ke antrean Unggahan via F-11/F-12). Default `manual` | Must | Pengguna |
 | F-17 | Caption per platform | LLM membuat draf judul/caption/hashtag per platform dari transkrip Klip (mis. judul YouTube ≤ 100 karakter, caption TikTok/IG dengan hashtag); bisa diedit | Should | Pengguna |
+| F-18 | Edit berlapis | Unggah gambar, audio, atau video sendiri lalu pasang ke Klip sebagai overlay, musik/efek suara, intro, atau outro | Should | Pengguna |
+| F-19 | Editor timeline | Timeline multi-jalur ala editor video untuk Klip terpilih: potong, hapus, geser, lebarkan, susun ulang, kecepatan, transisi fade, teks bebas, urungkan | Should | Pengguna |
 | F-13 | Pengaturan & perkiraan pemakaian | Kelola API key, bobot Skor Highlight, folder penyimpanan; tampilkan durasi audio yang akan diproses API | Must | Pengguna |
 | F-14 | Manajemen penyimpanan | Lihat ukuran file per Stream Sumber; hapus video sumber setelah selesai tanpa menghapus Klip | Should | Pengguna |
 | F-15 | Pemantauan Job | Lihat progres, log singkat, coba ulang, atau batalkan Job | Must | Pengguna |
@@ -146,7 +150,7 @@ Sumber kebenaran untuk nama entitas, peran, dan status. Semua dokumen lain WAJIB
 - [ASUMSI] Nama produk sementara "Klipin".
 - [ASUMSI] Pembangun aplikasi solo dan nyaman dengan Python.
 - [ASUMSI] Berjalan di satu PC/laptop Windows atau macOS tanpa wajib GPU; FFmpeg terpasang.
-- [ASUMSI] Durasi Stream Sumber maksimal ±8 jam; durasi Klip 15–90 detik.
+- [ASUMSI] Durasi Stream Sumber maksimal ±8 jam; durasi Klip 15 detik–3 menit (Kandidat otomatis tetap 15–90 detik).
 - [ASUMSI] Pengguna hanya mengklip stream miliknya sendiri atau yang sudah diizinkan pemiliknya.
 - [ASUMSI] Target metrik di bagian 3 adalah perkiraan awal dan akan dikalibrasi setelah uji dengan stream nyata.
 - [TERJAWAB] Penyedia transkripsi: default Deepgram, alternatif AssemblyAI; final setelah uji A/B (07-integrasi.md INT-04, 09-testing.md §4.2).
@@ -160,6 +164,10 @@ Sumber kebenaran untuk nama entitas, peran, dan status. Semua dokumen lain WAJIB
 ## Riwayat Perubahan
 | Versi | Tanggal | Perubahan |
 |---|---|---|
+| 1.7 | 2026-11-27 | F-19 diperluas: susun ulang potongan, kecepatan, transisi fade, teks bebas; di luar lingkup tinggal crossfade, keyframe, filter (keputusan #75–#78) |
+| 1.6 | 2026-11-27 | BR-004 dilonggarkan: hasil Klip 15 detik–3 menit, bahan ≤ 10 menit (keputusan #71) |
+| 1.5 | 2026-11-27 | Tambah F-19 Editor timeline; timeline multi-jalur keluar dari daftar di luar lingkup (keputusan #70) |
+| 1.4 | 2026-11-27 | Tambah F-18 Edit berlapis; "musik latar" keluar dari daftar di luar lingkup (keputusan #69) |
 | 1.3 | 2026-11-22 | UBAH: pysubs2, Manifest Render, QA kontak sheet |
 | 1.0 | 2026-11-20 | Draf awal |
 | 1.2 | 2026-11-20 | Hasil CEK #5, #11: lingkup MVP diselaraskan dengan 10-roadmap.md (MVP hanya unggah manual; kerangka & adapter unggah otomatis di v1.1); pertanyaan penyedia transkripsi ditandai terjawab |

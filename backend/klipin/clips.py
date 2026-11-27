@@ -5,19 +5,33 @@ tanpa perubahan (06-api.md). Edit Klip `rendered`/`render_failed` → `approved`
 ulang); Klip `rendering` terkunci.
 """
 
+import hashlib
+import json
+import os
+import threading
+from pathlib import Path
 from typing import Any
 
+import cv2
 from sqlalchemy import Connection, func, select, text
 from sqlalchemy.orm import Session
 
-from klipin import app_settings, layouts, render_manifest
+from klipin import app_settings, assets, cuts, layouts, render_manifest
+from klipin import texts as clip_texts
 from klipin.api.errors import ApiError
+from klipin.config import get_config
 from klipin.db.models import Clip, Job, LayoutPreset, SourceStream, SubtitleStyle, utcnow
+from klipin.layout import crop_path
+from klipin.layout.face_detect import FaceDetector
+from klipin.media import slices
 
-MIN_MS, MAX_MS = 15_000, 90_000  # BR-004
+# BR-004: hasil 15 dtk–3 menit; rentang video sumber (potongan pertama s.d. terakhir) ≤ 10 menit
+MIN_MS, MAX_RESULT_MS, MAX_SPAN_MS = 15_000, 180_000, 600_000
+# analisis wajah pratinjau berjalan di dalam request (±1/3 durasi video), jadi dibatasi
+CROP_PREVIEW_MAX_MS = 180_000
 PREVIEW_DURATION_MS = 5_000
 CLIP_STATUSES = {"candidate", "approved", "rejected", "rendering", "rendered", "render_failed"}
-MSG_DURATION = "Durasi klip harus 15–90 detik."
+MSG_DURATION = "Durasi klip harus 15 detik–3 menit, dengan bahan video sumber maksimal 10 menit."
 MSG_LOCKED = "Klip sedang dirender. Tunggu sampai selesai."
 MSG_APPROVE_FIRST = "Setujui klip dulu sebelum render."
 MSG_SOURCE_DELETED = "Video sumber sudah dihapus."
@@ -58,10 +72,49 @@ def _uploads(session: Session, clip_ids: list[int]) -> dict[int, list[dict]]:
     return out
 
 
+def parts_of(c: Clip) -> list[cuts.Part]:
+    return cuts.of(c.start_ms, c.end_ms, c.segments)
+
+
+def effective_ms(c: Clip) -> int:
+    """Durasi hasil: rentang luar dikurangi bagian yang dibuang di editor."""
+    return c.end_ms - c.start_ms - (c.cut_ms or 0)
+
+
+def _duration_ok(parts: list[cuts.Part]) -> bool:
+    """BR-004: hasil 15 detik–3 menit, rentang sumber maksimal 10 menit."""
+    return (MIN_MS <= cuts.total_ms(parts) <= MAX_RESULT_MS
+            and cuts.bounds(parts)[1] - cuts.bounds(parts)[0] <= MAX_SPAN_MS)
+
+
+def _apply_parts(c: Clip, parts: list[cuts.Part]) -> None:
+    """Keempat kolom harus berubah bersamaan karena dijaga satu CHECK."""
+    c.start_ms, c.end_ms = cuts.bounds(parts)
+    c.segments = cuts.stored(parts)
+    c.cut_ms = c.end_ms - c.start_ms - cuts.total_ms(parts)
+
+
+def untranscribed_ms(conn: Connection, stream_id: int, parts: list[cuts.Part]) -> int:
+    """Lama bagian terpakai yang belum ditranskripsi (subtitle di sana kosong). < 1 dtk = 0."""
+    done = conn.execute(text(
+        "SELECT start_ms, end_ms FROM transcription_chunks WHERE source_stream_id = :s "
+        "AND status = 'done' ORDER BY start_ms"), {"s": stream_id}).all()
+    missing = 0
+    for first, last in parts:
+        cursor = first
+        for a, b in done:
+            if b <= cursor or a >= last:
+                continue
+            missing += max(0, a - cursor)
+            cursor = b
+        missing += max(0, last - cursor)
+    return missing if missing >= 1_000 else 0
+
+
 def summary(c: Clip, uploads: list[dict], conn: Connection | None = None) -> dict[str, Any]:
     return {"id": c.id, "source_stream_id": c.source_stream_id, "origin": c.origin,
             "status": c.status, "start_ms": c.start_ms, "end_ms": c.end_ms,
-            "duration_ms": c.end_ms - c.start_ms, "score": c.score,
+            "duration_ms": effective_ms(c), "score": c.score,
             "score_partial": bool(c.score_partial), "category": c.category, "reason": c.reason,
             "title": c.title, "layout_preset_id": c.layout_preset_id,
             "needs_rerender": needs_rerender(c, conn), "uploads": uploads}
@@ -97,15 +150,26 @@ def detail(session: Session, c: Clip) -> dict[str, Any]:
     if c.output_video_path:
         output = {"video_url": f"/api/v1/media/clips/{c.id}/video",
                   "srt_url": f"/api/v1/media/clips/{c.id}/srt", "rendered_at": c.rendered_at}
+    from klipin.publishing import manual
+
+    channel_name = manual._channel_name(session, c.source_stream_id)
     return {
         **summary(c, _uploads(session, [c.id])[c.id], conn),
         "score_breakdown": {"audio": c.score_audio, "chat": c.score_chat, "llm": c.score_llm,
                             "partial": bool(c.score_partial)},
         "layout_preset": {"id": preset.id, "code": preset.code, "params": preset.params or {}},
         "regions": {"source": source, "items": regions},
+        "layers": assets.layers_payload(conn, c.id),
+        "texts": clip_texts.clip_texts(conn, c.id),
+        "segments": [{"start_ms": p[0], "end_ms": p[1], "speed": cuts.speed_of(p),
+                      "transition": cuts.transition_of(p)} for p in parts_of(c)],
+        "untranscribed_ms": untranscribed_ms(conn, c.source_stream_id, parts_of(c)),
+        "source_volume_pct": c.source_volume_pct,
         "subtitle_style_id": c.subtitle_style_id, "subtitle_language": c.subtitle_language,
         "available_languages": languages, "detected_language": language,
         "subtitle_overrides": c.subtitle_overrides, "translated_lines": c.translated_lines,
+        "caption_drafts": manual.effective_drafts(c, channel_name),
+        "caption_templates": app_settings.get(session, "caption_templates"),
         "render_error": c.render_error, "render_manifest": c.render_manifest, "output": output,
     }
 
@@ -122,7 +186,7 @@ def transition(session: Session, clip_id: int, action: str) -> Clip:
     if clip.status not in sources:
         raise ApiError(409, "INVALID_STATE",
                        f"Klip berstatus {clip.status} tidak bisa {ACTION_LABEL[action]}.")
-    if target == "approved" and not MIN_MS <= clip.end_ms - clip.start_ms <= MAX_MS:
+    if target == "approved" and not _duration_ok(parts_of(clip)):
         raise _duration_error()
     clip.status = target
     clip.updated_at = utcnow()
@@ -152,10 +216,10 @@ def patch(session: Session, clip_id: int, changes: dict[str, Any]) -> tuple[Clip
         if stream.source_deleted_at:
             raise ApiError(409, "SOURCE_DELETED", MSG_SOURCE_DELETED)
         _check_range(stream, start, end)
-        if clip.status in ("approved", "rendered", "render_failed") and not (
-                MIN_MS <= end - start <= MAX_MS):
+        parts = cuts.refit(parts_of(clip), start, end)
+        if clip.status in ("approved", "rendered", "render_failed") and not _duration_ok(parts):
             raise _duration_error()
-        clip.start_ms, clip.end_ms = start, end
+        _apply_parts(clip, parts)
     if "layout_preset_id" in changes:
         if session.get(LayoutPreset, changes["layout_preset_id"]) is None:
             raise ApiError(400, "VALIDATION_ERROR", "Preset Layout tidak ditemukan.",
@@ -180,12 +244,48 @@ def patch(session: Session, clip_id: int, changes: dict[str, Any]) -> tuple[Clip
         if style is not None and style.mode == "word_highlight":  # BR-008
             warnings.append("Terjemahan memakai mode kalimat")
     if clip.status in ("rendered", "render_failed"):  # 03-user-flow §4.3: edit → approved
-        clip.status = "approved"
-        if not MIN_MS <= clip.end_ms - clip.start_ms <= MAX_MS:
+        if not _duration_ok(parts_of(clip)):
             raise _duration_error()
+        clip.status = "approved"
     clip.updated_at = utcnow()
     session.commit()
     return clip, warnings
+
+
+def set_edit(session: Session, clip_id: int, parts: list[cuts.Part] | None,
+             layers: list[dict[str, Any]], source_volume_pct: int,
+             texts: list[dict[str, Any]] | None = None) -> Clip:
+    """Simpan hasil editor timeline (FR-028, FR-029) secara atomik. `parts`/`texts` None = tetap."""
+    clip = get_clip(session, clip_id)
+    if clip.status == "rendering":
+        raise ApiError(409, "INVALID_STATE", MSG_LOCKED)
+    current = parts_of(clip)
+    new_parts = current if parts is None else parts
+    # kesamaan tuple tidak membandingkan kecepatan/transisi, jadi pakai bentuk lengkap
+    if cuts.key(new_parts) != cuts.key(current):
+        stream = session.get(SourceStream, clip.source_stream_id)
+        if stream.source_deleted_at:
+            raise ApiError(409, "SOURCE_DELETED", MSG_SOURCE_DELETED)
+        problem = cuts.check(new_parts)
+        if problem:
+            raise ApiError(400, "VALIDATION_ERROR", problem, {"segments": problem})
+        lo, hi = cuts.bounds(new_parts)
+        _check_range(stream, lo, hi)
+        # kandidat boleh di luar batas, tetapi rentang sumber tidak boleh melewati 10 menit
+        # (kecuali memang sudah lebih lebar, mis. Penanda Live panjang yang sedang dipangkas)
+        if hi - lo > max(MAX_SPAN_MS, clip.end_ms - clip.start_ms):
+            raise _duration_error()
+    reviewed = clip.status in ("approved", "rendered", "render_failed")
+    if reviewed and not _duration_ok(new_parts):
+        raise _duration_error()
+    if clip.status in ("rendered", "render_failed"):
+        clip.status = "approved"
+    _apply_parts(clip, new_parts)
+    assets.replace_layers(session, clip, layers, source_volume_pct)
+    if texts is not None:
+        clip_texts.replace_texts(session, clip, texts)
+    session.commit()
+    return clip
 
 
 def defaults(conn: Connection, stream_id: int) -> tuple[int, int, str]:
@@ -311,7 +411,7 @@ def render_clip(session: Session, clip_id: int) -> tuple[Clip, Job, bool]:
     stream = get_stream(session, clip.source_stream_id)
     if stream.source_deleted_at:
         raise ApiError(409, "SOURCE_DELETED", MSG_SOURCE_DELETED)
-    if not MIN_MS <= clip.end_ms - clip.start_ms <= MAX_MS:
+    if not _duration_ok(parts_of(clip)):
         raise _duration_error()
 
     job = Job(
@@ -361,7 +461,7 @@ def render_approved(session: Session, stream_id: int) -> dict[str, Any]:
         if active is not None:
             queued.append((clip, active))
             continue
-        if not MIN_MS <= clip.end_ms - clip.start_ms <= MAX_MS:
+        if not _duration_ok(parts_of(clip)):
             skipped.append({"clip_id": clip.id, "reason": "INVALID_DURATION"})
             continue
         job = Job(
@@ -396,9 +496,11 @@ def preview_render_clip(session: Session, clip_id: int, at_ms: int | None = None
     if stream.source_deleted_at:
         raise ApiError(409, "SOURCE_DELETED", MSG_SOURCE_DELETED)
 
+    parts = parts_of(clip)
     raw_at = clip.start_ms if at_ms is None else int(at_ms)
-    latest_start = max(clip.start_ms, clip.end_ms - PREVIEW_DURATION_MS)
-    clamped_at = max(clip.start_ms, min(raw_at, latest_start))
+    latest = max(0, cuts.total_ms(parts) - PREVIEW_DURATION_MS)
+    offset = max(0, min(cuts.to_output(parts, raw_at), latest))
+    clamped_at = cuts.window(parts, offset, offset + 1)[0][0]
 
     now = utcnow()
     session.execute(
@@ -422,3 +524,241 @@ def preview_render_clip(session: Session, clip_id: int, at_ms: int | None = None
     session.commit()
     session.refresh(job)
     return job
+
+
+def transcribe_clip(session: Session, clip_id: int) -> tuple[Job | None, bool]:
+    """Jadwalkan Job `transcribe` berrentang untuk bagian klip yang belum ditranskripsi."""
+    from klipin.worker.handlers import transcribe as transcribe_handler
+
+    clip = get_clip(session, clip_id)
+    if clip.status == "rendering":
+        raise ApiError(409, "INVALID_STATE", MSG_LOCKED)
+    stream = get_stream(session, clip.source_stream_id)
+    if stream.source_deleted_at:
+        raise ApiError(409, "SOURCE_DELETED", MSG_SOURCE_DELETED)
+
+    active = session.scalar(
+        select(Job)
+        .where(
+            Job.clip_id == clip.id,
+            Job.job_type == "transcribe",
+            Job.status.in_(("queued", "running")),
+        )
+        .order_by(Job.id.desc())
+        .limit(1)
+    )
+    if active is not None:
+        return active, False
+
+    pad_ms = 2_000
+    s = max(0, clip.start_ms - pad_ms)
+    e = min(stream.duration_ms, clip.end_ms + pad_ms) if stream.duration_ms else clip.end_ms + pad_ms
+    if e <= s:
+        return None, True
+
+    done_ranges = [
+        (int(r[0]), int(r[1]))
+        for r in session.execute(
+            text(
+                "SELECT start_ms, end_ms FROM transcription_chunks "
+                "WHERE source_stream_id = :s AND status = 'done' ORDER BY start_ms ASC"
+            ),
+            {"s": clip.source_stream_id},
+        ).all()
+    ]
+    plan = transcribe_handler.plan_uncovered_chunks(s, e, done_ranges)
+    if not plan:
+        return None, True
+
+    job = Job(
+        job_type="transcribe",
+        status="queued",
+        source_stream_id=clip.source_stream_id,
+        clip_id=clip.id,
+        scope_start_ms=s,
+        scope_end_ms=e,
+        is_heavy=0,
+    )
+    session.add(job)
+    if clip.status in ("rendered", "render_failed"):
+        # subtitle akan bertambah → hasil lama usang; sama seperti terjemahan (edit → approved)
+        clip.status = "approved"
+        clip.updated_at = utcnow()
+    session.commit()
+    session.refresh(job)
+    return job, False
+
+
+_DETECTOR_LOCK = threading.Lock()
+_PREVIEW_DETECTOR: FaceDetector | None = None
+
+
+def _preview_detector() -> FaceDetector:
+    global _PREVIEW_DETECTOR
+    if _PREVIEW_DETECTOR is None:
+        _PREVIEW_DETECTOR = FaceDetector()
+    return _PREVIEW_DETECTOR
+
+
+def _preview_video_dims(video: Path, db_w: Any, db_h: Any) -> tuple[int, int]:
+    if db_w and db_h and int(db_w) > 0 and int(db_h) > 0:
+        return int(db_w), int(db_h)
+    cap = cv2.VideoCapture(str(video))
+    try:
+        w = int(cap.get(cv2.CAP_PROP_FRAME_WIDTH))
+        h = int(cap.get(cv2.CAP_PROP_FRAME_HEIGHT))
+    finally:
+        cap.release()
+    if w <= 0 or h <= 0:
+        raise ApiError(500, "INTERNAL_ERROR", "Dimensi video sumber tidak terbaca.")
+    return w, h
+
+
+def crop_path_preview(session: Session, clip_id: int, preset_code: str | None = None) -> dict[str, Any]:
+    """Hitung dan cache jalur crop ternormalisasi untuk pratinjau IRL/Podcast pada Klip."""
+    clip = get_clip(session, clip_id)
+    stream = get_stream(session, clip.source_stream_id)
+    if preset_code is None:
+        preset = session.get(LayoutPreset, clip.layout_preset_id)
+        target_code = preset.code if preset else "center_crop"
+        params = dict(preset.params or {}) if preset else {}
+    else:
+        target_code = preset_code
+        preset = session.scalar(select(LayoutPreset).where(LayoutPreset.code == target_code))
+        params = dict(preset.params or {}) if preset else {}
+
+    empty = {
+        "clip_id": clip.id,
+        "preset": target_code,
+        "start_ms": clip.start_ms,
+        "end_ms": clip.end_ms,
+        "crop_w_pct": round(9 / 16 * 9 / 16, 6),
+        "hard_cuts": target_code == "podcast",
+        "active_source": None,
+        "faces_found": 0,
+        "samples": 0,
+        "pending_slice": False,
+        "points": [],
+    }
+    if target_code not in {"irl", "podcast"}:
+        return empty
+    if stream.source_deleted_at or not stream.video_path:
+        return empty
+    if clip.end_ms - clip.start_ms > CROP_PREVIEW_MAX_MS:
+        return {**empty, "too_long": True}  # render tetap mengikuti wajah (berjalan sebagai Job)
+
+    raw_video = Path(str(stream.video_path))
+    if not raw_video.is_file():
+        return empty
+
+    if slices.is_audio_only_source(raw_video):
+        sl = slices.find_cached_slice(stream.id, clip.start_ms, clip.end_ms)
+        if sl is None:
+            return {**empty, "pending_slice": True}
+        video = sl.path
+        source_offset_ms = sl.start_ms
+    else:
+        video = raw_video
+        source_offset_ms = 0
+
+    src_w, src_h = _preview_video_dims(video, stream.video_width, stream.video_height)
+    crop_w, _ = crop_path.crop_size(src_w, src_h)
+    crop_w_pct = round(crop_w / src_w, 6)
+
+    conn = session.connection()
+    turns: list[crop_path.Turn] = []
+    if target_code == "podcast":
+        rows = conn.execute(
+            text(
+                "SELECT start_ms, end_ms, speaker FROM transcript_segments "
+                "WHERE source_stream_id = :s AND end_ms > :a AND start_ms < :b ORDER BY start_ms, id"
+            ),
+            {"s": stream.id, "a": clip.start_ms, "b": clip.end_ms},
+        ).all()
+        for a, b, speaker in rows:
+            if speaker:
+                t0 = max(0, int(a) - clip.start_ms)
+                t1 = max(t0 + 1, int(b) - clip.start_ms)
+                turns.append(crop_path.Turn(t0, t1, str(speaker)))
+
+    st = video.stat()
+    sig_payload = json.dumps(
+        {
+            "v": 4,
+            "mtime_ns": st.st_mtime_ns,
+            "size": st.st_size,
+            "preset": target_code,
+            "params": params,
+            "turns": [(t.start_ms, t.end_ms, t.speaker) for t in turns],
+        },
+        sort_keys=True,
+    ).encode("utf-8")
+    sig = hashlib.sha256(sig_payload).hexdigest()[:16]
+    cache_dir = get_config().klipin_home / "streams" / str(stream.id) / "cache"
+    cache_file = cache_dir / f"crop_path_{clip.id}_{target_code}_{clip.start_ms}_{clip.end_ms}_{sig}.json"
+    if cache_file.is_file() and cache_file.stat().st_size > 0:
+        return json.loads(cache_file.read_text(encoding="utf-8"))
+
+    start_off = max(0, int(clip.start_ms) - source_offset_ms)
+    end_off = max(1, int(clip.end_ms) - source_offset_ms)
+    if target_code == "irl":
+        with _DETECTOR_LOCK:
+            det = _preview_detector()
+            samples = crop_path.sample_faces(
+                video,
+                start_off,
+                end_off,
+                det.detect,
+                fps=2,
+                frame_width=640,
+            )
+        path = crop_path.irl_path(
+            samples,
+            src_w,
+            src_h,
+            max_pan_pct_per_s=float(params.get("max_pan_pct_per_s", 5.0)),
+        )
+        active_source = "visual"
+        points_out = [{"t_ms": int(t), "x_pct": round(x / src_w, 5)} for t, x in path.points]
+    else:
+        with _DETECTOR_LOCK:
+            det = _preview_detector()
+            samples, multi_activity = crop_path.sample_faces_multi_activity(
+                video,
+                start_off,
+                end_off,
+                det.detect,
+                fps=3,
+                frame_width=640,
+            )
+        path, chosen_tracks, active_source = crop_path.auto_podcast_path(
+            samples,
+            multi_activity,
+            turns,
+            src_w,
+            src_h,
+            switch_hold_ms=int(params.get("switch_hold_ms", 1500)),
+        )
+        points_out = [
+            {"t_ms": int(t), "x_pct": round(x / src_w, 5), "track": int(tr)}
+            for (t, x), tr in zip(path.points, chosen_tracks, strict=False)
+        ]
+
+    payload = {
+        "clip_id": clip.id,
+        "preset": target_code,
+        "start_ms": clip.start_ms,
+        "end_ms": clip.end_ms,
+        "crop_w_pct": crop_w_pct,
+        "hard_cuts": target_code == "podcast",
+        "active_source": active_source,
+        "faces_found": sum(1 for _, fs in samples if fs),
+        "samples": len(samples),
+        "pending_slice": False,
+        "points": points_out,
+    }
+    cache_dir.mkdir(parents=True, exist_ok=True)
+    tmp = cache_file.with_name(f".{cache_file.name}.{os.getpid()}.tmp")
+    tmp.write_text(json.dumps(payload, ensure_ascii=False), encoding="utf-8")
+    tmp.replace(cache_file)
+    return payload

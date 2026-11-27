@@ -190,7 +190,7 @@ def test_real_handler_registered_and_used_outside_fake_mode(db, home, server, mo
     assert one(db, "SELECT status FROM jobs WHERE id = 1")[0] == "succeeded"
     assert one(db, "SELECT status, has_chat FROM source_streams") == ("processing", 1)
     assert {t for (t,) in all_rows(db, "SELECT job_type FROM jobs WHERE id > 1")} == {
-        "detect_layout", "transcribe"}
+        "detect_layout", "score_highlights"}
 
 
 def test_reimport_replaces_messages(db):

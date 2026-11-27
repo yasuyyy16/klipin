@@ -4,7 +4,14 @@ import { ApiError } from "../api/client";
 import { JOB_TYPE_LABEL, useActiveJobs } from "../api/jobs";
 import { updateYtdlp } from "../api/settings";
 import {
-  importVod, inspectStream, PLATFORM_LABEL, startLive, STREAM_STATUS, useStreams, type InspectResult,
+  importVod,
+  inspectStream,
+  PLATFORM_LABEL,
+  startLive,
+  STREAM_STATUS,
+  streamFrameUrl,
+  useStreams,
+  type InspectResult,
 } from "../api/streams";
 import { Button } from "../components/Button";
 import { inputClass } from "../components/Field";
@@ -211,7 +218,7 @@ function MetadataCard({ url, info }: { url: string; info: InspectResult }) {
             </Button>
           </div>
           <p className="text-xs text-muted">
-            Analisis Cepat hanya mengunduh audio &amp; chat untuk mencari highlight; potongan video 15-90 detik baru diambil saat edit atau render.
+            Analisis Cepat hanya mengunduh audio &amp; chat untuk mencari highlight; potongan video klip baru diambil saat edit atau render.
           </p>
         </div>
       )}
@@ -249,9 +256,9 @@ function InspectSkeleton() {
 
 function EmptyHint() {
   return (
-    <div className="rounded-card border border-dashed border-border px-4 py-3 text-muted">
-      <p>Contoh link yang bisa dipakai:</p>
-      <ul className="mt-1 list-inside list-disc font-mono text-xs">
+    <div className="rounded-card border border-dashed border-border bg-surface/50 px-4 py-3 text-xs text-muted">
+      <p className="font-medium text-text">Contoh link yang didukung:</p>
+      <ul className="mt-1.5 flex flex-wrap gap-x-4 gap-y-1 font-mono">
         <li>https://www.youtube.com/watch?v=…</li>
         <li>https://www.youtube.com/live/…</li>
         <li>https://kick.com/namakanal/videos/…</li>
@@ -260,36 +267,76 @@ function EmptyHint() {
   );
 }
 
+function StreamThumb({
+  streamId,
+  platform,
+  canLoad,
+}: {
+  streamId: number;
+  platform: string;
+  canLoad: boolean;
+}) {
+  const [failed, setFailed] = useState(false);
+  return (
+    <div
+      aria-hidden="true"
+      className="flex h-11 w-20 shrink-0 items-center justify-center overflow-hidden rounded border border-border bg-bg font-mono text-[11px] text-muted"
+    >
+      {canLoad && !failed ? (
+        <img
+          src={streamFrameUrl(streamId, 5000, 320)}
+          alt=""
+          width={320}
+          height={180}
+          loading="lazy"
+          decoding="async"
+          onError={() => setFailed(true)}
+          className="h-full w-full object-cover"
+        />
+      ) : (
+        <span>{platform.toUpperCase()}</span>
+      )}
+    </div>
+  );
+}
+
 function RecentStreams() {
-  const { data, isLoading, isError } = useStreams(5);
+  const { data, isLoading, isError } = useStreams(6);
   const { data: active } = useActiveJobs();
   const runningFor = (streamId: number) =>
     active?.items.find((j) => j.source_stream_id === streamId && j.status === "running");
 
   return (
-    <section aria-labelledby="recent-title" className="space-y-2">
+    <section aria-labelledby="recent-title" className="space-y-2.5">
       <div className="flex items-baseline justify-between">
-        <h2 id="recent-title" className="text-base font-semibold">Stream terakhir</h2>
-        <a href="#/streams" className="text-muted hover:text-text hover:underline">Lihat semua</a>
+        <h2 id="recent-title" className="text-sm font-semibold text-text">Stream terakhir</h2>
+        <a href="#/streams" className="text-xs text-muted hover:text-text hover:underline">Lihat semua</a>
       </div>
-      {isLoading && <p className="text-muted">Memuat…</p>}
-      {isError && <p className="text-danger">Daftar stream tidak bisa dimuat.</p>}
+      {isLoading && <p className="text-xs text-muted">Memuat…</p>}
+      {isError && <p className="text-xs text-danger">Daftar stream tidak bisa dimuat.</p>}
       {data && data.items.length === 0 && (
-        <p className="text-muted">Belum ada stream. Tempel link di atas untuk mulai.</p>
+        <p className="rounded-card border border-dashed border-border bg-surface/50 px-4 py-5 text-center text-xs text-muted">
+          Belum ada stream. Tempel link di atas untuk mulai.
+        </p>
       )}
       {data && data.items.length > 0 && (
-        <ul className="divide-y divide-border rounded-card border border-border bg-surface">
+        <ul className="divide-y divide-border overflow-hidden rounded-card border border-border bg-surface">
           {data.items.map((s) => {
             const status = STREAM_STATUS[s.status];
             const job = runningFor(s.id);
+            const canLoadThumb =
+              !s.storage.source_deleted &&
+              s.status !== "queued" &&
+              s.status !== "downloading";
             return (
               <li key={s.id}>
                 <a
                   href={s.status === "recording" ? `#/streams/${s.id}/live` : `#/streams/${s.id}`}
-                  className="flex items-center gap-4 px-4 py-3 hover:bg-surface-2"
+                  className="flex items-center gap-3.5 px-4 py-3 transition hover:bg-surface-2"
                 >
+                  <StreamThumb streamId={s.id} platform={s.platform} canLoad={canLoadThumb} />
                   <span className="min-w-0 flex-1">
-                    <span className="block truncate font-medium">{s.title}</span>
+                    <span className="block truncate text-sm font-medium text-text">{s.title}</span>
                     <span className="text-xs text-muted">
                       {[s.channel?.name, PLATFORM_LABEL[s.platform], formatClock(s.duration_ms)]
                         .filter(Boolean).join(" · ")}
@@ -298,12 +345,12 @@ function RecentStreams() {
                   {job && (
                     <span className="flex items-center gap-2 text-xs text-muted">
                       {JOB_TYPE_LABEL[job.job_type] ?? job.job_type} {job.progress_pct}%
-                      <span aria-hidden="true" className="h-1.5 w-16 overflow-hidden rounded-full bg-surface-2">
-                        <span className="block h-full bg-primary" style={{ width: `${job.progress_pct}%` }} />
+                      <span aria-hidden="true" className="h-1.5 w-16 overflow-hidden rounded-full bg-bg">
+                        <span className="block h-full bg-text" style={{ width: `${job.progress_pct}%` }} />
                       </span>
                     </span>
                   )}
-                  <span className={`whitespace-nowrap ${status.className}`}>
+                  <span className={`rounded border border-border bg-bg px-2 py-0.5 text-xs whitespace-nowrap ${status.className}`}>
                     <span aria-hidden="true">{status.symbol} </span>{status.label}
                   </span>
                 </a>
@@ -345,18 +392,28 @@ export default function P01Beranda() {
   }, [url]);
 
   return (
-    <section aria-labelledby="page-title" className="mx-auto max-w-3xl space-y-6 px-6 py-8">
-      <h1 id="page-title" className="text-2xl font-semibold">Beranda</h1>
+    <section aria-labelledby="page-title" className="mx-auto max-w-4xl space-y-5 px-4 py-6 sm:px-6">
+      <div className="flex flex-wrap items-baseline justify-between gap-2">
+        <h1 id="page-title" className="text-xl font-semibold tracking-tight text-text">Beranda</h1>
+        <div className="flex flex-wrap items-center gap-1.5 text-xs text-muted">
+          <span className="rounded border border-border bg-surface px-2 py-0.5">YouTube VOD</span>
+          <span className="rounded border border-border bg-surface px-2 py-0.5">YouTube Live</span>
+          <span className="rounded border border-border bg-surface px-2 py-0.5">Kick</span>
+        </div>
+      </div>
+
       <PermissionBanner />
 
       <form
-        className="space-y-2"
+        className="space-y-3 rounded-card border border-border bg-surface p-4 sm:p-5"
         onSubmit={(e) => {
           e.preventDefault();
           runInspect(url);
         }}
       >
-        <label htmlFor="stream-url" className="block font-medium">Tempel link VOD atau live YouTube/Kick</label>
+        <label htmlFor="stream-url" className="block text-sm font-medium text-text">
+          Tempel link VOD atau live YouTube/Kick
+        </label>
         <input
           id="stream-url"
           type="url"
@@ -366,13 +423,20 @@ export default function P01Beranda() {
           placeholder="https://www.youtube.com/watch?v=…"
           value={url}
           onChange={(e) => setUrl(e.target.value)}
-          className={`${inputClass} min-h-11 text-base`}
+          className={`${inputClass} min-h-11 bg-bg text-sm`}
         />
-        <div className="flex flex-wrap items-center gap-3 pt-1">
-          <Button onClick={() => setExplorerOpen(true)}>
-            Pilih file dari komputer
-          </Button>
-          <span className="text-xs text-muted">atau tempel link YouTube/Kick di atas</span>
+        <div className="flex flex-wrap items-center justify-between gap-3 pt-0.5">
+          <div className="flex flex-wrap items-center gap-2.5">
+            <Button onClick={() => setExplorerOpen(true)}>
+              Pilih file dari komputer
+            </Button>
+            <span className="text-xs text-muted">atau tempel link YouTube/Kick di atas</span>
+          </div>
+          {url.trim() && (
+            <Button onClick={() => runInspect(url)} className="text-xs">
+              Periksa ulang link
+            </Button>
+          )}
         </div>
       </form>
 
@@ -381,7 +445,19 @@ export default function P01Beranda() {
       {state.kind === "error" && (
         <div role="alert" className="space-y-2 rounded-card border border-danger/40 bg-danger/10 px-4 py-3">
           <p>{state.error.message}</p>
-          {state.error.code === "UPSTREAM_ERROR" && <UpdateYtdlpButton />}
+          {state.error.code === "UPSTREAM_ERROR" && (
+            <div className="flex flex-wrap items-center gap-2">
+              {state.error.message.includes("cookies.txt") && (
+                <a
+                  href="#/settings?tab=sistem"
+                  className="inline-flex min-h-8 items-center justify-center gap-2 rounded-input bg-text px-3 py-1.5 text-xs font-semibold text-bg transition hover:bg-white active:opacity-90"
+                >
+                  Pasang cookies.txt
+                </a>
+              )}
+              <UpdateYtdlpButton />
+            </div>
+          )}
         </div>
       )}
       {state.kind === "ok" && <MetadataCard key={state.url} url={state.url} info={state.info} />}

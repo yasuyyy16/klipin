@@ -34,14 +34,14 @@ export function PipelineProgress({ streamId }: { streamId: number }) {
     data?.items.find((j) => types.includes(j.job_type) && j.scope_start_ms === null);
 
   return (
-    <ol aria-label="Progres pipeline" className="flex flex-wrap items-center gap-x-2 gap-y-1">
+    <ol aria-label="Progres pipeline" className="flex flex-wrap items-center gap-x-2 gap-y-1 text-xs">
       {STAGES.map((stage, i) => {
         const job = latest(stage.types);
         const s = stageState(job);
         return (
           <li key={stage.label} className="flex items-center gap-2">
             {i > 0 && <span aria-hidden="true" className="text-muted">·</span>}
-            <span className={s.className}>
+            <span className={`font-medium ${s.className}`}>
               {stage.label} {s.text || <span aria-hidden="true">{s.symbol}</span>}
               <span className="sr-only"> ({s.sr})</span>
             </span>

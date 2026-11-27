@@ -33,7 +33,7 @@ def test_tc005_local_mp4_valid_reference_and_copy(api, engine, home, tmp_path):
     assert b1["stream"]["status"] == "processing"
     assert abs(b1["stream"]["duration_ms"] - 30_000) <= 50
     assert b1["job"]["job_type"] == "detect_layout"
-    assert [j["job_type"] for j in b1["jobs"]] == ["detect_layout", "transcribe"]
+    assert [j["job_type"] for j in b1["jobs"]] == ["detect_layout", "score_highlights"]
     assert all(j["status"] == "queued" for j in b1["jobs"])
 
     sid1 = b1["stream"]["id"]
@@ -67,6 +67,15 @@ def test_tc005_local_mp4_valid_reference_and_copy(api, engine, home, tmp_path):
     assert copied_path == home / "streams" / str(sid2) / "source.mp4"
     assert copied_path.is_file()
     assert copied_path.stat().st_size == src_copy.stat().st_size
+
+    # 3) Mode transkripsi full mengantrekan detect_layout + transcribe langsung
+    assert api.patch("/api/v1/settings", json={"transcribe_mode": "full"}).status_code == 200
+    r3 = api.post(
+        "/api/v1/streams/local",
+        json={"path": str(VALID_MP4), "channel_id": None, "copy_to_workdir": False},
+    )
+    assert r3.status_code == 201
+    assert [j["job_type"] for j in r3.json()["jobs"]] == ["detect_layout", "transcribe"]
 
 
 def test_tc006_local_mp4_without_audio_rejected(api, engine):

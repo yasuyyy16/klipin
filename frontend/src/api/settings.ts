@@ -18,6 +18,7 @@ export interface Settings {
   confirm_usage_over_min: number | null;
   max_audio_minutes_per_job: number;
   transcriber_provider: "deepgram" | "assemblyai";
+  transcribe_mode: "candidates" | "full";
   llm_provider: "anthropic" | "gemini" | "openai_compat";
   llm_base_url: string | null;
   llm_models: { judge_highlight: string | null; translate_lines: string | null; write_captions: string | null };
@@ -55,14 +56,57 @@ export interface YtdlpUpdate {
   message: string;
 }
 
+export interface CookiesStatus {
+  present: boolean;
+  size_bytes: number | null;
+  updated_at: string | null;
+}
+
+export interface LlmModelOption {
+  id: string;
+  label: string;
+}
+
+export interface LlmModelsResponse {
+  ok: boolean;
+  provider: string;
+  models: LlmModelOption[];
+  error: string | null;
+}
+
 export const settingsKey = ["settings"] as const;
+export const cookiesKey = ["system", "cookies"] as const;
+export const llmModelsKey = (provider: string, baseUrl: string | null) =>
+  ["settings", "llm-models", provider, baseUrl ?? ""] as const;
 
 export const useSettings = () => useQuery({ queryKey: settingsKey, queryFn: () => api<Settings>("/settings") });
 export const useHealth = () =>
   useQuery({ queryKey: ["system", "health"], queryFn: () => api<Health>("/system/health") });
+export const useCookiesStatus = () =>
+  useQuery({ queryKey: cookiesKey, queryFn: () => api<CookiesStatus>("/system/cookies") });
+export const useLlmModels = (
+  provider: Settings["llm_provider"],
+  baseUrl: string | null,
+  enabled: boolean,
+) =>
+  useQuery({
+    queryKey: llmModelsKey(provider, baseUrl),
+    queryFn: () => {
+      const params = new URLSearchParams({ provider });
+      if (provider === "openai_compat" && baseUrl?.trim()) {
+        params.set("base_url", baseUrl.trim());
+      }
+      return api<LlmModelsResponse>(`/settings/llm-models?${params.toString()}`);
+    },
+    enabled,
+    staleTime: 30_000,
+    retry: false,
+  });
 
 export const saveSettings = (changes: Partial<Settings>) => patch<Settings>("/settings", changes);
 export const saveSecret = (name: SecretName, value: string) => put(`/secrets/${name}`, { value });
 export const deleteSecret = (name: SecretName) => del(`/secrets/${name}`);
 export const testSecret = (name: SecretName) => post<SecretTest>(`/secrets/${name}/test`);
 export const updateYtdlp = () => post<YtdlpUpdate>("/system/update-ytdlp");
+export const saveCookies = (content: string) => put<CookiesStatus>("/system/cookies", { content });
+export const deleteCookies = () => del<CookiesStatus>("/system/cookies");

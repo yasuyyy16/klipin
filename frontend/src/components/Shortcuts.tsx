@@ -3,15 +3,18 @@ import { Modal } from "./Modal";
 
 /** Daftar pintasan 08-ui-ux.md §6; `?` membukanya dari halaman mana pun. */
 const SHORTCUTS: [string, string, string][] = [
-  ["Spasi", "Putar/jeda", "Monitor Live, Review, Editor"],
-  ["J / K", "Klip berikutnya / sebelumnya", "Review Klip"],
-  ["A", "Setujui", "Review, Editor"],
-  ["X", "Tolak", "Review Klip"],
-  ["E", "Buka editor", "Review Klip"],
-  ["R", "Render", "Review, Editor"],
-  ["U", "Buka Dialog Unggah", "Review Klip (klip dirender)"],
-  ["[ / ]", "Set awal/akhir trim di playhead", "Editor Klip"],
-  ["← / →", "Geser playhead 1 detik (Shift = 0,1 detik)", "Review, Editor"],
+  ["Spasi", "Putar/jeda", "Monitor Live, Review & Editor"],
+  ["J / K", "Klip berikutnya / sebelumnya", "Review & Editor"],
+  ["A", "Setujui", "Review & Editor"],
+  ["X", "Tolak", "Review & Editor"],
+  ["E", "Beralih antara tab Skor dan Layout", "Review & Editor"],
+  ["R", "Render", "Review & Editor"],
+  ["U", "Buka Dialog Unggah", "Review & Editor (klip dirender)"],
+  ["[ / ]", "Set awal/akhir trim di playhead", "Review & Editor"],
+  ["S", "Potong di garis waktu (balok terpilih atau video)", "Editor timeline"],
+  ["Delete", "Hapus balok terpilih", "Editor timeline"],
+  ["Ctrl+Z / Ctrl+Y", "Urungkan / ulangi editan", "Editor timeline"],
+  ["← / →", "Geser playhead 1 detik (Shift = 0,1 detik)", "Review & Editor"],
   ["M", "Klip N detik terakhir", "Monitor Live"],
   ["?", "Tampilkan daftar pintasan", "Semua"],
 ];

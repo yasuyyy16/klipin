@@ -116,6 +116,35 @@ def test_without_llm_scores_are_partial_with_default_title(db, monkeypatch):
     assert top.title == f"NamaStreamer - {top.start_ms // 60000:02d}:{top.start_ms // 1000 % 60:02d}"
 
 
+@pytest.mark.parametrize("llm_available", [True, False])
+def test_candidates_first_prefers_llm_judged_windows(db, monkeypatch, llm_available):
+    """#68: mode kandidat dulu → Klip hanya dari jendela yang dinilai LLM, bila ada."""
+
+    class LowJudge(FakeJudge):  # skor rendah: jendela tetangga tanpa LLM akan mengungguli
+        def _respond(self, w):
+            return super()._respond(w).model_copy(update={"score": 20})
+
+    def factory(engine):
+        if not llm_available:
+            raise JudgeUnavailable("LLM mati")
+        return LowJudge()
+
+    monkeypatch.setattr(sh, "get_judge", factory)
+    with db.begin() as conn:
+        create_job(conn, "score_highlights", 1, checkpoint=json.dumps({"phase": "preselect"}))
+    run_job(claim(db, heavy=True))
+    with db.begin() as conn:  # Job transcribe buatan pipeline (checkpoint `ranges`) dianggap sukses
+        conn.execute(text("UPDATE jobs SET status = 'succeeded' WHERE job_type = 'transcribe'"))
+    assert run_score(db)[0] == "succeeded"
+
+    result = clips(db)
+    assert result
+    if llm_available:
+        assert all(c.score_llm is not None and c.category for c in result)
+    else:  # LLM gagal → tetap ada Klip dari Sinyal Audio + Chat
+        assert all(c.score_partial == 1 for c in result)
+
+
 def test_channel_default_preset_used(db, fake):
     with db.begin() as conn:
         conn.execute(text("UPDATE channels SET default_layout_preset_id = "

@@ -140,7 +140,93 @@ def test_inspect_extraction_error_suggests_update():
     with pytest.raises(ytdlp.YtdlpError) as e:
         ytdlp.inspect("https://www.youtube.com/watch?v=abc", ydl_cls=ydl)
     assert "Perbarui yt-dlp" in str(e.value)
+    assert "cookies.txt" in str(e.value)
     assert "not a bot" in e.value.detail
+
+
+@pytest.mark.parametrize(("raw_error", "expected_msg"), [
+    (
+        "ERROR: [youtube] _kFu_iScUZQ: Sign in to confirm your age. This video may be inappropriate for some users.",
+        ytdlp.MSG_YTDLP_AGE_RESTRICTED,
+    ),
+    (
+        "ERROR: [youtube] xyz: Private video. Sign in if you've been granted access to this video",
+        ytdlp.MSG_YTDLP_PRIVATE,
+    ),
+    (
+        "ERROR: unexpected extractor failure",
+        ytdlp.MSG_YTDLP_FAILED,
+    ),
+])
+def test_inspect_error_classification(raw_error, expected_msg):
+    ydl = fake_ydl(error=raw_error)
+    with pytest.raises(ytdlp.YtdlpError) as e:
+        ytdlp.inspect("https://www.youtube.com/watch?v=abc", ydl_cls=ydl)
+    assert str(e.value) == expected_msg
+    assert e.value.detail == raw_error
+
+
+def test_base_opts_includes_cookiefile_only_when_nonempty(tmp_path, monkeypatch):
+    monkeypatch.setenv("KLIPIN_HOME", str(tmp_path))
+    ytdlp.get_config.cache_clear()
+    try:
+        assert "cookiefile" not in ytdlp._base_opts()
+
+        cookie_file = tmp_path / "cookies.txt"
+        cookie_file.write_text("", encoding="utf-8")
+        assert "cookiefile" not in ytdlp._base_opts()
+
+        cookie_file.write_text(
+            ".youtube.com\tTRUE\t/\tTRUE\t2147483647\tSID\tabc\n",
+            encoding="utf-8",
+        )
+        opts = ytdlp._base_opts()
+        assert opts["cookiefile"] == str(cookie_file)
+        assert opts["concurrent_fragment_downloads"] == 4
+        assert opts["remote_components"] == ["ejs:github"]
+        assert opts["format_sort"] == ["vcodec:h264", "ext:mp4:m4a"]
+        assert isinstance(opts["js_runtimes"], dict) and len(opts["js_runtimes"]) >= 1
+    finally:
+        ytdlp.get_config.cache_clear()
+
+
+def test_progress_weights_bytes_and_reports_speed():
+    pcts: list[int] = []
+    statuses: list[tuple[int, str]] = []
+    prog = ytdlp._Progress(pcts.append, None, lambda p, s: statuses.append((p, s)))
+    info = {
+        "requested_formats": [
+            {"filesize": 900_000_000},
+            {"filesize": 100_000_000},
+        ]
+    }
+    prog.hook({
+        "status": "downloading",
+        "filename": "v.mp4",
+        "downloaded_bytes": 450_000_000,
+        "total_bytes": 900_000_000,
+        "speed": 7.5 * 1024 * 1024,
+        "info_dict": info,
+    })
+    assert pcts == [45]
+    assert statuses == [(45, "7.5 MB/s")]
+
+    prog.hook({"status": "finished", "filename": "v.mp4", "info_dict": info})
+    assert pcts[-1] == 90
+
+    prog.hook({
+        "status": "downloading",
+        "filename": "a.m4a",
+        "downloaded_bytes": 50_000_000,
+        "total_bytes": 100_000_000,
+        "speed": 512 * 1024,
+        "info_dict": info,
+    })
+    assert pcts[-1] == 95
+    assert statuses[-1] == (95, "512 KB/s")
+
+    prog.hook({"status": "finished", "filename": "a.m4a", "info_dict": info})
+    assert pcts[-1] == 100
 
 
 # --- unduh (yt-dlp sungguhan, server HTTP lokal dengan dukungan Range) --------------------

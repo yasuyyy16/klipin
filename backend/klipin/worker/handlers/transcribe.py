@@ -394,12 +394,9 @@ def run(ctx: JobContext, *,
     total = (duration or probe.duration_ms(video_path)) if video_path is not None else (
         duration or ctx.scope_end_ms or 0
     )
-    # Rentang: scope Job (Penanda Live) atau rentang pilihan saat konfirmasi (FR-022).
+    # Rentang: scope Job (Penanda Live/klip), daftar rentang kandidat, atau rentang pilihan FR-022.
     chosen = ctx.checkpoint.get("range") or {}
-    scope_start = ctx.scope_start_ms if ctx.scope_start_ms is not None else chosen.get("start_ms")
-    scope_end = ctx.scope_end_ms if ctx.scope_end_ms is not None else chosen.get("end_ms")
-    start = max(0, int(scope_start) if scope_start is not None else 0)
-    end = min(int(scope_end), total) if scope_end is not None else total
+    raw_ranges = ctx.checkpoint.get("ranges")
     with ctx.engine.connect() as conn:
         done_ranges = [
             (int(r[0]), int(r[1]))
@@ -411,7 +408,39 @@ def run(ctx: JobContext, *,
                 {"s": stream_id},
             ).all()
         ]
-    plan = plan_uncovered_chunks(start, end, done_ranges)
+    range_mode = False
+    if ctx.scope_start_ms is None and isinstance(raw_ranges, list):
+        range_mode = True
+        r_lo = max(0, int(chosen["start_ms"])) if "start_ms" in chosen else 0
+        r_hi = min(total, int(chosen["end_ms"])) if "end_ms" in chosen else total
+        intervals: list[tuple[int, int]] = []
+        for item in raw_ranges:
+            if isinstance(item, (list, tuple)) and len(item) == 2:
+                a = max(r_lo, int(item[0]))
+                b = min(r_hi, int(item[1]))
+                if b > a:
+                    intervals.append((a, b))
+        if not intervals and "start_ms" in chosen and "end_ms" in chosen and r_hi > r_lo:
+            intervals = [(r_lo, r_hi)]
+        merged_intervals = _merge_intervals(intervals)
+        plan: list[PlannedChunk] = []
+        for s_ms, e_ms in merged_intervals:
+            for pc in plan_uncovered_chunks(s_ms, e_ms, done_ranges):
+                plan.append(
+                    PlannedChunk(
+                        index=len(plan),
+                        start_ms=pc.start_ms,
+                        end_ms=pc.end_ms,
+                        own_start=pc.own_start,
+                        own_end=pc.own_end,
+                    )
+                )
+    else:
+        scope_start = ctx.scope_start_ms if ctx.scope_start_ms is not None else chosen.get("start_ms")
+        scope_end = ctx.scope_end_ms if ctx.scope_end_ms is not None else chosen.get("end_ms")
+        start = max(0, int(scope_start) if scope_start is not None else 0)
+        end = min(int(scope_end), total) if scope_end is not None else total
+        plan = plan_uncovered_chunks(start, end, done_ranges)
     if not plan:
         ctx.progress(100, "Selesai")
         return
@@ -425,7 +454,7 @@ def run(ctx: JobContext, *,
         row = rows[pc.start_ms]
         if row["status"] == "done":
             continue
-        label = f"potongan {pc.index + 1}/{len(plan)}"
+        label = f"kandidat {pc.index + 1}/{len(plan)}" if range_mode else f"potongan {pc.index + 1}/{len(plan)}"
         ctx.progress(pc.index * 100 // len(plan), f"Mengekstrak audio {label}")
         if video_path is not None:
             audio = _extract(ctx, video_path, pc, audio_dir)

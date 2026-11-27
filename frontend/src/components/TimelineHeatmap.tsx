@@ -1,5 +1,6 @@
 import { useMemo, useRef, useState } from "react";
 import { CLIP_STATUS_META, type ClipStatus, type TimelineBucket, type TimelineClip } from "../api/clips";
+import { MAX_RESULT_MS, MAX_SPAN_MS as MAX_CLIP_MS, MIN_RESULT_MS as MIN_CLIP_MS } from "../editor/ops";
 import { formatClock, parseClock } from "../format";
 import { Button } from "./Button";
 import { inputClass } from "./Field";
@@ -15,6 +16,8 @@ interface TimelineHeatmapProps {
   onSeek: (ms: number) => void;
   onSelectClip: (clipId: number, startMs: number) => void;
   onCreateClip: (startMs: number, endMs: number) => Promise<void>;
+  manualOpen?: boolean;
+  onToggleManual?: (open: boolean) => void;
 }
 
 const CLIP_BLOCK_CLASS: Record<ClipStatus, string> = {
@@ -27,8 +30,6 @@ const CLIP_BLOCK_CLASS: Record<ClipStatus, string> = {
 };
 
 const BUCKET_MS = 30_000;
-const MIN_CLIP_MS = 15_000;
-const MAX_CLIP_MS = 90_000;
 
 interface DragState {
   pointerId: number;
@@ -53,11 +54,24 @@ export function TimelineHeatmap({
   onSeek,
   onSelectClip,
   onCreateClip,
+  manualOpen,
+  onToggleManual,
 }: TimelineHeatmapProps) {
   const trackRef = useRef<HTMLDivElement | null>(null);
   const [drag, setDrag] = useState<DragState | null>(null);
   const [startText, setStartText] = useState("");
   const [endText, setEndText] = useState("");
+  const [internalManualOpen, setInternalManualOpen] = useState(false);
+
+  const isManualOpen =
+    (manualOpen ?? internalManualOpen) ||
+    startText.trim().length > 0 ||
+    endText.trim().length > 0 ||
+    Boolean(drag?.moved);
+  const setManualOpen = (next: boolean) => {
+    setInternalManualOpen(next);
+    onToggleManual?.(next);
+  };
 
   const totalMs = useMemo(() => {
     if (durationMs && durationMs > 0) return durationMs;
@@ -91,7 +105,7 @@ export function TimelineHeatmap({
     }
     const len = e - s;
     if (len < MIN_CLIP_MS || len > MAX_CLIP_MS) {
-      return { startMs: s, endMs: e, error: "Durasi klip harus 15–90 detik." };
+      return { startMs: s, endMs: e, error: "Rentang klip manual harus 15 detik–10 menit." };
     }
     return { startMs: s, endMs: e, error: null as string | null };
   }, [drag, endText, startText, totalMs]);
@@ -121,37 +135,46 @@ export function TimelineHeatmap({
   const playheadPct = totalMs > 0 ? clamp((playheadMs / totalMs) * 100, 0, 100) : 0;
 
   return (
-    <section aria-labelledby="timeline-title" className="space-y-3 rounded-card border border-border bg-surface p-4">
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <div>
-          <h2 id="timeline-title" className="text-base font-semibold">Timeline Heatmap</h2>
-          <p className="text-xs text-muted">
-            Klik untuk melompat, atau seret di heatmap untuk memilih rentang Klip manual (15–90 detik).
-          </p>
+    <section aria-labelledby="timeline-title" className="space-y-2 rounded-card border border-border bg-surface p-3">
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <div className="flex flex-wrap items-center gap-2.5">
+          <h2 id="timeline-title" className="text-xs font-semibold text-text">Timeline Heatmap</h2>
+          <span className="text-xs text-muted">
+            Klik atau seret di track untuk memilih rentang Klip manual (15 dtk–10 menit).
+          </span>
         </div>
-        <ul className="flex flex-wrap items-center gap-4 text-xs text-muted" aria-label="Legenda sinyal">
-          <li className="flex items-center gap-1.5">
-            <span aria-hidden="true" className="inline-block h-2.5 w-2.5 rounded-sm bg-signal-audio" />
-            Audio
-          </li>
-          <li className="flex items-center gap-1.5">
-            <span aria-hidden="true" className="inline-block h-2.5 w-2.5 rounded-sm bg-signal-chat" />
-            Chat
-          </li>
-          <li className="flex items-center gap-1.5">
-            <span aria-hidden="true" className="inline-block h-2.5 w-2.5 rounded-sm bg-signal-llm" />
-            LLM
-          </li>
-        </ul>
+        <div className="flex flex-wrap items-center gap-3">
+          <ul className="flex flex-wrap items-center gap-3 text-xs text-muted" aria-label="Legenda sinyal">
+            <li className="flex items-center gap-1.5">
+              <span aria-hidden="true" className="inline-block h-2 w-2 rounded-sm bg-signal-audio" />
+              Audio
+            </li>
+            <li className="flex items-center gap-1.5">
+              <span aria-hidden="true" className="inline-block h-2 w-2 rounded-sm bg-signal-chat" />
+              Chat
+            </li>
+            <li className="flex items-center gap-1.5">
+              <span aria-hidden="true" className="inline-block h-2 w-2 rounded-sm bg-signal-llm" />
+              LLM
+            </li>
+          </ul>
+          <Button
+            className="min-h-7 px-2.5 text-xs"
+            aria-expanded={isManualOpen}
+            onClick={() => setManualOpen(!isManualOpen)}
+          >
+            {isManualOpen ? "Tutup manual" : "+ Klip manual"}
+          </Button>
+        </div>
       </div>
 
       {totalMs <= 0 ? (
-        <p className="rounded-input border border-dashed border-border px-4 py-6 text-center text-muted">
+        <p className="rounded-input border border-dashed border-border px-4 py-4 text-center text-xs text-muted">
           Data timeline tersedia setelah video diunduh dan diproses.
         </p>
       ) : (
-        <div className="space-y-2">
-          <div className="relative h-7 w-full rounded-input border border-border bg-bg/70" aria-label="Blok klip di timeline">
+        <div className="space-y-1.5">
+          <div className="relative h-6 w-full rounded-input border border-border bg-bg/70" aria-label="Blok klip di timeline">
             {clips.map((c) => {
               const left = (c.start_ms / totalMs) * 100;
               const width = Math.max(0.6, ((c.end_ms - c.start_ms) / totalMs) * 100);
@@ -208,12 +231,13 @@ export function TimelineHeatmap({
                 const b = Math.max(drag.anchorMs, endMs);
                 setStartText(formatClock(a));
                 setEndText(formatClock(b));
+                setManualOpen(true);
                 onSeek(a);
               }
               setDrag(null);
             }}
             onPointerCancel={() => setDrag(null)}
-            className={`relative h-24 w-full select-none overflow-hidden rounded-input border border-border bg-bg ${
+            className={`relative h-16 w-full select-none overflow-hidden rounded-input border border-border bg-bg ${
               canInteract ? "cursor-crosshair" : "cursor-default opacity-75"
             }`}
           >
@@ -269,62 +293,68 @@ export function TimelineHeatmap({
         </div>
       )}
 
-      <div className="flex flex-wrap items-end gap-3 border-t border-border pt-3">
-        <div className="w-28">
-          <label htmlFor="manual-start" className="mb-1 block text-xs text-muted">Mulai (m:dd)</label>
-          <input
-            id="manual-start"
-            className={`${inputClass} font-mono text-xs`}
-            placeholder="0:05"
-            value={startText}
-            disabled={!canInteract}
-            onChange={(e) => setStartText(e.target.value)}
-          />
-        </div>
-        <div className="w-28">
-          <label htmlFor="manual-end" className="mb-1 block text-xs text-muted">Selesai (m:dd)</label>
-          <input
-            id="manual-end"
-            className={`${inputClass} font-mono text-xs`}
-            placeholder="0:35"
-            value={endText}
-            disabled={!canInteract}
-            onChange={(e) => setEndText(e.target.value)}
-          />
-        </div>
-        <Button
-          disabled={!canInteract}
-          onClick={() => {
-            const s = Math.max(0, Math.min(playheadMs, Math.max(0, totalMs - 30_000)));
-            const e = Math.min(totalMs, s + 30_000);
-            setStartText(formatClock(s));
-            setEndText(formatClock(e));
-          }}
-        >
-          Ambil 30 dtk di playhead
-        </Button>
-        <Button variant="primary" disabled={!canCreate} onClick={handleSubmitRange}>
-          {creating ? "Membuat klip…" : "Buat Klip dari sini"}
-        </Button>
-        {(startText || endText) && (
+      {isManualOpen && (
+        <div className="flex flex-wrap items-end gap-2.5 border-t border-border pt-2.5">
+          <div className="w-28">
+            <label htmlFor="manual-start" className="mb-1 block text-xs text-muted">Mulai (m:dd)</label>
+            <input
+              id="manual-start"
+              className={`${inputClass} font-mono text-xs`}
+              placeholder="0:05"
+              value={startText}
+              disabled={!canInteract}
+              onChange={(e) => setStartText(e.target.value)}
+            />
+          </div>
+          <div className="w-28">
+            <label htmlFor="manual-end" className="mb-1 block text-xs text-muted">Selesai (m:dd)</label>
+            <input
+              id="manual-end"
+              className={`${inputClass} font-mono text-xs`}
+              placeholder="0:35"
+              value={endText}
+              disabled={!canInteract}
+              onChange={(e) => setEndText(e.target.value)}
+            />
+          </div>
           <Button
+            className="text-xs"
+            disabled={!canInteract}
             onClick={() => {
-              setStartText("");
-              setEndText("");
+              const s = Math.max(0, Math.min(playheadMs, Math.max(0, totalMs - 30_000)));
+              const e = Math.min(totalMs, s + 30_000);
+              setStartText(formatClock(s));
+              setEndText(formatClock(e));
             }}
           >
-            Reset pilihan
+            Ambil 30 dtk di playhead
           </Button>
-        )}
-        {parsedRange?.error && (
-          <p role="alert" className="text-xs text-danger">{parsedRange.error}</p>
-        )}
-        {!parsedRange?.error && parsedRange?.startMs != null && parsedRange.endMs != null && (
-          <p className="text-xs text-muted tabular-nums">
-            Durasi terpilih: {Math.round((parsedRange.endMs - parsedRange.startMs) / 1000)} detik
-          </p>
-        )}
-      </div>
+          <Button variant="primary" className="text-xs" disabled={!canCreate} onClick={handleSubmitRange}>
+            {creating ? "Membuat klip…" : "Buat Klip dari sini"}
+          </Button>
+          {(startText || endText) && (
+            <Button
+              className="text-xs"
+              onClick={() => {
+                setStartText("");
+                setEndText("");
+              }}
+            >
+              Reset pilihan
+            </Button>
+          )}
+          {parsedRange?.error && (
+            <p role="alert" className="text-xs text-danger">{parsedRange.error}</p>
+          )}
+          {!parsedRange?.error && parsedRange?.startMs != null && parsedRange.endMs != null && (
+            <p className="text-xs text-muted tabular-nums">
+              Durasi terpilih: {Math.round((parsedRange.endMs - parsedRange.startMs) / 1000)} detik
+              {parsedRange.endMs - parsedRange.startMs > MAX_RESULT_MS &&
+                " · lebih dari 3 menit, potong dulu di editor sebelum disetujui"}
+            </p>
+          )}
+        </div>
+      )}
     </section>
   );
 }

@@ -236,11 +236,11 @@ def test_ass_helpers_header_position_and_modes():
     assert expected_y == 1344 and expected_y > 672
     assert (
         "Dialogue: 0,0:00:00.00,0:00:00.50,Default,,0,0,0,,{\\an5\\pos(540,1344)}"
-        "{\\1c&H00D4FF&\\k40}HALO{\\1c&HFFFFFF&} DUNIA"
+        "{\\1c&H00D4FF&}HALO{\\1c&HFFFFFF&} DUNIA"
     ) in ass_hl
     assert (
         "Dialogue: 0,0:00:00.50,0:00:01.10,Default,,0,0,0,,{\\an5\\pos(540,1344)}"
-        "{\\1c&HFFFFFF&}HALO {\\1c&H00D4FF&\\k60}DUNIA"
+        "{\\1c&HFFFFFF&}HALO {\\1c&H00D4FF&}DUNIA"
     ) in ass_hl
 
     # Sentence mode: satu event per baris
@@ -251,3 +251,9 @@ def test_ass_helpers_header_position_and_modes():
     assert dialogues[0] == (
         "Dialogue: 0,0:00:00.00,0:00:01.10,Default,,0,0,0,,{\\an5\\pos(540,1440)}Halo Dunia"
     )
+
+    # Posisi kustom X/Y per klip (word_highlight dan sentence)
+    ass_custom_hl = to_ass([line], hl_style, clip_start_ms=10_000, position_x_pct=25, position_y_pct=30)
+    assert "{\\an5\\pos(270,576)}" in ass_custom_hl
+    ass_custom_sent = to_ass([line], sent_style, clip_start_ms=10_000, position_x_pct=80, position_y_pct=85)
+    assert "{\\an5\\pos(864,1632)}Halo Dunia" in ass_custom_sent

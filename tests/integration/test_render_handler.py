@@ -15,6 +15,7 @@ from tests.conftest import TOKEN
 
 FIXTURES = Path(__file__).resolve().parents[1] / "fixtures"
 GAMING = FIXTURES / "gaming_facecam_30s.mp4"
+IRL = FIXTURES / "irl_moving_face_30s.mp4"
 PODCAST = FIXTURES / "podcast_two_faces_30s.mp4"
 CORRUPT = FIXTURES / "corrupt.mp4"
 
@@ -395,3 +396,143 @@ def test_tc067_render_manifest_and_needs_rerender_when_style_changes(api, setup_
     assert d3["needs_rerender"] is False
     assert d3["render_manifest"]["input_hash"] != first_hash
     assert d3["render_manifest"]["inputs"]["subtitle_style"]["font_size"] == 76
+
+
+def test_render_writes_custom_subtitle_xy_position_to_ass(api, setup_stream, home):
+    db, _ = setup_stream
+    patch = api.patch(
+        "/api/v1/clips/1",
+        json={
+            "subtitle_overrides": {
+                "words": {},
+                "line_breaks_after_word_ids": [],
+                "position_x_pct": 25,
+                "position_y_pct": 30,
+            }
+        },
+    )
+    assert patch.status_code == 200
+
+    res = api.post("/api/v1/clips/1/preview-render", json={"at_ms": 0})
+    assert res.status_code == 202
+    job_id = res.json()["job"]["id"]
+    ctx = claim(db, heavy=False)
+    assert ctx is not None and ctx.id == job_id
+    run_job(ctx)
+
+    ass_file = home / "streams" / "1" / "render" / f"clip_1_preview_{job_id}.ass"
+    assert ass_file.is_file()
+    assert "{\\an5\\pos(270,576)}" in ass_file.read_text(encoding="utf-8")
+
+
+def test_crop_path_preview_irl_is_cached(api, setup_stream, home):
+    db, _ = setup_stream
+    with db.begin() as conn:
+        conn.execute(
+            text("UPDATE source_streams SET video_path = :v, video_width = 960, video_height = 540 WHERE id = 1"),
+            {"v": str(IRL)},
+        )
+        conn.execute(text("UPDATE clips SET start_ms = 0, end_ms = 16000 WHERE id = 3"))
+
+    r1 = api.get("/api/v1/clips/3/crop-path?preset=irl")
+    assert r1.status_code == 200
+    body = r1.json()
+    assert body["preset"] == "irl"
+    assert body["faces_found"] > 0
+    assert len(body["points"]) > 0
+    assert body["crop_w_pct"] == pytest.approx(304 / 960, abs=0.01)
+
+    cached = list((home / "streams" / "1" / "cache").glob("crop_path_3_irl_*.json"))
+    assert len(cached) == 1
+
+    r2 = api.get("/api/v1/clips/3/crop-path?preset=irl")
+    assert r2.status_code == 200 and r2.json() == body
+
+
+def test_render_podcast_tracks_active_speaker_automatically(api, setup_stream, home):
+    db, _ = setup_stream
+    with db.begin() as conn:
+        podcast_preset = conn.execute(
+            text("SELECT id FROM layout_presets WHERE code = 'podcast'")
+        ).scalar()
+        conn.execute(
+            text("UPDATE source_streams SET video_path = :v, video_width = 960, video_height = 540 WHERE id = 1"),
+            {"v": str(PODCAST)},
+        )
+        conn.execute(
+            text("UPDATE clips SET layout_preset_id = :p, start_ms = 0, end_ms = 16000 WHERE id = 3"),
+            {"p": podcast_preset},
+        )
+
+    res = api.post("/api/v1/clips/3/preview-render", json={"at_ms": 0})
+    assert res.status_code == 202
+    job_id = res.json()["job"]["id"]
+    ctx = claim(db, heavy=False)
+    assert ctx is not None and ctx.id == job_id
+    run_job(ctx)
+
+    cmd_file = home / "streams" / "1" / "render" / f"clip_3_preview_{job_id}_cmd.txt"
+    assert cmd_file.is_file()
+    first_x = int(cmd_file.read_text(encoding="utf-8").splitlines()[0].split()[-1].rstrip(";"))
+    # Tanpa kotak region manual pun, pelacakan visual otomatis menunjuk pembicara awal di sisi kiri.
+    assert first_x <= 250
+
+
+def test_crop_path_preview_podcast_uses_visual_activity(api, setup_stream, home):
+    db, _ = setup_stream
+    with db.begin() as conn:
+        podcast_preset = conn.execute(
+            text("SELECT id FROM layout_presets WHERE code = 'podcast'")
+        ).scalar()
+        conn.execute(
+            text("UPDATE source_streams SET video_path = :v, video_width = 960, video_height = 540 WHERE id = 1"),
+            {"v": str(PODCAST)},
+        )
+        conn.execute(
+            text("UPDATE clips SET layout_preset_id = :p, start_ms = 0, end_ms = 16000 WHERE id = 3"),
+            {"p": podcast_preset},
+        )
+
+    res = api.get("/api/v1/clips/3/crop-path?preset=podcast")
+    assert res.status_code == 200
+    body = res.json()
+    assert body["preset"] == "podcast"
+    assert body["active_source"] == "visual"
+    assert body["faces_found"] > 0
+    assert body["points"]
+    assert body["points"][0]["x_pct"] <= 0.26
+    assert all(0.0 <= p["x_pct"] <= 1.0 for p in body["points"])
+    cached = list((home / "streams" / "1" / "cache").glob("crop_path_3_podcast_*.json"))
+    assert len(cached) == 1
+
+
+def test_render_without_subtitles_skips_ass_burnin(api, setup_stream, home):
+    db, _ = setup_stream
+    clip = api.patch(
+        "/api/v1/clips/3",
+        json={
+            "subtitle_overrides": {
+                "words": {},
+                "line_breaks_after_word_ids": [],
+                "enabled": False,
+            }
+        },
+    )
+    assert clip.status_code == 200
+
+    res = api.post("/api/v1/clips/3/render")
+    assert res.status_code == 202
+    job_id = res.json()["job"]["id"]
+    ctx = claim(db, heavy=True)
+    assert ctx is not None and ctx.id == job_id
+    run_job(ctx)
+
+    render_dir = home / "streams" / "1" / "render"
+    assert not list(render_dir.glob(f"clip_3_final_{job_id}.ass"))
+    detail = api.get("/api/v1/clips/3").json()
+    assert detail["status"] == "rendered"
+    srt = Path(
+        db.connect().execute(text("SELECT output_srt_path FROM clips WHERE id = 3")).scalar()
+    )
+    assert srt.is_file()
+    assert srt.read_text(encoding="utf-8") == ""

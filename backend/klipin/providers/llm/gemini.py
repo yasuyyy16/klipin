@@ -516,6 +516,49 @@ class GeminiCaptionWriter(CaptionWriter):
         )
 
 
+def list_models(api_key: str, *, client: httpx.Client | None = None) -> list[dict[str, str]]:
+    """Ambil daftar model Gemini yang mendukung `generateContent`."""
+    try:
+        resp = _request(
+            client,
+            "GET",
+            f"{BASE_URL}/models",
+            api_key=api_key,
+            timeout_s=CONNECTION_TIMEOUT_S,
+            params={"pageSize": 100},
+        )
+    except httpx.HTTPError as exc:
+        raise GeminiApiError(type(exc).__name__) from exc
+
+    if resp.status_code >= 400:
+        detail, is_auth = _error_info(resp)
+        if is_auth:
+            raise GeminiAuthError(detail)
+        raise GeminiApiError(detail)
+
+    try:
+        body = resp.json()
+    except ValueError as exc:
+        raise GeminiApiError("Respons daftar model Gemini bukan JSON valid.") from exc
+
+    models: list[dict[str, str]] = []
+    seen: set[str] = set()
+    for m in (body.get("models") if isinstance(body, dict) else None) or []:
+        if not isinstance(m, dict):
+            continue
+        methods = m.get("supportedGenerationMethods")
+        if isinstance(methods, list) and "generateContent" not in methods:
+            continue
+        raw_name = str(m.get("name") or "").strip()
+        model_id = raw_name.removeprefix("models/")
+        if not model_id or model_id in seen:
+            continue
+        seen.add(model_id)
+        label = str(m.get("displayName") or model_id).strip() or model_id
+        models.append({"id": model_id, "label": label})
+    return models
+
+
 def test_key(api_key: str, *, client: httpx.Client | None = None) -> None:
     """Tes koneksi tanpa biaya token: `GET /v1beta/models?pageSize=1`."""
     try:

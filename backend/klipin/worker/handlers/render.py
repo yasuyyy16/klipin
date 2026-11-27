@@ -14,13 +14,14 @@ from typing import Any
 import cv2
 from sqlalchemy import Connection, text
 
-from klipin import app_settings, layouts, render_manifest, subtitles
+from klipin import app_settings, assets, cuts, layouts, render_manifest, subtitles
+from klipin import texts as clip_texts
 from klipin.config import get_config
 from klipin.db.models import utcnow
 from klipin.layout import crop_path
 from klipin.layout.face_detect import FaceDetector
-from klipin.media import ffmpeg, slices
-from klipin.media.probe import ffmpeg_bin
+from klipin.media import composite, ffmpeg, slices
+from klipin.media.probe import ffmpeg_bin, probe_video
 from klipin.worker.context import JobContext
 from klipin.worker.handlers import register
 from klipin.worker.process import JobCancelled, kill_tree
@@ -111,6 +112,7 @@ def _build_layout_filter(
     render_dir: Path,
     *,
     source_offset_ms: int = 0,
+    full_clip_range: tuple[int, int] | None = None,
 ) -> str:
     code = str(preset["code"])
     params = preset["params"] or {}
@@ -124,15 +126,17 @@ def _build_layout_filter(
 
     ctx.progress(10, "Menganalisis posisi wajah")
     detector = FaceDetector()
-    samples = crop_path.sample_faces(
-        video,
-        max(0, int(clip["start_ms"]) - source_offset_ms),
-        max(1, int(clip["end_ms"]) - source_offset_ms),
-        detector.detect,
-        should_cancel=ctx.cancel_event.is_set,
-    )
+    start_off = max(0, int(clip["start_ms"]) - source_offset_ms)
+    end_off = max(1, int(clip["end_ms"]) - source_offset_ms)
     duration_ms = int(clip["end_ms"]) - int(clip["start_ms"])
     if code == "irl":
+        samples = crop_path.sample_faces(
+            video,
+            start_off,
+            end_off,
+            detector.detect,
+            should_cancel=ctx.cancel_event.is_set,
+        )
         path = crop_path.irl_path(
             samples,
             src_w,
@@ -141,14 +145,32 @@ def _build_layout_filter(
         )
         hard_cuts = False
     else:
+        samples, multi_activity = crop_path.sample_faces_multi_activity(
+            video,
+            start_off,
+            end_off,
+            detector.detect,
+            should_cancel=ctx.cancel_event.is_set,
+        )
         turns = _podcast_turns(conn, stream["id"], clip["start_ms"], clip["end_ms"])
-        path = crop_path.podcast_path(
+        path, _, active_source = crop_path.auto_podcast_path(
             samples,
+            multi_activity,
             turns,
             src_w,
             src_h,
             switch_hold_ms=int(params.get("switch_hold_ms", 1500)),
         )
+        if active_source == "transcript" and full_clip_range is not None:
+            full_turns = _podcast_turns(conn, stream["id"], full_clip_range[0], full_clip_range[1])
+            path = crop_path.podcast_path(
+                samples,
+                turns,
+                src_w,
+                src_h,
+                switch_hold_ms=int(params.get("switch_hold_ms", 1500)),
+                speaker_faces=crop_path.speaker_faces_for_turns(full_turns),
+            )
         hard_cuts = True
 
     cmd_file = render_dir / f"clip_{clip['id']}_{ctx.purpose}_{ctx.id}_cmd.txt"
@@ -246,6 +268,7 @@ def _load_render_inputs(ctx: JobContext) -> tuple[dict[str, Any], Any, dict[str,
         clip = dict(clip_row)
         clip["subtitle_overrides"] = _parse_json(clip.get("subtitle_overrides"))
         clip["translated_lines"] = _parse_json(clip.get("translated_lines"))
+        clip["segments"] = _parse_json(clip.get("segments"))
         stream = conn.execute(
             text("SELECT * FROM source_streams WHERE id = :id"), {"id": clip["source_stream_id"]}
         ).mappings().first()
@@ -271,15 +294,16 @@ def _load_render_inputs(ctx: JobContext) -> tuple[dict[str, Any], Any, dict[str,
     return clip, stream, preset, channel_name, style, out_setting
 
 
-def _render_window(clip: dict[str, Any], ctx: JobContext) -> tuple[int, int]:
-    clip_start = int(clip["start_ms"])
-    clip_end = int(clip["end_ms"])
+def _render_parts(
+    clip: dict[str, Any], parts: list[cuts.Part], ctx: JobContext
+) -> tuple[list[cuts.Part], int]:
+    """(potongan sumber yang dirender, posisinya di waktu hasil). Pratinjau = 5 detik."""
     if ctx.purpose == "final":
-        return clip_start, clip_end
-    raw_at = clip_start if ctx.preview_at_ms is None else int(ctx.preview_at_ms)
-    latest_start = max(clip_start, clip_end - PREVIEW_DURATION_MS)
-    start_ms = max(clip_start, min(raw_at, latest_start))
-    return start_ms, min(clip_end, start_ms + PREVIEW_DURATION_MS)
+        return parts, 0
+    raw_at = int(clip["start_ms"]) if ctx.preview_at_ms is None else int(ctx.preview_at_ms)
+    latest = max(0, cuts.total_ms(parts) - PREVIEW_DURATION_MS)
+    offset = max(0, min(cuts.to_output(parts, raw_at), latest))
+    return cuts.window(parts, offset, offset + PREVIEW_DURATION_MS), offset
 
 
 @register("render")
@@ -293,7 +317,12 @@ def run(ctx: JobContext) -> None:
     cfg = get_config()
     render_dir = cfg.klipin_home / "streams" / str(stream["id"]) / "render"
     render_dir.mkdir(parents=True, exist_ok=True)
-    render_start_ms, render_end_ms = _render_window(clip, ctx)
+    parts = cuts.of(clip["start_ms"], clip["end_ms"], clip.get("segments"))
+    selected, output_offset_ms = _render_parts(clip, parts, ctx)
+    kept = cuts.merge(selected)
+    render_start_ms, render_end_ms = cuts.bounds(kept)
+    # kecepatan bukan 1x juga butuh graf potong, walau hanya satu potongan
+    has_cuts = len(kept) > 1 or any(cuts.speed_of(p) != 1 for p in kept)
     clip_window = {**clip, "start_ms": render_start_ms, "end_ms": render_end_ms}
 
     if slices.is_audio_only_source(raw_video):
@@ -313,13 +342,19 @@ def run(ctx: JobContext) -> None:
         source_offset_ms = 0
 
     with ctx.engine.connect() as conn:
+        overrides = clip.get("subtitle_overrides") or {}
+        subtitles_enabled = not (isinstance(overrides, dict) and overrides.get("enabled") is False)
         clip_ns = SimpleNamespace(**clip)
-        built = subtitles.build_subtitles(conn, clip_ns, style)
-        render_lines = [
-            ln
-            for ln in built.lines
-            if int(ln.end_ms) > render_start_ms and int(ln.start_ms) < render_end_ms
-        ]
+        built = subtitles.build_subtitles(conn, clip_ns, style) if subtitles_enabled else None
+        render_lines = (
+            [
+                ln
+                for ln in built.lines
+                if int(ln.end_ms) > render_start_ms and int(ln.start_ms) < render_end_ms
+            ]
+            if built is not None
+            else []
+        )
         src_w, src_h = _video_dims(render_video, stream["video_width"], stream["video_height"])
         layout_filter = _build_layout_filter(
             ctx,
@@ -332,7 +367,10 @@ def run(ctx: JobContext) -> None:
             src_h,
             render_dir,
             source_offset_ms=source_offset_ms,
+            full_clip_range=(int(clip["start_ms"]), int(clip["end_ms"])),
         )
+        layers = assets.render_layers(conn, int(clip["id"]))
+        text_items = clip_texts.clip_texts(conn, int(clip["id"]))
         if ctx.purpose == "final":
             out_dir = app_settings.output_dir(cfg.klipin_home, out_setting)
             out_dir.mkdir(parents=True, exist_ok=True)
@@ -340,24 +378,73 @@ def run(ctx: JobContext) -> None:
             out_mp4 = out_dir / f"{stem}.mp4"
             out_srt = out_dir / f"{stem}.srt"
             tmp_mp4 = out_dir / f".{stem}.tmp_{ctx.id}.mp4"
-            srt_text = subtitles.to_srt(built.lines, clip_start_ms=clip["start_ms"])
         else:
             out_mp4 = preview_video_path(cfg.klipin_home, int(stream["id"]), int(clip["id"]))
             out_mp4.parent.mkdir(parents=True, exist_ok=True)
             out_srt = None
             tmp_mp4 = out_mp4.parent / f".clip_{clip['id']}.tmp_{ctx.id}.mp4"
-            srt_text = None
 
-    ass_file = render_dir / f"clip_{clip['id']}_{ctx.purpose}_{ctx.id}.ass"
-    ass_file.write_text(
-        subtitles.to_ass(render_lines, style, clip_start_ms=render_start_ms, mode=built.mode),
-        encoding="utf-8",
-    )
-    filtergraph = _chain_ass(layout_filter, ass_file)
+    if has_cuts and built is not None:  # subtitle mengikuti video yang sudah dipotong
+        render_lines = cuts.remap_lines(built.lines, kept)
+    ass_file = None
+    with_subtitles = subtitles_enabled and built is not None
+    if with_subtitles or text_items:
+        ass_file = render_dir / f"clip_{clip['id']}_{ctx.purpose}_{ctx.id}.ass"
+        ass_body = subtitles.to_ass(
+            render_lines if with_subtitles else [],
+            style,
+            clip_start_ms=0 if has_cuts else render_start_ms,
+            mode=built.mode if built is not None else None,
+            position_x_pct=overrides.get("position_x_pct") if isinstance(overrides, dict) else None,
+            position_y_pct=overrides.get("position_y_pct") if isinstance(overrides, dict) else None,
+        )
+        # teks bebas memakai waktu hasil; jendela pratinjau dimulai di `output_offset_ms`
+        ass_file.write_text(clip_texts.add_to_ass(ass_body, text_items, output_offset_ms),
+                            encoding="utf-8")
 
-    duration_ms = max(1, render_end_ms - render_start_ms)
+    duration_ms = max(1, cuts.total_ms(kept))
+    input_ms = render_end_ms - render_start_ms
     start_s = max(0, render_start_ms - source_offset_ms) / 1000
     duration_s = duration_ms / 1000
+
+    volume = int(clip.get("source_volume_pct", 100))
+    if has_cuts or layers or volume != 100:  # ada editan: graf komposit (FR-028, FR-029)
+        edit = composite.build(
+            layout_filter,
+            layers,
+            clip_ms=cuts.total_ms(parts),
+            window_ms=duration_ms,
+            offset_ms=output_offset_ms,
+            keep=([cuts.piece(p, p[0] - render_start_ms, p[1] - render_start_ms) for p in kept]
+                  if has_cuts else None),
+            main_has_audio=probe_video(render_video).has_audio,
+            source_volume_pct=volume,
+            ass_filter=(subtitles.ffmpeg_ass_filter(ass_file, subtitles.default_fonts_dir())
+                        if ass_file else None),
+            bumpers=ctx.purpose == "final",
+        )
+        # `-t` jadi opsi input agar tidak memotong intro/outro di keluaran
+        inputs = ["-ss", f"{start_s:.3f}", "-t", f"{input_ms / 1000:.3f}", "-i",
+                  str(render_video),
+                  *edit.input_args]
+        filtergraph, audio_map = edit.filtergraph, "[aout]"
+        intro_ms, total_ms = edit.intro_ms, edit.total_ms
+        output_limit_s = total_ms / 1000
+    else:
+        inputs = ["-ss", f"{start_s:.3f}", "-i", str(render_video)]
+        filtergraph = _chain_ass(layout_filter, ass_file) if ass_file else layout_filter
+        audio_map = "0:a?"
+        intro_ms, total_ms = 0, duration_ms
+        output_limit_s = duration_s
+
+    srt_text = None
+    if ctx.purpose == "final":  # intro menggeser waktu subtitle di .srt
+        if built is None:
+            srt_text = ""
+        elif has_cuts:
+            srt_text = subtitles.to_srt(render_lines, clip_start_ms=-intro_ms)
+        else:
+            srt_text = subtitles.to_srt(built.lines, clip_start_ms=clip["start_ms"] - intro_ms)
 
     ctx.progress(15, "Merender pratinjau" if ctx.purpose == "preview" else "Merender video")
     ctx.log(f"render {ctx.purpose} klip #{clip['id']} -> {out_mp4.name}")
@@ -370,18 +457,15 @@ def run(ctx: JobContext) -> None:
         "-progress",
         "pipe:1",
         "-y",
-        "-ss",
-        f"{start_s:.3f}",
-        "-i",
-        str(render_video),
+        *inputs,
         "-t",
-        f"{duration_s:.3f}",
+        f"{output_limit_s:.3f}",
         "-filter_complex",
         filtergraph,
         "-map",
         "[vout]",
         "-map",
-        "0:a?",
+        audio_map,
         "-c:v",
         "libx264",
         "-preset",
@@ -396,7 +480,7 @@ def run(ctx: JobContext) -> None:
         "+faststart",
         str(tmp_mp4),
     ]
-    _run_ffmpeg(ctx, args, duration_ms, tmp_mp4)
+    _run_ffmpeg(ctx, args, total_ms, tmp_mp4)
 
     ctx.check_cancelled()
     tmp_mp4.replace(out_mp4)
@@ -409,7 +493,7 @@ def run(ctx: JobContext) -> None:
                 conn,
                 int(clip["id"]),
                 rendered_at=now,
-                duration_ms=duration_ms,
+                duration_ms=total_ms,
             )
             conn.execute(
                 text(

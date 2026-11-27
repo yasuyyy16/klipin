@@ -61,7 +61,7 @@ Semua spesifikasi ada di `docs/spec/`. Baca dokumen yang relevan **sebelum** men
 - Satu pengguna, tanpa login, tetapi **setiap** request `/api/v1/*` wajib lolos cek token sesi (`X-Klipin-Token` atau `?t=` untuk media/SSE) dan header `Host` loopback (ADR-009). Callback OAuth hanya dilindungi `state` sekali pakai. Server hanya bind ke `127.0.0.1` dan `::1`.
 - Path file media selalu dibangun dari ID di database atau pengaturan, **tidak pernah** dari input path pengguna (kecuali `/fs/list` & `/streams/local`, yang hanya membaca metadata/file video).
 - Transisi status hanya sesuai state machine `03-user-flow.md` §4; transisi tidak valid → `409 INVALID_STATE`.
-- Aturan yang bisa dijaga database (durasi Klip 15–90 detik saat disetujui, BR-009 satu Unggahan aktif per platform, CHECK enum) dijaga dengan constraint, bukan hanya di kode.
+- Aturan yang bisa dijaga database (durasi hasil Klip 15 detik–3 menit & rentang sumber ≤ 10 menit saat disetujui, BR-009 satu Unggahan aktif per platform, CHECK enum) dijaga dengan constraint, bukan hanya di kode.
 - Posisi media disimpan sebagai integer milidetik `*_ms` relatif awal Stream Sumber; waktu kejadian disimpan UTC ISO-8601 (BR-010).
 - Pekerjaan lama (unduh, transkripsi, deteksi, skor, render, unggah) **selalu** lewat Job + Worker, tidak di dalam request HTTP. Job wajib menulis progres, `checkpoint` agar bisa dilanjutkan, dan bisa dibatalkan.
 - Validasi input di server (`02-requirements.md` §3), bukan hanya di form.

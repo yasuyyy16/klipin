@@ -130,11 +130,14 @@ def confirm_job(session: Session, job_id: int, proceed: bool,
             msg = f"Rentang melebihi batas durasi per Job ({usage.format_duration(max_ms)})."
             raise ApiError(400, "VALIDATION_ERROR", msg, {"range": msg})
         job.checkpoint = {**(job.checkpoint or {}), "range": {"start_ms": start, "end_ms": end}}
-    elif duration > max_ms:
-        raise ApiError(409, "INVALID_STATE",
-                       f"Durasi audio {usage.format_duration(duration)} melebihi batas per Job "
-                       f"({usage.format_duration(max_ms)}). Pilih rentang waktu tertentu atau "
-                       "naikkan batas di Pengaturan.")
+    else:
+        cp = job.checkpoint or {}
+        effective_ms = usage.ranges_audio_ms(cp.get("ranges")) if "ranges" in cp else duration
+        if effective_ms > max_ms:
+            raise ApiError(409, "INVALID_STATE",
+                           f"Durasi audio {usage.format_duration(effective_ms)} melebihi batas per Job "
+                           f"({usage.format_duration(max_ms)}). Pilih rentang waktu tertentu atau "
+                           "naikkan batas di Pengaturan.")
     job.awaiting_confirmation = 0
     session.commit()
     session.refresh(job)

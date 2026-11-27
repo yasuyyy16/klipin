@@ -3,12 +3,13 @@
 berikutnya dibuat atomik bersama penandaan status Job.
 """
 
+import json
 from typing import Any, Protocol
 
 import structlog
 from sqlalchemy import Connection, text
 
-from klipin import storage, usage
+from klipin import app_settings, storage, usage
 from klipin.db.models import utcnow
 
 log = structlog.get_logger(__name__)
@@ -61,12 +62,25 @@ def _is_stream_wide(job: JobInfo) -> bool:
     return job.job_type in PIPELINE_TYPES and job.scope_start_ms is None
 
 
+def _transcribe_mode(conn: Connection) -> str:
+    mode = app_settings.value(conn, "transcribe_mode", "candidates")
+    return mode if mode in ("candidates", "full") else "candidates"
+
+
 def _latest_succeeded(conn: Connection, stream_id: int, job_type: str) -> bool:
-    status = conn.execute(text(
-        "SELECT status FROM jobs WHERE source_stream_id = :s AND job_type = :t "
+    row = conn.execute(text(
+        "SELECT status, checkpoint FROM jobs WHERE source_stream_id = :s AND job_type = :t "
         "AND scope_start_ms IS NULL ORDER BY id DESC LIMIT 1"),
-        {"s": stream_id, "t": job_type}).scalar()
-    return status == "succeeded"
+        {"s": stream_id, "t": job_type}).first()
+    if row is None or row[0] != "succeeded":
+        return False
+    if job_type == "score_highlights" and row[1]:
+        try:
+            if json.loads(row[1]).get("phase") == "preselect":
+                return False
+        except ValueError:
+            pass
+    return True
 
 
 def on_start(conn: Connection, job: JobInfo) -> None:
@@ -85,12 +99,32 @@ def on_success(conn: Connection, job: JobInfo) -> None:
     if job.job_type in ("download", "record_live"):
         set_stream_status(conn, stream, "processing")
         create_job(conn, "detect_layout", stream)
-        duration = conn.execute(text("SELECT duration_ms FROM source_streams WHERE id = :s"),
-                                {"s": stream}).scalar()
-        create_job(conn, "transcribe", stream,
-                   awaiting_confirmation=int(usage.needs_confirmation(conn, duration)))
+        if _transcribe_mode(conn) == "candidates":
+            create_job(conn, "score_highlights", stream, checkpoint=json.dumps({"phase": "preselect"}))
+        else:
+            duration = conn.execute(text("SELECT duration_ms FROM source_streams WHERE id = :s"),
+                                    {"s": stream}).scalar()
+            create_job(conn, "transcribe", stream,
+                       awaiting_confirmation=int(usage.needs_confirmation(conn, duration)))
+    elif job.job_type == "score_highlights":
+        raw_cp = conn.execute(text("SELECT checkpoint FROM jobs WHERE id = :id"), {"id": job.id}).scalar()
+        try:
+            cp = json.loads(raw_cp) if raw_cp else {}
+        except ValueError:
+            cp = {}
+        if cp.get("phase") == "preselect":
+            ranges = cp.get("candidate_ranges") or []
+            total_audio_ms = sum(max(0, int(e) - int(s)) for s, e in ranges)
+            create_job(
+                conn,
+                "transcribe",
+                stream,
+                checkpoint=json.dumps({"ranges": ranges}),
+                awaiting_confirmation=int(usage.needs_confirmation(conn, total_audio_ms)),
+            )
+            return
     elif job.job_type == "transcribe":
-        create_job(conn, "score_highlights", stream)
+        create_job(conn, "score_highlights", stream, checkpoint=json.dumps({"phase": "finalize"}))
     if (
         job.job_type in ("detect_layout", "score_highlights")
         and all(_latest_succeeded(conn, stream, t) for t in ("detect_layout", "score_highlights"))

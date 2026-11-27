@@ -32,8 +32,9 @@ def db(engine, home, monkeypatch):
 
 
 def import_stream(engine, duration_ms, video=None):
-    """Stream Sumber + Job download yang langsung sukses → pipeline membuat transcribe."""
+    """Stream Sumber + Job download yang langsung sukses → pipeline mode full membuat transcribe."""
     with engine.begin() as conn:
+        conn.execute(text("UPDATE settings SET value = '\"full\"' WHERE key = 'transcribe_mode'"))
         conn.execute(text(
             "INSERT INTO source_streams (id, source_type, platform, source_url, title, "
             "duration_ms, video_path) VALUES (1, 'vod_url', 'youtube', 'https://youtu.be/x', "
@@ -152,3 +153,37 @@ def test_llm_window_estimate_follows_br003():
     assert usage.estimated_llm_windows(30_000) == 1
     assert usage.estimated_llm_windows(30_030) == 1
     assert usage.estimated_llm_windows(0) == 0
+
+
+def test_candidates_mode_transcribes_only_candidate_ranges(api, db, memory_keyring, monkeypatch):
+    setting(db, "confirm_usage_over_min", "0")
+    secrets.set_secret("transcriber_api_key", "kunci-uji")
+    fake = FakeTranscriber()
+    monkeypatch.setattr(transcribe, "get_transcriber", lambda _eng: fake)
+    monkeypatch.setitem(HANDLERS, "detect_layout", lambda _ctx: None)
+
+    with db.begin() as conn:
+        conn.execute(text(
+            "INSERT INTO source_streams (id, source_type, platform, source_url, title, "
+            "duration_ms, video_path) VALUES (1, 'vod_url', 'youtube', 'https://youtu.be/x', "
+            "'Stream 25m', :d, :v)"), {"d": 1_500_000, "v": str(AUDIO_25MIN)})
+        create_job(conn, "download", 1)
+
+    run_job(claim(db, heavy=True))  # download -> detect_layout + score_highlights(preselect)
+    run_job(claim(db, heavy=True))  # detect_layout
+    run_job(claim(db, heavy=True))  # score_highlights(preselect) -> transcribe(ranges, held)
+
+    t_job_id, held = q(db, "SELECT id, awaiting_confirmation FROM jobs WHERE job_type = 'transcribe'")[0]
+    assert held == 1
+    est = api.get(f"/api/v1/jobs/{t_job_id}").json()["usage_estimate"]
+    assert 0 < est["audio_ms"] < 600_000  # jauh di bawah 25 menit penuh (1_500_000 ms)
+
+    assert api.post(f"/api/v1/jobs/{t_job_id}/confirm", json={"proceed": True, "range": None}).status_code == 200
+    run_job(claim(db, heavy=True))  # transcribe(ranges)
+    run_job(claim(db, heavy=True))  # score_highlights(finalize)
+
+    sent_ms = sum(c.end_ms - c.start_ms for c in fake.calls)
+    assert 0 < sent_ms < 600_000
+    assert q(db, "SELECT status FROM source_streams WHERE id = 1") == [("ready",)]
+    clips_rows = q(db, "SELECT start_ms, end_ms FROM clips WHERE source_stream_id = 1")
+    assert any(a <= 603_000 and b >= 600_000 for a, b in clips_rows)

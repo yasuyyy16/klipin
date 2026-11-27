@@ -47,6 +47,17 @@ def duration_ms(path: Path) -> int:
         raise ValueError(f"durasi tidak terbaca: {path}: {out.stderr.strip()[:300]}") from None
 
 
+def format_names(path: Path) -> list[str]:
+    """Nama demuxer yang dikenali FFprobe untuk isi file. Gagal baca -> `ValueError`."""
+    out = subprocess.run(
+        [ffprobe_bin(), "-v", "error", "-show_entries", "format=format_name", "-of", "json",
+         str(path)], capture_output=True, text=True, timeout=60, check=False)
+    try:
+        return str(json.loads(out.stdout)["format"]["format_name"]).split(",")
+    except (ValueError, KeyError, TypeError):
+        raise ValueError(f"format tidak terbaca: {path}") from None
+
+
 def _parse_fps(raw: str | None) -> float | None:
     if not raw or raw in {"0/0", "0"}:
         return None

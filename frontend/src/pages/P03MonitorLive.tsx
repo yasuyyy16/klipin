@@ -34,10 +34,10 @@ import { isTyping } from "../components/Shortcuts";
 import { useToast } from "../components/Toast";
 import { formatClock } from "../format";
 
-const LAST_N_OPTIONS = [15, 30, 60, 90] as const;
+const LAST_N_OPTIONS = [15, 30, 60, 90, 180] as const;
 const LAST_N_STORAGE_KEY = "klipin.live-last-n-s";
 const MIN_CLIP_MS = 15_000;
-const MAX_CLIP_MS = 90_000;
+const MAX_CLIP_MS = 180_000;
 
 type RightTab = "clips" | "markers";
 
@@ -196,7 +196,7 @@ function MarkerRow({ marker }: { marker: LiveMarker }) {
 
       <div className="flex flex-wrap items-center justify-between gap-2 pt-0.5">
         {overLimit ? (
-          <span className="text-xs text-warning">⚠ Durasi melebihi 90 detik</span>
+          <span className="text-xs text-warning">⚠ Durasi melebihi 3 menit</span>
         ) : (
           <span />
         )}
@@ -361,7 +361,7 @@ export default function P03MonitorLive({ params }: { params: Record<string, stri
         applyMarkerMutationToCache(res);
         refreshLiveData();
         if (res.warning) {
-          toast("Durasi melebihi 90 detik, perlu di-trim", "warning");
+          toast("Durasi melebihi 3 menit, perlu di-trim", "warning");
         } else {
           toast("Penanda selesai disimpan. Transkripsi berjalan.", "success");
         }
@@ -666,7 +666,7 @@ export default function P03MonitorLive({ params }: { params: Record<string, stri
                 )}
                 {openMarker && openElapsedMs > MAX_CLIP_MS && (
                   <span className="text-xs text-warning">
-                    Melebihi 90 detik; perlu di-trim di P-05
+                    Melebihi 3 menit; perlu di-trim di editor
                   </span>
                 )}
               </div>

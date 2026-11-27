@@ -16,8 +16,8 @@ class CreateMarkerRequest(BaseModel):
     @field_validator("seconds")
     @classmethod
     def _validate_seconds(cls, v: int | None) -> int | None:
-        if v is not None and not 15 <= v <= 90:
-            raise user_error("Pilih durasi antara 15 dan 90 detik.")
+        if v is not None and not 15 <= v <= 180:
+            raise user_error("Pilih durasi antara 15 dan 180 detik.")
         return v
 
 

@@ -235,6 +235,7 @@ def _post_chat(
             {"role": "user", "content": user_prompt},
         ],
         "max_tokens": max_tokens,
+        "stream": False,
         "response_format": {"type": "json_object"},
     }
     resp = _request(client, "POST", url, api_key=api_key, timeout_s=timeout_s, json_body=payload)
@@ -244,6 +245,63 @@ def _post_chat(
             client, "POST", url, api_key=api_key, timeout_s=timeout_s, json_body=fallback_payload
         )
     return resp
+
+
+def _parse_response_body(resp: httpx.Response) -> dict[str, Any]:
+    """Parse respons JSON atau gabungkan chunk SSE (`data: ...`) bila endpoint mengirim stream."""
+    try:
+        body = resp.json()
+        if isinstance(body, dict):
+            return body
+    except ValueError:
+        pass
+
+    chunks: list[str] = []
+    finish_reason: str | None = None
+    refusal: str | None = None
+    saw_sse = False
+    for raw_line in resp.text.splitlines():
+        line = raw_line.strip()
+        if not line.startswith("data:"):
+            continue
+        data = line[5:].strip()
+        if not data or data == "[DONE]":
+            continue
+        try:
+            event = json.loads(data)
+        except ValueError:
+            continue
+        if not isinstance(event, dict):
+            continue
+        saw_sse = True
+        choices = event.get("choices")
+        if not isinstance(choices, list) or not choices or not isinstance(choices[0], dict):
+            continue
+        choice = choices[0]
+        if choice.get("finish_reason"):
+            finish_reason = str(choice["finish_reason"])
+        delta = choice.get("delta") if isinstance(choice.get("delta"), dict) else {}
+        if not delta and isinstance(choice.get("message"), dict):
+            delta = choice["message"]
+        if delta.get("refusal"):
+            refusal = str(delta["refusal"])
+        content = delta.get("content")
+        if isinstance(content, str):
+            chunks.append(content)
+        elif isinstance(content, list):
+            for part in content:
+                if (
+                    isinstance(part, dict)
+                    and part.get("type") != "thinking"
+                    and isinstance(part.get("text"), str)
+                ):
+                    chunks.append(part["text"])
+    if saw_sse and (chunks or finish_reason or refusal):
+        msg: dict[str, Any] = {"role": "assistant", "content": "".join(chunks)}
+        if refusal:
+            msg["refusal"] = refusal
+        return {"choices": [{"message": msg, "finish_reason": finish_reason}]}
+    raise ValueError("respons endpoint bukan JSON")
 
 
 def _parse_judge_body(body: dict[str, Any]) -> tuple[Judgement | None, str, str | None]:
@@ -339,10 +397,9 @@ class OpenAICompatJudge(HighlightJudge):
                 raise _HttpStatusJudgeError(resp.status_code)
 
             try:
-                body = resp.json()
+                return _parse_response_body(resp)
             except ValueError as exc:
                 raise _TransientJudgeError(f"JSONDecodeError: {exc}") from exc
-            return body if isinstance(body, dict) else {}
 
         raise AssertionError("tidak tercapai")
 
@@ -418,12 +475,9 @@ def _call_short_task(
             raise error_cls(user_msg, detail=f"HTTP {resp.status_code}")
 
         try:
-            body = resp.json()
+            body = _parse_response_body(resp)
         except ValueError:
             detail = "respons endpoint bukan JSON"
-            continue
-        if not isinstance(body, dict):
-            detail = "respons endpoint tidak valid"
             continue
 
         text, finish_reason, refusal = _extract_choice_text(body)
@@ -528,13 +582,12 @@ class OpenAICompatCaptionWriter(CaptionWriter):
         )
 
 
-def test_key(
+def _fetch_models_response(
     api_key: str,
     base_url: str | None,
     *,
     client: httpx.Client | None = None,
-) -> None:
-    """Tes koneksi ke endpoint OpenAI-compatible lewat `GET {base_url}/models`."""
+) -> httpx.Response:
     try:
         clean_base = _normalize_base_url(base_url)
     except ValueError as exc:
@@ -556,8 +609,63 @@ def test_key(
         raise OpenAICompatApiError(type(exc).__name__) from exc
 
     if resp.status_code < 400:
-        return
+        return resp
     detail = _error_detail(resp)
     if resp.status_code in (401, 403):
         raise OpenAICompatAuthError(detail)
     raise OpenAICompatApiError(detail)
+
+
+def list_models(
+    api_key: str,
+    base_url: str | None,
+    *,
+    client: httpx.Client | None = None,
+) -> list[dict[str, str]]:
+    """Ambil daftar model tersedia dari `GET {base_url}/models`."""
+    resp = _fetch_models_response(api_key, base_url, client=client)
+    try:
+        body = resp.json()
+    except ValueError as exc:
+        raise OpenAICompatApiError("Respons daftar model endpoint bukan JSON valid.") from exc
+
+    if isinstance(body, dict):
+        if isinstance(body.get("data"), list):
+            raw_items = body["data"]
+        elif isinstance(body.get("models"), list):
+            raw_items = body["models"]
+        else:
+            raw_items = []
+    elif isinstance(body, list):
+        raw_items = body
+    else:
+        raw_items = []
+
+    models: list[dict[str, str]] = []
+    seen: set[str] = set()
+    for item in raw_items:
+        if isinstance(item, str):
+            model_id = item.strip()
+            label = model_id
+        elif isinstance(item, dict):
+            raw_id = item.get("id") or item.get("name") or ""
+            model_id = str(raw_id).strip()
+            raw_label = item.get("display_name") or item.get("name") or model_id
+            label = str(raw_label).strip() or model_id
+        else:
+            continue
+        if not model_id or model_id in seen:
+            continue
+        seen.add(model_id)
+        models.append({"id": model_id, "label": label})
+    return models
+
+
+def test_key(
+    api_key: str,
+    base_url: str | None,
+    *,
+    client: httpx.Client | None = None,
+) -> None:
+    """Tes koneksi ke endpoint OpenAI-compatible lewat `GET {base_url}/models`."""
+    _fetch_models_response(api_key, base_url, client=client)

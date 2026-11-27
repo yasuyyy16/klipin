@@ -2,7 +2,7 @@
 
 Aplikasi web lokal untuk satu pengguna (FastAPI + React, default `http://127.0.0.1:8765`) yang mengubah livestream YouTube dan Kick (VOD, siaran langsung, atau file video lokal) menjadi klip vertikal 9:16 siap unggah. Klipin mentranskripsi audio, mendeteksi posisi cam/wajah untuk menyusun layout (`gaming`, `podcast`, `irl`, `split_two`, `custom`), menilai kandidat highlight dari sinyal audio, chat, dan LLM, membuat subtitle `.ass`/`.srt` lewat `pysubs2` + `libass`, merender MP4 + `.srt`, serta menyiapkan Paket Unggah manual (mode unggah otomatis dijadwalkan untuk v1.1).
 
-Untuk tautan VOD YouTube/Kick, tersedia **Analisis Cepat (Tanpa Unduh Video)** (`light_mode`): Klipin cukup mengunduh audio dan chat untuk mendeteksi highlight, lalu hanya mengunduh potongan video 15-90 detik sesuai kebutuhan saat pratinjau editor atau render klip.
+Untuk tautan VOD YouTube/Kick, tersedia **Analisis Cepat (Tanpa Unduh Video)** (`light_mode`): Klipin cukup mengunduh audio dan chat untuk mendeteksi highlight, lalu hanya mengunduh potongan video klip sesuai kebutuhan saat pratinjau editor atau render klip.
 
 ## Prasyarat Sistem
 

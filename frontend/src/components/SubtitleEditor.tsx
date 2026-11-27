@@ -22,11 +22,19 @@ interface SubtitleEditorProps {
   segments: TranscriptSegment[];
   disabled: boolean;
   translating: boolean;
+  sourceDeleted?: boolean;
+  transcribingClip?: boolean;
+  subtitlePosition?: { xPct: number; yPct: number };
   onSeek: (ms: number) => void;
   onSelectStyle: (styleId: number) => void;
   onSelectLanguage: (lang: "source" | "id") => void;
   onRetranslate: () => void;
   onChangeOverrides: (next: SubtitleOverrides) => void;
+  onPositionDraft?: (pos: { xPct: number; yPct: number }) => void;
+  onPositionCommit?: (pos: { xPct: number; yPct: number }) => void;
+  onResetPosition?: () => void;
+  onToggleEnabled?: (enabled: boolean) => void;
+  onTranscribeClip?: () => void;
   onSaveTranslatedLines: (next: TranslatedLineItem[]) => void;
 }
 
@@ -74,14 +82,41 @@ export function SubtitleEditor({
   segments,
   disabled,
   translating,
+  sourceDeleted = false,
+  transcribingClip = false,
+  subtitlePosition,
   onSeek,
   onSelectStyle,
   onSelectLanguage,
   onRetranslate,
   onChangeOverrides,
+  onPositionDraft,
+  onPositionCommit,
+  onResetPosition,
+  onToggleEnabled,
+  onTranscribeClip,
   onSaveTranslatedLines,
 }: SubtitleEditorProps) {
   const overrides = clip.subtitle_overrides ?? emptyOverrides();
+  const subtitlesEnabled = overrides.enabled !== false;
+  const controlsDisabled = disabled || !subtitlesEnabled;
+  const activeStyle = useMemo(
+    () => styles.find((s) => s.id === clip.subtitle_style_id) ?? null,
+    [clip.subtitle_style_id, styles],
+  );
+  const defaultY = activeStyle?.position_pct ?? 70;
+  const posX = subtitlePosition?.xPct ?? overrides.position_x_pct ?? 50;
+  const posY = subtitlePosition?.yPct ?? overrides.position_y_pct ?? defaultY;
+  const hasCustomPosition =
+    overrides.position_x_pct != null || overrides.position_y_pct != null;
+
+  const withPos = (next: SubtitleOverrides): SubtitleOverrides => ({
+    ...next,
+    ...(overrides.enabled === false ? { enabled: false } : {}),
+    ...(overrides.position_x_pct != null ? { position_x_pct: overrides.position_x_pct } : {}),
+    ...(overrides.position_y_pct != null ? { position_y_pct: overrides.position_y_pct } : {}),
+  });
+
   const breaksSet = useMemo(
     () => new Set(overrides.line_breaks_after_word_ids),
     [overrides.line_breaks_after_word_ids],
@@ -143,7 +178,7 @@ export function SubtitleEditor({
     } else {
       nextWords[String(wordId)] = cleaned;
     }
-    onChangeOverrides({ words: nextWords, line_breaks_after_word_ids: overrides.line_breaks_after_word_ids });
+    onChangeOverrides(withPos({ words: nextWords, line_breaks_after_word_ids: overrides.line_breaks_after_word_ids }));
   };
 
   const toggleHideWord = (wordId: number) => {
@@ -156,21 +191,21 @@ export function SubtitleEditor({
     } else {
       nextWords[key] = "";
     }
-    onChangeOverrides({ words: nextWords, line_breaks_after_word_ids: overrides.line_breaks_after_word_ids });
+    onChangeOverrides(withPos({ words: nextWords, line_breaks_after_word_ids: overrides.line_breaks_after_word_ids }));
   };
 
   const toggleLineBreak = (wordId: number) => {
     const nextBreaks = breaksSet.has(wordId)
       ? overrides.line_breaks_after_word_ids.filter((id) => id !== wordId)
       : [...overrides.line_breaks_after_word_ids, wordId];
-    onChangeOverrides({ words: overrides.words, line_breaks_after_word_ids: nextBreaks });
+    onChangeOverrides(withPos({ words: overrides.words, line_breaks_after_word_ids: nextBreaks }));
   };
 
   const resetSingleWord = (wordId: number) => {
     const nextWords = { ...overrides.words };
     delete nextWords[String(wordId)];
     const nextBreaks = overrides.line_breaks_after_word_ids.filter((id) => id !== wordId);
-    onChangeOverrides({ words: nextWords, line_breaks_after_word_ids: nextBreaks });
+    onChangeOverrides(withPos({ words: nextWords, line_breaks_after_word_ids: nextBreaks }));
     const raw = rawWordById.get(wordId);
     if (raw) setWordDraftText(raw.word);
   };
@@ -192,7 +227,149 @@ export function SubtitleEditor({
   };
 
   return (
-    <div className="space-y-5">
+    <div className="space-y-4">
+      <section
+        className="flex flex-wrap items-center justify-between gap-2 rounded-card border border-border bg-bg p-3"
+        aria-labelledby="sub-enable-heading"
+      >
+        <div className="min-w-0">
+          <h2 id="sub-enable-heading" className="text-xs font-medium text-text">
+            Subtitle di video
+          </h2>
+          <p className="text-xs text-muted">
+            {subtitlesEnabled
+              ? "Subtitle tampil di pratinjau dan dibakar ke video hasil render."
+              : "Tanpa subtitle: pratinjau dan hasil render bersih tanpa teks subtitle."}
+          </p>
+        </div>
+        <div
+          className="inline-flex rounded-input border border-border bg-surface p-0.5"
+          role="group"
+          aria-label="Status subtitle di video"
+        >
+          <button
+            type="button"
+            disabled={disabled || !onToggleEnabled}
+            aria-pressed={subtitlesEnabled}
+            onClick={() => onToggleEnabled?.(true)}
+            className={`min-h-8 rounded px-2.5 text-xs font-medium transition ${
+              subtitlesEnabled ? "bg-text text-bg" : "text-muted hover:text-text"
+            }`}
+          >
+            Aktif
+          </button>
+          <button
+            type="button"
+            disabled={disabled || !onToggleEnabled}
+            aria-pressed={!subtitlesEnabled}
+            onClick={() => onToggleEnabled?.(false)}
+            className={`min-h-8 rounded px-2.5 text-xs font-medium transition ${
+              !subtitlesEnabled ? "bg-text text-bg" : "text-muted hover:text-text"
+            }`}
+          >
+            Tanpa subtitle
+          </button>
+        </div>
+      </section>
+
+      <div className={subtitlesEnabled ? "space-y-5" : "space-y-5 opacity-60"}>
+      <section className="space-y-3 rounded-card border border-border bg-bg p-3" aria-labelledby="sub-pos-heading">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <div>
+            <h2 id="sub-pos-heading" className="text-xs font-medium text-text">
+              Posisi Subtitle (Klip ini)
+            </h2>
+            <p className="text-xs text-muted">
+              {hasCustomPosition
+                ? `Kustom (X ${posX}%, Y ${posY}%)`
+                : `Mengikuti gaya (X ${posX}%, Y ${posY}%)`}
+              . Seret teks subtitle langsung di pratinjau 9:16 atau atur slider di sini.
+            </p>
+          </div>
+          <Button
+            className="min-h-8 text-xs"
+            disabled={controlsDisabled || !hasCustomPosition}
+            onClick={() => {
+              if (onResetPosition) {
+                onResetPosition();
+              } else {
+                onChangeOverrides({
+                  words: overrides.words,
+                  line_breaks_after_word_ids: overrides.line_breaks_after_word_ids,
+                  ...(overrides.enabled === false ? { enabled: false } : {}),
+                });
+              }
+            }}
+          >
+            Reset ke posisi gaya
+          </Button>
+        </div>
+
+        <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+          <div className="space-y-1">
+            <div className="flex items-center justify-between text-xs">
+              <label htmlFor="sub-pos-x" className="text-muted">
+                Posisi horizontal (X)
+              </label>
+              <span className="font-mono text-text tabular-nums">{posX}%</span>
+            </div>
+            <input
+              id="sub-pos-x"
+              type="range"
+              min={10}
+              max={90}
+              step={1}
+              disabled={controlsDisabled}
+              value={posX}
+              onChange={(e) => {
+                const next = { xPct: Number(e.target.value), yPct: posY };
+                onPositionDraft?.(next);
+              }}
+              onPointerUp={(e) => {
+                const next = { xPct: Number((e.target as HTMLInputElement).value), yPct: posY };
+                onPositionCommit?.(next);
+              }}
+              onKeyUp={(e) => {
+                const next = { xPct: Number((e.target as HTMLInputElement).value), yPct: posY };
+                onPositionCommit?.(next);
+              }}
+              className="w-full accent-primary"
+            />
+          </div>
+
+          <div className="space-y-1">
+            <div className="flex items-center justify-between text-xs">
+              <label htmlFor="sub-pos-y" className="text-muted">
+                Posisi vertikal (Y)
+              </label>
+              <span className="font-mono text-text tabular-nums">{posY}%</span>
+            </div>
+            <input
+              id="sub-pos-y"
+              type="range"
+              min={5}
+              max={95}
+              step={1}
+              disabled={controlsDisabled}
+              value={posY}
+              onChange={(e) => {
+                const next = { xPct: posX, yPct: Number(e.target.value) };
+                onPositionDraft?.(next);
+              }}
+              onPointerUp={(e) => {
+                const next = { xPct: posX, yPct: Number((e.target as HTMLInputElement).value) };
+                onPositionCommit?.(next);
+              }}
+              onKeyUp={(e) => {
+                const next = { xPct: posX, yPct: Number((e.target as HTMLInputElement).value) };
+                onPositionCommit?.(next);
+              }}
+              className="w-full accent-primary"
+            />
+          </div>
+        </div>
+      </section>
+
       <section className="space-y-2" aria-labelledby="sub-style-heading">
         <div className="flex items-center justify-between gap-2">
           <h2 id="sub-style-heading" className="font-medium">
@@ -209,7 +386,7 @@ export function SubtitleEditor({
               <button
                 key={style.id}
                 type="button"
-                disabled={disabled}
+                disabled={controlsDisabled}
                 aria-pressed={selected}
                 onClick={() => onSelectStyle(style.id)}
                 className={`space-y-1.5 rounded-card border p-2 text-left transition ${
@@ -244,7 +421,7 @@ export function SubtitleEditor({
               <div className="inline-flex rounded-input border border-border bg-surface p-0.5" role="group" aria-label="Bahasa Tampil">
                 <button
                   type="button"
-                  disabled={disabled || translating}
+                  disabled={controlsDisabled || translating}
                   aria-pressed={clip.subtitle_language === "source"}
                   onClick={() => onSelectLanguage("source")}
                   className={`min-h-8 rounded px-2.5 text-xs font-medium ${
@@ -257,7 +434,7 @@ export function SubtitleEditor({
                 </button>
                 <button
                   type="button"
-                  disabled={disabled || translating}
+                  disabled={controlsDisabled || translating}
                   aria-pressed={clip.subtitle_language === "id"}
                   onClick={() => onSelectLanguage("id")}
                   className={`min-h-8 rounded px-2.5 text-xs font-medium ${
@@ -270,7 +447,7 @@ export function SubtitleEditor({
                 </button>
               </div>
               {clip.subtitle_language === "id" && (
-                <Button disabled={disabled || translating} onClick={onRetranslate}>
+                <Button disabled={controlsDisabled || translating} onClick={onRetranslate}>
                   Terjemahkan ulang
                 </Button>
               )}
@@ -311,7 +488,7 @@ export function SubtitleEditor({
                       id={`tr-line-${idx}`}
                       type="text"
                       maxLength={300}
-                      disabled={disabled}
+                      disabled={controlsDisabled}
                       value={draftVal}
                       onChange={(e) => setTranslatedEdits((prev) => ({ ...prev, [idx]: e.target.value }))}
                       onBlur={() => commitTranslatedLine(idx, draftVal)}
@@ -340,15 +517,25 @@ export function SubtitleEditor({
                 Klik kata untuk mengedit, menyembunyikan, atau menambah pemisah baris. Garis bawah kuning: confidence rendah (&lt; 0,6).
               </p>
             </div>
-            <Button
-              disabled={disabled || !hasOverrides}
-              onClick={() => {
-                setSelectedWordId(null);
-                onChangeOverrides(emptyOverrides());
-              }}
-            >
-              Kembalikan ke transkrip asli
-            </Button>
+            <div className="flex flex-wrap items-center gap-2">
+              {onTranscribeClip && !sourceDeleted && (
+                <Button
+                  disabled={controlsDisabled || transcribingClip}
+                  onClick={onTranscribeClip}
+                >
+                  {transcribingClip ? "Mentranskrip…" : "Lengkapi transkrip"}
+                </Button>
+              )}
+              <Button
+                disabled={controlsDisabled || !hasOverrides}
+                onClick={() => {
+                  setSelectedWordId(null);
+                  onChangeOverrides(withPos(emptyOverrides()));
+                }}
+              >
+                Kembalikan ke transkrip asli
+              </Button>
+            </div>
           </div>
 
           {selectedWordId !== null && (
@@ -382,25 +569,25 @@ export function SubtitleEditor({
                   id="edit-word-input"
                   type="text"
                   maxLength={100}
-                  disabled={disabled}
+                  disabled={controlsDisabled}
                   value={wordDraftText}
                   onChange={(e) => setWordDraftText(e.target.value)}
                   className={`${inputClass} min-w-40 flex-1`}
                 />
-                <Button type="submit" variant="primary" disabled={disabled}>
+                <Button type="submit" variant="primary" disabled={controlsDisabled}>
                   Simpan kata
                 </Button>
-                <Button disabled={disabled} onClick={() => toggleHideWord(selectedWordId)}>
+                <Button disabled={controlsDisabled} onClick={() => toggleHideWord(selectedWordId)}>
                   {selectedIsHidden ? "Tampilkan kembali" : "Sembunyikan"}
                 </Button>
                 <Button
                   aria-pressed={selectedHasBreak}
-                  disabled={disabled}
+                  disabled={controlsDisabled}
                   onClick={() => toggleLineBreak(selectedWordId)}
                 >
                   {selectedHasBreak ? "Hapus pemisah ↵" : "Pemisah baris ↵"}
                 </Button>
-                <Button disabled={disabled} onClick={() => resetSingleWord(selectedWordId)}>
+                <Button disabled={controlsDisabled} onClick={() => resetSingleWord(selectedWordId)}>
                   Reset kata
                 </Button>
               </div>
@@ -408,9 +595,18 @@ export function SubtitleEditor({
           )}
 
           {lines.length === 0 ? (
-            <p className="rounded-input border border-border bg-bg p-3 text-sm text-muted">
-              Tidak ada kata transkrip di rentang klip ini.
-            </p>
+            <div className="space-y-2 rounded-input border border-border bg-bg p-3 text-sm text-muted">
+              <p>Tidak ada kata transkrip di rentang klip ini.</p>
+              {onTranscribeClip && !sourceDeleted && (
+                <Button
+                  variant="primary"
+                  disabled={controlsDisabled || transcribingClip}
+                  onClick={onTranscribeClip}
+                >
+                  {transcribingClip ? "Menjadwalkan transkripsi…" : "Transkrip klip ini"}
+                </Button>
+              )}
+            </div>
           ) : (
             <ul className="space-y-2">
               {lines.map((line, lineIdx) => (
@@ -438,7 +634,7 @@ export function SubtitleEditor({
                         <button
                           key={w.word_id}
                           type="button"
-                          disabled={disabled}
+                          disabled={controlsDisabled}
                           onClick={() => {
                             openWordEditor(w.word_id, w.text);
                             onSeek(w.start_ms);
@@ -474,7 +670,7 @@ export function SubtitleEditor({
                   <button
                     key={w.id}
                     type="button"
-                    disabled={disabled}
+                    disabled={controlsDisabled}
                     onClick={() => toggleHideWord(w.id)}
                     className="rounded-input border border-dashed border-border bg-surface px-2 py-0.5 text-xs text-muted line-through hover:border-primary hover:text-text"
                   >
@@ -486,6 +682,7 @@ export function SubtitleEditor({
           )}
         </section>
       )}
+      </div>
     </div>
   );
 }

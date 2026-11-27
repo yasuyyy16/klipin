@@ -1,8 +1,9 @@
-import { useState, type FormEvent } from "react";
+import { useRef, useState, type ChangeEvent, type FormEvent } from "react";
 import { useQueryClient } from "@tanstack/react-query";
 import { ApiError } from "../api/client";
 import {
-  deleteSecret, saveSecret, saveSettings, settingsKey, testSecret, updateYtdlp, useHealth, useSettings,
+  cookiesKey, deleteCookies, deleteSecret, saveCookies, saveSecret, saveSettings, settingsKey,
+  testSecret, updateYtdlp, useCookiesStatus, useHealth, useLlmModels, useSettings,
   type SecretName, type SecretTest, type Settings, type SettingsPlatform,
 } from "../api/settings";
 import { PLATFORM_FULL_LABEL, UPLOAD_PLATFORMS } from "../api/uploads";
@@ -11,6 +12,7 @@ import { ConfirmDialog } from "../components/ConfirmDialog";
 import { Field, inputClass } from "../components/Field";
 import { TabGayaSubtitle } from "../components/TabGayaSubtitle";
 import { useToast } from "../components/Toast";
+import { formatBytes } from "../format";
 import { useLocation } from "../router";
 
 const TABS = [
@@ -60,13 +62,17 @@ function TabUmum({ s }: { s: Settings }) {
   const initial = {
     output_dir: s.output_dir,
     max_heavy_jobs: s.max_heavy_jobs,
+    transcribe_mode: s.transcribe_mode ?? "candidates",
     live_last_n_default_s: s.live_last_n_default_s,
     live_segment_seconds: s.live_segment_seconds,
     live_block_minutes: s.live_block_minutes,
   };
   const [form, setForm] = useState(initial);
   const set = (k: keyof typeof form) => (v: string) =>
-    setForm((f) => ({ ...f, [k]: k === "output_dir" ? v : Number(v) }));
+    setForm((f) => ({
+      ...f,
+      [k]: k === "output_dir" || k === "transcribe_mode" ? v : Number(v),
+    }));
   const submit = (e: FormEvent) => {
     e.preventDefault();
     // Kirim hanya yang diubah: output_dir tampil sebagai path absolut, tetapi nilai
@@ -80,6 +86,23 @@ function TabUmum({ s }: { s: Settings }) {
     <form onSubmit={submit} className="space-y-5">
       <Field label="Folder output" hint="Tempat MP4 & .srt hasil render disimpan." error={errors.output_dir}>
         {(p) => <input {...p} className={inputClass} value={form.output_dir} onChange={(e) => set("output_dir")(e.target.value)} />}
+      </Field>
+      <Field
+        label="Mode transkripsi"
+        hint="Kandidat dulu memilih momen dari Audio & Chat sebelum transkripsi agar lebih cepat dan hemat API."
+        error={errors.transcribe_mode}
+      >
+        {(p) => (
+          <select
+            {...p}
+            className={inputClass}
+            value={form.transcribe_mode}
+            onChange={(e) => set("transcribe_mode")(e.target.value)}
+          >
+            <option value="candidates">Kandidat dulu (pilih momen lalu transkrip klipnya)</option>
+            <option value="full">Seluruh stream (transkripsi penuh sebelum skor)</option>
+          </select>
+        )}
       </Field>
       <Field label="Mode unggah default" hint="Unggah otomatis ke platform tersedia di versi berikutnya.">
         {(p) => (
@@ -95,7 +118,7 @@ function TabUmum({ s }: { s: Settings }) {
         <Field label='Durasi default "Klip N detik terakhir"' error={errors.live_last_n_default_s}>
           {(p) => (
             <select {...p} className={inputClass} value={form.live_last_n_default_s} onChange={(e) => set("live_last_n_default_s")(e.target.value)}>
-              {[15, 30, 60, 90].map((n) => <option key={n} value={n}>{n} detik</option>)}
+              {[15, 30, 60, 90, 180].map((n) => <option key={n} value={n}>{n} detik</option>)}
             </select>
           )}
         </Field>
@@ -132,6 +155,9 @@ function SecretCard({ name, state }: { name: SecretName; state: Settings["secret
       await fn();
       if (success) toast(success, "success");
       await qc.invalidateQueries({ queryKey: settingsKey });
+      if (name === "llm_api_key") {
+        await qc.invalidateQueries({ queryKey: ["settings", "llm-models"] });
+      }
     } catch (err) {
       const msg = err instanceof ApiError ? Object.values(err.fields)[0] ?? err.message : "Gagal menyimpan API key.";
       setError(msg);
@@ -213,8 +239,14 @@ function TabApi({ s }: { s: Settings }) {
     max_audio_minutes_per_job: s.max_audio_minutes_per_job,
   });
   const [lastThreshold, setLastThreshold] = useState(s.confirm_usage_over_min ?? 30);
+  const [manualModelInput, setManualModelInput] = useState(false);
   const setModel = (k: keyof Settings["llm_models"], v: string) =>
     setForm((f) => ({ ...f, llm_models: { ...f.llm_models, [k]: v.trim() ? v.trim() : null } }));
+  const effectiveBaseUrl = form.llm_provider === "openai_compat" ? form.llm_base_url : null;
+  const canFetchModels =
+    s.secrets.llm_api_key.set || (form.llm_provider === "openai_compat" && Boolean(effectiveBaseUrl?.trim()));
+  const modelsQuery = useLlmModels(form.llm_provider, effectiveBaseUrl, canFetchModels);
+  const fetchedModels = modelsQuery.data?.ok ? modelsQuery.data.models : [];
   return (
     <div className="space-y-6">
       {!s.storage.keyring_available && (
@@ -267,18 +299,77 @@ function TabApi({ s }: { s: Settings }) {
           </Field>
         )}
         <fieldset className="space-y-3">
-          <legend className="font-medium">Model LLM per tugas</legend>
-          <p className="text-xs text-muted">Isi nama model dari konsol penyedia yang dipilih (klik Simpan setelah mengganti penyedia sebelum Tes koneksi). Kosongkan jika belum dipilih.</p>
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <legend className="font-medium">Model LLM per tugas</legend>
+            <div className="flex flex-wrap items-center gap-2">
+              <Button
+                className="min-h-8 text-xs"
+                disabled={modelsQuery.isFetching || !canFetchModels}
+                onClick={() => void modelsQuery.refetch()}
+              >
+                {modelsQuery.isFetching ? "Memuat model…" : "Muat ulang model"}
+              </Button>
+              <Button
+                className="min-h-8 text-xs"
+                onClick={() => setManualModelInput((v) => !v)}
+              >
+                {manualModelInput ? "Pilih dari dropdown" : "Ketik manual"}
+              </Button>
+            </div>
+          </div>
+          <p role="status" className={`text-xs ${modelsQuery.data && !modelsQuery.data.ok ? "text-danger" : "text-muted"}`}>
+            {!canFetchModels
+              ? "Isi API key LLM (dan Base URL untuk OpenAI-Compatible) agar daftar model terbaca otomatis."
+              : modelsQuery.isLoading || modelsQuery.isFetching
+                ? "Memuat daftar model dari endpoint…"
+                : modelsQuery.isError
+                  ? "Gagal memuat daftar model dari server. Klik Muat ulang model atau Ketik manual."
+                  : modelsQuery.data && !modelsQuery.data.ok
+                    ? (modelsQuery.data.error ?? "Gagal membaca daftar model dari endpoint.")
+                    : fetchedModels.length > 0
+                      ? `${fetchedModels.length} model terbaca dari endpoint. Pilih model lalu klik Simpan.`
+                      : "Endpoint tidak mengembalikan daftar model. Kamu bisa klik Ketik manual."}
+          </p>
           <div className="grid gap-5 sm:grid-cols-3">
             {([
               ["judge_highlight", "Menilai highlight"],
               ["translate_lines", "Menerjemahkan subtitle"],
               ["write_captions", "Menulis caption"],
-            ] as const).map(([k, label]) => (
-              <Field key={k} label={label} error={errors[`llm_models.${k}`]}>
-                {(p) => <input {...p} className={inputClass} value={form.llm_models[k] ?? ""} onChange={(e) => setModel(k, e.target.value)} />}
-              </Field>
-            ))}
+            ] as const).map(([k, label]) => {
+              const cur = form.llm_models[k] ?? "";
+              const hasCurInList = cur !== "" && fetchedModels.some((m) => m.id === cur);
+              return (
+                <Field key={k} label={label} error={errors[`llm_models.${k}`]}>
+                  {(p) =>
+                    manualModelInput ? (
+                      <input
+                        {...p}
+                        className={inputClass}
+                        value={cur}
+                        onChange={(e) => setModel(k, e.target.value)}
+                      />
+                    ) : (
+                      <select
+                        {...p}
+                        className={inputClass}
+                        value={cur}
+                        onChange={(e) => setModel(k, e.target.value)}
+                      >
+                        <option value="">Belum dipilih</option>
+                        {cur !== "" && !hasCurInList && (
+                          <option value={cur}>{cur} (tersimpan)</option>
+                        )}
+                        {fetchedModels.map((m) => (
+                          <option key={m.id} value={m.id}>
+                            {m.label && m.label !== m.id ? `${m.label} (${m.id})` : m.id}
+                          </option>
+                        ))}
+                      </select>
+                    )
+                  }
+                </Field>
+              );
+            })}
           </div>
         </fieldset>
         <div className="grid gap-5 sm:grid-cols-2">
@@ -473,6 +564,123 @@ function TabCaption({ s }: { s: Settings }) {
   );
 }
 
+const COOKIES_MAX_BYTES = 5 * 1024 * 1024;
+
+function CookiesCard() {
+  const qc = useQueryClient();
+  const toast = useToast();
+  const { data, isLoading, isError } = useCookiesStatus();
+  const inputRef = useRef<HTMLInputElement>(null);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const [confirmDelete, setConfirmDelete] = useState(false);
+
+  const onFileChange = async (e: ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    e.target.value = "";
+    if (!file) return;
+    setError(null);
+    if (file.size > COOKIES_MAX_BYTES) {
+      const msg = "Ukuran file cookies.txt terlalu besar (maksimal 5 MB).";
+      setError(msg);
+      toast(msg, "error");
+      return;
+    }
+    setBusy(true);
+    try {
+      const content = await file.text();
+      const status = await saveCookies(content);
+      qc.setQueryData(cookiesKey, status);
+      toast("File cookies.txt tersimpan.", "success");
+    } catch (err) {
+      const msg = err instanceof ApiError ? err.message : "Gagal menyimpan file cookies.txt.";
+      setError(msg);
+      toast(msg, "error");
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  return (
+    <div className="space-y-3 rounded-card border border-border p-4">
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <h2 className="font-medium">Cookies YouTube (cookies.txt)</h2>
+        {isLoading && <span className="text-muted">Memeriksa…</span>}
+        {isError && <span className="text-danger">Status gagal dimuat</span>}
+        {data && (
+          <span className={data.present ? "text-success" : "text-muted"}>
+            {data.present
+              ? `✓ Terpasang (${formatBytes(data.size_bytes ?? 0)})`
+              : "Belum dipasang"}
+          </span>
+        )}
+      </div>
+      <p className="text-sm text-muted">
+        Opsional untuk video YouTube yang dibatasi usia, privat, atau meminta login. Disimpan lokal di folder kerja Klipin dan tidak pernah dikirim ke layanan lain.
+      </p>
+      <p className="text-xs text-muted">
+        Cara ambil: buka YouTube dalam keadaan login, ekspor cookie dalam format Netscape (misalnya lewat ekstensi browser "Get cookies.txt LOCALLY"), lalu unggah file <code className="font-mono">cookies.txt</code> di sini.
+      </p>
+      <div className="flex flex-wrap items-center gap-2">
+        <input
+          ref={inputRef}
+          type="file"
+          accept=".txt,text/plain"
+          aria-label="Pilih file cookies.txt"
+          className="sr-only"
+          onChange={onFileChange}
+        />
+        <Button
+          variant="primary"
+          disabled={busy}
+          onClick={() => inputRef.current?.click()}
+        >
+          {busy ? "Menyimpan…" : data?.present ? "Ganti cookies.txt" : "Unggah cookies.txt"}
+        </Button>
+        {data?.present && (
+          <Button
+            variant="danger"
+            disabled={busy}
+            onClick={() => setConfirmDelete(true)}
+          >
+            Hapus
+          </Button>
+        )}
+      </div>
+      {error && (
+        <p role="alert" className="text-sm text-danger">
+          {error}
+        </p>
+      )}
+      <ConfirmDialog
+        open={confirmDelete}
+        title="Hapus file cookies.txt?"
+        message="Video yang dibatasi usia atau butuh login YouTube tidak akan memakai cookies ini lagi sampai kamu mengunggahnya kembali."
+        confirmLabel="Hapus cookies.txt"
+        danger
+        busy={busy}
+        onCancel={() => setConfirmDelete(false)}
+        onConfirm={async () => {
+          setBusy(true);
+          setError(null);
+          try {
+            const status = await deleteCookies();
+            qc.setQueryData(cookiesKey, status);
+            toast("File cookies.txt dihapus.", "success");
+            setConfirmDelete(false);
+          } catch (err) {
+            const msg = err instanceof ApiError ? err.message : "Gagal menghapus file cookies.txt.";
+            setError(msg);
+            toast(msg, "error");
+          } finally {
+            setBusy(false);
+          }
+        }}
+      />
+    </div>
+  );
+}
+
 function TabSistem() {
   const { data, isLoading, isError, refetch, isFetching } = useHealth();
   const toast = useToast();
@@ -504,6 +712,7 @@ function TabSistem() {
         </Button>
         {updateMsg && <p role="status" className="text-muted">{updateMsg}</p>}
       </div>
+      <CookiesCard />
       {isLoading && <p className="text-muted">Memeriksa FFmpeg, yt-dlp, SQLite, keyring, dan ruang disk…</p>}
       {isError && <p className="text-danger">Pemeriksaan sistem gagal dimuat. Coba "Periksa ulang".</p>}
       {data && (

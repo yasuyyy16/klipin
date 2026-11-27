@@ -22,6 +22,8 @@ from klipin.subtitles.build import build_source_lines
 
 log = structlog.get_logger(__name__)
 CONTEXT_LIMIT = 2
+# Baris per permintaan LLM: keluaran adapter dibatasi (mis. 1024 token), jadi Klip panjang dipecah
+BATCH_LINES = 20
 
 
 def _neighbor_context(conn: Connection, stream_id: int, start_ms: int, end_ms: int) -> tuple[list[str], list[str]]:
@@ -42,6 +44,28 @@ def _neighbor_context(conn: Connection, stream_id: int, start_ms: int, end_ms: i
     before = [t.strip() for t in reversed(before_rows) if t and t.strip()]
     after = [t.strip() for t in after_rows if t and t.strip()]
     return before, after
+
+
+def translate_in_batches(
+    translator: Translator,
+    texts: list[str],
+    *,
+    source_language: str,
+    context_before: list[str],
+    context_after: list[str],
+) -> list[str]:
+    """Terjemahkan per `BATCH_LINES` baris; baris tetangga menjadi konteks tiap kelompok."""
+    out: list[str] = []
+    for first in range(0, len(texts), BATCH_LINES):
+        batch = texts[first:first + BATCH_LINES]
+        end = first + len(batch)
+        out += translator.translate(TranslateInput(
+            lines=[TranslateLineInput(i=i, text=line) for i, line in enumerate(batch)],
+            source_language=source_language,
+            context_before=texts[max(0, first - CONTEXT_LIMIT):first] or context_before,
+            context_after=texts[end:end + CONTEXT_LIMIT] or context_after,
+        ))
+    return out
 
 
 def translate_clip(
@@ -95,14 +119,14 @@ def translate_clip(
         before, after = _neighbor_context(
             session.connection(), clip.source_stream_id, clip.start_ms, clip.end_ms
         )
-        inp = TranslateInput(
-            lines=[TranslateLineInput(i=idx, text=line.text) for idx, line in enumerate(source_lines)],
-            source_language=stream.detected_language or "en",
-            context_before=before,
-            context_after=after,
-        )
         try:
-            translated_texts = translator.translate(inp)
+            translated_texts = translate_in_batches(
+                translator,
+                [line.text for line in source_lines],
+                source_language=stream.detected_language or "en",
+                context_before=before,
+                context_after=after,
+            )
         except TranslationError as exc:
             log.warning("terjemahan subtitle gagal", clip_id=clip_id, detail=exc.detail)
             if clip.subtitle_language == "id":

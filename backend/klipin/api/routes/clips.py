@@ -1,17 +1,18 @@
 """Klip & data review stream (FR-014, FR-015)."""
 
-from typing import Annotated
+from typing import Annotated, Literal
 
 from fastapi import APIRouter, Query
 from fastapi.responses import JSONResponse
 
-from klipin import clips, subtitles
+from klipin import clips, cuts, subtitles
 from klipin.api.deps import DbSession
 from klipin.api.errors import ApiError
 from klipin.api.routes.media import stream_video
 from klipin.api.schemas.clips import (
     NOT_NULLABLE,
     ClipCreateRequest,
+    ClipEditRequest,
     ClipPatchRequest,
     PreparePreviewRequest,
     PreviewRenderRequest,
@@ -49,6 +50,15 @@ def get_clip(clip_id: int, db: DbSession) -> dict:
     return clips.detail(db, clips.get_clip(db, clip_id))
 
 
+@router.get("/clips/{clip_id}/crop-path")
+def get_clip_crop_path(
+    clip_id: int,
+    db: DbSession,
+    preset: Literal["irl", "podcast"] | None = None,
+) -> dict:
+    return clips.crop_path_preview(db, clip_id, preset)
+
+
 @router.patch("/clips/{clip_id}")
 def patch_clip(clip_id: int, body: ClipPatchRequest, db: DbSession) -> dict:
     changes = body.model_dump(exclude_unset=True)
@@ -57,6 +67,17 @@ def patch_clip(clip_id: int, body: ClipPatchRequest, db: DbSession) -> dict:
         raise ApiError(400, "VALIDATION_ERROR", "Input tidak valid.", nulls)
     clip, warnings = clips.patch(db, clip_id, changes)
     return {**clips.detail(db, clip), "warnings": warnings}
+
+
+@router.put("/clips/{clip_id}/edit")
+def put_clip_edit(clip_id: int, body: ClipEditRequest, db: DbSession) -> dict:
+    parts = (None if body.segments is None
+             else [cuts.Piece(item.start_ms, item.end_ms, round(item.speed, 2), item.transition)
+                   for item in body.segments])
+    layers = [item.model_dump() for item in body.layers]
+    texts = None if body.texts is None else [item.model_dump() for item in body.texts]
+    clip = clips.set_edit(db, clip_id, parts, layers, body.source_volume_pct, texts)
+    return clips.detail(db, clip)
 
 
 def _transition(clip_id: int, action: str, db: DbSession) -> dict:
@@ -100,6 +121,17 @@ def translate_clip(clip_id: int, db: DbSession, body: TranslateRequest | None = 
     target = body.target if body else "id"
     force = body.force if body else False
     return subtitles.translate_clip(db, clip_id, target=target, force=force)
+
+
+@router.post("/clips/{clip_id}/transcribe")
+def transcribe_clip(clip_id: int, db: DbSession) -> JSONResponse:
+    job, already = clips.transcribe_clip(db, clip_id)
+    if job is None:
+        return JSONResponse({"job": None, "already_transcribed": already}, status_code=200)
+    return JSONResponse(
+        {"job": JobResponse.model_validate(job).model_dump(mode="json"), "already_transcribed": False},
+        status_code=202,
+    )
 
 
 @router.post("/clips/{clip_id}/prepare-preview")

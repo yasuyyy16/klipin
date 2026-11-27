@@ -26,7 +26,7 @@ const ROLE_LABEL: Record<CamRegionRole, string> = {
 
 export function requiredRolesForPreset(code: LayoutPresetCode, customCount: 1 | 2 = 2): CamRegionRole[] {
   if (code === "gaming") return ["cam", "content"];
-  if (code === "split_two" || code === "podcast") return ["face_a", "face_b"];
+  if (code === "split_two") return ["face_a", "face_b"];
   if (code === "custom") return customCount === 1 ? ["cam"] : ["cam", "content"];
   return [];
 }
@@ -100,6 +100,8 @@ interface RegionCamEditorProps {
   sourceDeleted: boolean;
   disabled: boolean;
   saving: boolean;
+  autoCropBox?: { x: number; w: number; label: string } | null;
+  autoStatusText?: string | null;
   onChangeFrameMs: (ms: number) => void;
   onDraftChange: (regions: CamRegion[]) => void;
   onCommit: (
@@ -119,6 +121,8 @@ export function RegionCamEditor({
   sourceDeleted,
   disabled,
   saving,
+  autoCropBox,
+  autoStatusText,
   onChangeFrameMs,
   onDraftChange,
   onCommit,
@@ -387,11 +391,31 @@ export function RegionCamEditor({
         )}
 
         {roles.length === 0 ? (
-          <div className="pointer-events-none absolute inset-x-3 bottom-3 flex justify-center">
-            <p className="rounded-input border border-border bg-bg/90 px-3 py-1 text-xs text-text">
-              Preset ini tidak memakai Region Cam manual.
-            </p>
-          </div>
+          <>
+            {(presetCode === "irl" || presetCode === "podcast") && autoCropBox && (
+              <div
+                aria-hidden="true"
+                style={{
+                  left: `${clamp(autoCropBox.x, 0, 1) * 100}%`,
+                  top: "0%",
+                  width: `${clamp(autoCropBox.w, 0.05, 1) * 100}%`,
+                  height: "100%",
+                }}
+                className="pointer-events-none absolute border-2 border-dashed border-primary bg-primary/15 transition-[left] duration-150"
+              >
+                <span className="inline-block rounded-br bg-bg px-1.5 py-0.5 font-mono text-xs font-medium text-text">
+                  {autoCropBox.label}
+                </span>
+              </div>
+            )}
+            <div className="pointer-events-none absolute inset-x-3 bottom-3 flex justify-center">
+              <p className="rounded-input border border-border bg-bg/90 px-3 py-1 text-xs text-text">
+                {presetCode === "irl" || presetCode === "podcast"
+                  ? (autoStatusText ?? "Pelacakan wajah otomatis aktif.")
+                  : "Preset ini tidak memakai Region Cam manual."}
+              </p>
+            </div>
+          </>
         ) : (
           orderedBoxes.map((r) => {
             const invalid = invalidRoles.has(r.role);
@@ -502,23 +526,25 @@ export function RegionCamEditor({
 
       {roles.length > 0 && activeRegion && (
         <div className="space-y-2 rounded-input border border-border bg-bg p-3">
-          <div className="flex flex-wrap items-center gap-2">
-            <span className="text-xs text-muted">Kotak aktif:</span>
-            {activeRegions.map((r) => (
-              <button
-                key={r.role}
-                type="button"
-                aria-pressed={r.role === activeRegion.role}
-                onClick={() => setSelectedRole(r.role)}
-                className={`min-h-8 rounded-input border px-2.5 font-mono text-xs ${
-                  r.role === activeRegion.role
-                    ? "border-primary bg-surface-2 text-text"
-                    : "border-border bg-surface text-muted hover:text-text"
-                }`}
-              >
-                {ROLE_LABEL[r.role]}
-              </button>
-            ))}
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div className="flex flex-wrap items-center gap-2">
+              <span className="text-xs text-muted">Kotak aktif:</span>
+              {activeRegions.map((r) => (
+                <button
+                  key={r.role}
+                  type="button"
+                  aria-pressed={r.role === activeRegion.role}
+                  onClick={() => setSelectedRole(r.role)}
+                  className={`min-h-8 rounded-input border px-2.5 font-mono text-xs ${
+                    r.role === activeRegion.role
+                      ? "border-primary bg-surface-2 text-text"
+                      : "border-border bg-surface text-muted hover:text-text"
+                  }`}
+                >
+                  {ROLE_LABEL[r.role]}
+                </button>
+              ))}
+            </div>
           </div>
           <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
             {(

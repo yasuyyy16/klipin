@@ -1,5 +1,5 @@
 # UI/UX & Daftar Halaman: Klipin
-> Versi 1.3 · 2026-11-22 · Status: Draf · Dokumen terkait: 01-prd.md, 02-requirements.md, 03-user-flow.md, 06-api.md, 07-integrasi.md
+> Versi 1.8 · 2026-11-27 · Status: Draf · Dokumen terkait: 01-prd.md, 02-requirements.md, 03-user-flow.md, 06-api.md, 07-integrasi.md
 
 ## 1. Prinsip Desain
 1. **Review cepat adalah inti.** Pengguna menilai puluhan Kandidat Klip per stream. Setujui/Tolak/putar harus bisa dikerjakan dengan keyboard tanpa membuka halaman lain (target: ≤ 10 detik keputusan per klip).
@@ -74,7 +74,7 @@ Setiap FR di 02-requirements.md punya minimal satu halaman. FR-005, FR-006, FR-0
   - Error: "Stream tidak sedang live" / "Rekaman berhenti: koneksi terputus > 60 detik. Segmen yang ada sedang diproses."
   - Sukses: player berjalan.
   - Selesai: banner "Rekaman selesai, memproses… Lihat hasil" → P-04.
-- **Aksi & validasi:** "Klip N detik terakhir" saat rekaman < N detik → toast "Rekaman baru 20 detik". Tandai Selesai > 90 detik → toast peringatan "Durasi melebihi 90 detik, perlu di-trim".
+- **Aksi & validasi:** "Klip N detik terakhir" saat rekaman < N detik → toast "Rekaman baru 20 detik". Tandai Selesai > 3 menit → toast peringatan "Durasi melebihi 3 menit, perlu di-trim".
 
 ### P-04 Review Klip
 - **Tujuan:** memutuskan Klip mana yang layak secepat mungkin.
@@ -88,7 +88,7 @@ Setiap FR di 02-requirements.md punya minimal satu halaman. FR-005, FR-006, FR-0
   - **Kartu Klip:** skor (angka besar, warna sesuai rentang), kategori (chip), durasi, waktu di stream (`01:02:13`), alasan 1 baris, badge asal (Auto / Penanda Live / Manual), badge "skor parsial", badge status (Disetujui/Ditolak/Dirender), badge unggah per platform (ikon + status: ✓ terposting, ⏳ menunggu ditandai, ⚠ gagal, 🔒 private).
   - **Filter & urutan:** status (default semua kecuali Ditolak), urut skor/waktu, kategori.
   - **Rincian (kanan):** rincian Sinyal (Audio, Chat, LLM, atau "tidak tersedia"), alasan lengkap, judul, Preset Layout aktif, tombol Setujui / Tolak / Edit / Render / Unggah / Unduh MP4 / Buka folder.
-  - **Timeline heatmap:** garis per Sinyal (audio, chat, LLM) per 30 detik; blok Klip di atasnya (warna per status); klik = lompat pratinjau ke waktu itu; seret rentang = "Buat Klip dari sini" (15–90 detik).
+  - **Timeline heatmap:** garis per Sinyal (audio, chat, LLM) per 30 detik; blok Klip di atasnya (warna per status); klik = lompat pratinjau ke waktu itu; seret rentang = "Buat Klip dari sini" (15 detik–10 menit; di atas 3 menit dipotong dulu di editor).
   - **Aksi massal:** "Render semua yang disetujui", "Hitung ulang skor".
 - **State:**
   - Kosong (pipeline berjalan): skeleton daftar + "Kandidat Klip muncul setelah transkripsi & skor selesai".
@@ -96,13 +96,13 @@ Setiap FR di 02-requirements.md punya minimal satu halaman. FR-005, FR-006, FR-0
   - Memuat: skeleton.
   - Error: kartu Job gagal + "Coba lagi" + tautan ke P-06.
   - Sukses: daftar terisi, Klip teratas otomatis terpilih.
-- **Aksi & validasi:** Setujui Klip dengan durasi di luar 15–90 detik → tombol nonaktif + tooltip "Trim dulu (durasi 1:42)". Render Klip `candidate` → tidak tersedia (tombol tersembunyi). Video sumber dihapus → banner "Video sumber dihapus; hanya Klip yang sudah dirender yang tersedia."
+- **Aksi & validasi:** Setujui Klip dengan durasi di luar BR-004 → tombol nonaktif + tooltip "Trim dulu (durasi 1:42)". Render Klip `candidate` → tidak tersedia (tombol tersembunyi). Video sumber dihapus → banner "Video sumber dihapus; hanya Klip yang sudah dirender yang tersedia."
 
 ### P-05 Editor Klip
 - **Tujuan:** merapikan satu Klip sampai siap render.
 - **Tata letak:** kiri pratinjau 9:16; kanan panel tab "Layout", "Subtitle", "Info"; bawah trimmer.
 - **Elemen:**
-  - **Trimmer:** filmstrip + waveform rentang Klip ± 30 detik, pegangan awal/akhir (langkah 0,1 detik, tombol panah), toggle "Jepret ke batas kalimat" (default aktif), label durasi berwarna merah jika di luar 15–90 detik.
+  - **Trimmer:** filmstrip + waveform rentang Klip ± 30 detik, pegangan awal/akhir (langkah 0,1 detik, tombol panah), toggle "Jepret ke batas kalimat" (default aktif), label durasi berwarna merah jika melanggar BR-004.
   - **Tab Layout:**
     - Kartu Preset Layout bergambar (Gaming, Podcast, IRL, Dua Orang, Crop Tengah, Kustom).
     - Editor Region Cam: frame sumber 16:9 dengan kotak yang bisa digeser/diubah ukurannya, berlabel `cam`/`content`/`face_a`/`face_b`. Asal region ditandai ("dari Kanal", "hasil deteksi", "khusus klip ini").
@@ -122,6 +122,12 @@ Setiap FR di 02-requirements.md punya minimal satu halaman. FR-005, FR-006, FR-0
   - Klip `rendering`: editor terkunci + "Sedang dirender…".
   - Klip `rendered` diedit: banner "Perlu render ulang".
 - **Aksi & validasi:** Region Cam di luar frame atau terlalu kecil → kotak merah + pesan validasi; "Simpan default Kanal" pada stream tanpa Kanal → minta pilih/buat Kanal (dropdown + "Kanal baru").
+
+### Tab Media pada editor Klip (FR-028)
+Tab kelima di panel kanan editor (setelah Subtitle). Bagian **File kamu**: tombol pilih file + seret-lepas, daftar pustaka dengan tombol `+ Overlay`, `+ Intro`, `+ Outro`, `+ Suara`, dan Hapus. Bagian **Dipakai di klip ini**: volume suara asli, lalu per lapisan waktu muncul, lama, potong awal file, ukuran/penuhi layar, volume, ulangi, urutan tumpukan, dan Lepas. Lapisan baru mulai di posisi pratinjau saat itu. Di pratinjau 9:16, gambar/video kotak bisa diseret atau digeser dengan tombol panah (Shift = 5%). Intro & outro hanya terlihat di Hasil Ekspor. Perubahan tersimpan otomatis.
+
+### Editor timeline di P-04 (FR-029)
+Area bawah punya dua tampilan: **Editor klip** (default) dan **Timeline stream** (heatmap & Klip manual; tombol `+ Manual` membukanya). Editor menempel di bawah layar; pratinjau mengikuti tinggi layar dan kontrol putarnya pindah ke bilah editor, sehingga pratinjau & timeline terlihat sekaligus. Bilah alat: Putar/Jeda, waktu hasil, Urungkan, Ulangi, Potong, Hapus, **+ Teks**, Magnet, Zoom, Pas; saat potongan video dipilih muncul pilihan **Kecepatan** (0,5x–2x) dan **Transisi** (Tanpa / Fade hitam / Fade putih, ke potongan berikutnya). Jalur: Teks (teks bebas, bisa digeser & ditarik ujungnya), Subtitle (baca saja), Overlay, Video (intro · potongan dengan cuplikan & gelombang suara, label kecepatan, penanda transisi · outro), Audio. Balok Overlay/Audio/Intro/Outro menampilkan isi file (frame video, gambar, atau gelombang suara). Potongan video **diseret** untuk mengubah urutan; klik tanpa seret memindah garis waktu. Balok terpilih punya pegangan putih di kedua ujung; memilih balok lapisan atau teks membuka tab Media, yang memuat panel **Teks di video** (tulisan, ukuran, warna, outline) di atas pustaka file. Pustaka menampilkan gambar mini tiap file. Teks diseret di pratinjau untuk memindah posisi (panah = geser 1%, Shift+panah = 5%). Klik penggaris memindahkan garis waktu tanpa membatalkan pilihan; klik area kosong membatalkan. Pintasan: `S` potong, `T` tambah teks, `Delete` hapus, `Ctrl+Z` urungkan, `Ctrl+Y`/`Ctrl+Shift+Z` ulangi, `Esc` batal seret/pilihan. Mode Ringan tidak menampilkan cuplikan gambar. **Pas** menyisakan ruang di kanan untuk melebarkan; zoom bisa diperkecil sampai 10 menit terlihat. Klip yang sudah disetujui berhenti di hasil 3 menit; kandidat boleh lebih panjang dengan peringatan. Bilah alat memberi tahu bila total dengan intro/outro > 3 menit (batas YouTube Shorts) dan bila ada bagian tanpa transkrip, dengan tombol **Lengkapi transkrip**.
 
 ### P-08 Dialog Unggah (modal)
 - **Tujuan:** memposting satu Klip ke beberapa platform, manual atau otomatis.
@@ -221,7 +227,7 @@ Warna platform hanya dipakai pada ikon platform (logo resmi tidak diubah). Font 
 | 0 Kandidat Klip | "Tidak ada momen menonjol. Coba turunkan ambang skor atau buat klip manual dari timeline." |
 | Skor parsial | "Skor parsial: sinyal chat/AI tidak tersedia untuk bagian ini." |
 | Wajah tidak terdeteksi | "Wajah tidak terdeteksi. Tandai area kamera manual jika ada." |
-| Durasi tidak valid | "Durasi klip harus 15–90 detik." |
+| Durasi tidak valid | "Durasi klip harus 15 detik–3 menit, dengan bahan video sumber maksimal 10 menit." |
 | Render sebelum setuju | "Setujui klip dulu sebelum render." |
 | Perlu render ulang | "Klip diubah setelah dirender. Render ulang agar file terbaru." |
 | Konfirmasi hapus video sumber | "Hapus video sumber (6,0 GB)? 3 klip belum dirender dan tidak bisa dirender setelah ini. Klip yang sudah dirender tetap aman." |
@@ -237,7 +243,7 @@ Warna platform hanya dipakai pada ikon platform (logo resmi tidak diubah). Font 
 | yt-dlp gagal | "Gagal membaca video. Situs mungkin berubah, coba Perbarui yt-dlp di Pengaturan." |
 | Pengingat izin konten | "Pastikan kamu punya izin untuk mengklip dan memposting ulang stream ini." |
 
-## Keputusan implementasi (disetujui pemilik 2026-11-21 & 2026-11-22)
+## Keputusan implementasi (disetujui pemilik 2026-11-21, 2026-11-22 & 2026-11-27)
 Keputusan yang diambil saat implementasi karena spesifikasi belum merinci; nomor K-xx sama dengan riwayat di `docs/CATATAN-SESI.md`.
 
 - **K-19** P-01: tanpa thumbnail (inspect tidak mengembalikan frame); badge hanya "Kanal dikenal" (nama preset default menunggu `GET /channels`, T-034); tombol "Mulai Rekam Live" & "Pilih file dari komputer" belum ditampilkan (tanpa kontrol palsu) — URL live memberi teks penjelasan; banner izin yang ditutup diingat di `localStorage`. P-04 sementara berisi header stream + progres pipeline (`components/PipelineProgress.tsx`) sampai T-041 _(kode: `frontend/src/pages/P01Beranda.tsx`, `P04ReviewKlip.tsx`)_
@@ -247,6 +253,7 @@ Keputusan yang diambil saat implementasi karena spesifikasi belum merinci; nomor
 - **K-40** Gaya Subtitle & editor Subtitle: `Montserrat.ttf` (SIL OFL 1.1) dibundel di `fonts/` untuk `libass` via `default_fonts_dir()`; `POST /api/v1/subtitle-styles` menerima `source_style_id` untuk duplikasi gaya, nama dicek unik case-insensitive, rename gaya default ikut memperbarui `settings.default_subtitle_style`, dan hapus gaya bawaan atau yang dipakai Klip/`default_subtitle_style` ditolak `409 INVALID_STATE`; pratinjau 9:16 `Player9x16.tsx` di P-05 memakai baris efektif `GET /api/v1/clips/{id}/subtitles` beserta warna/posisi/kapitalisasi Gaya Subtitle aktif, dan tab Subtitle mempertahankan daftar "Kata disembunyikan" untuk memulihkan kata `""` _(kode: `subtitles/styles.py`, `api/routes/styles.py`, `fonts/`, `TabGayaSubtitle.tsx`, `SubtitleEditor.tsx`)_
 - **K-45** P-08 Dialog Unggah manual & P-07 Tab Caption: `GET /api/v1/clips/{id}/upload-dialog` menyertakan `caption_templates` (sudah substitusi `{kanal}`) dan `manual_upload_urls`; fallback salin clipboard di dalam modal `<dialog>` memasang `<textarea>` sementara di dalam elemen `<dialog>` aktif agar tidak terhalang focus trap `showModal()`; hapus riwayat `uploaded` memakai konfirmasi 2 langkah sebaris (tanpa modal bersarang); tombol `Otomatis` nonaktif menautkan `#/settings` selama tab `Akun Unggah` ditunda ke v1.1 _(kode: `publishing/manual.py`, `api/uploads.ts`, `api/settings.ts`, `UploadDialog.tsx`, `P07Pengaturan.tsx`, `P04ReviewKlip.tsx`)_
 - **K-49** P-03 Monitor Live & Rekam Live di P-01: menambahkan `hls.js` (`^1.7.4`) untuk player 16:9 near-live (`liveSyncDurationCount: 1`, fallback native Safari HLS, tombol "Ke ujung live", dan pemulihan otomatis saat network/media error selama `recording`); tombol CTA live memakai pasangan warna `bg-live` (`#FF3B5C`) dengan teks `text-bg` (`#0F1115`) demi kontras WCAG AA 5,43:1 (`#FFFFFF` di `#FF3B5C` hanya 3,48:1); checkbox "Analisis selama live" di P-01 mengirim `live_analysis_enabled` ke backend disertai catatan jujur bahwa analisis otomatis per blok hadir di v1.1; pilihan durasi `15/30/60/90` detik disimpan di `localStorage` (`klipin.live-last-n-s`); event SSE `live.position` memperbarui cache React Query `["livePosition", id]` dan `duration_ms` stream, serta mutasi penanda langsung menyisipkan `marker`/`clip` ke cache agar kartu tampil seketika di panel kanan; tautan stream berstatus `recording` di P-01 & P-02 diarahkan ke `#/streams/:id/live` _(kode: `LivePlayer.tsx`, `P03MonitorLive.tsx`, `P01Beranda.tsx`, `P02DaftarStream.tsx`, `api/markers.ts`, `api/events.ts`, `api/streams.ts`, `Toast.tsx`)_
+- **K-73** Pratinjau subtitle disamakan dengan render libass (`04-arsitektur.md` K-73): `fonts/Montserrat.ttf` dimuat lewat `@font-face` (`vite.config.ts` mengizinkan `../fonts`); ukuran huruf = `font_size` / 1920 x tinggi pratinjau / tinggi win font (Montserrat 1,562; font lain memakai metrik hhea dari canvas sebagai perkiraan); tinggi baris = tinggi win; outline = cincin `text-shadow` 16 arah setebal `outline_width` / 1920 x tinggi pratinjau, tanpa bayangan jatuh; lebar bungkus 908/1080 dengan `text-wrap: balance`. Berlaku di `Player9x16` dan pratinjau 9:16 Gaya Subtitle P-07 (gambar kecil di daftar diberi ukuran minimum 9 px agar terbaca). Diukur di Chrome: titik potong baris sama dengan libass, selisih posisi ≤ 5 px di kanvas 1080 _(kode: `frontend/src/editor/subtitleLook.ts`; tes: `frontend/tests/subtitleLook.test.mjs`)_
 - **K-54** Token kontras WCAG AA: memisahkan `--color-primary-fill` (`#6642eb`, rasio `5,93:1` dengan teks putih) dan `--color-primary-ink` (`#a890ff`, `>= 5,83:1` pada latar permukaan gelap) karena `--color-primary` awal (`#7c5cff`) hanya `4,35:1`; tombol bahaya (`variant="danger"`) memakai teks gelap `text-bg` (`5,58:1` pada `#f25555`); diukur 0 pelanggaran kontras AA pada audit DOM 1.798 node teks di `tests/integration/test_nfr.py` & `frontend/e2e/nfr_review_200_keyboard.spec.ts` _(kode: `frontend/src/styles/index.css`, `frontend/src/components/Button.tsx`, dan teks/CTA `primary`)_
 
 ## Asumsi & Pertanyaan Terbuka
@@ -260,6 +267,11 @@ Keputusan yang diambil saat implementasi karena spesifikasi belum merinci; nomor
 ## Riwayat Perubahan
 | Versi | Tanggal | Perubahan |
 |---|---|---|
+| 1.8 | 2026-11-27 | Editor timeline: seret potongan, Kecepatan & Transisi, jalur Teks (teks bebas) & Subtitle, gambar mini file, panel Teks, pintasan `T` (keputusan #74–#78) |
+| 1.7 | 2026-11-27 | Pratinjau subtitle disamakan dengan render libass: font, ukuran, outline, bungkus baris (keputusan #73, K-73) |
+| 1.6 | 2026-11-27 | BR-004 dilonggarkan: hasil Klip 15 detik–3 menit, bahan ≤ 10 menit (keputusan #71) |
+| 1.5 | 2026-11-27 | Tambah editor timeline di P-04 beserta pintasannya (FR-029, keputusan #70) |
+| 1.4 | 2026-11-27 | Tambah tab Media di editor Klip untuk edit berlapis (FR-028, keputusan #69) |
 | 1.3 | 2026-11-22 | Keputusan implementasi disetujui pemilik (K-36, K-37, K-40, K-45, K-49, K-54): P-03/P-04/P-05/P-08, Gaya Subtitle, dan token kontras WCAG AA |
 | 1.2 | 2026-11-21 | Keputusan implementasi disetujui pemilik (K-19, K-20): keputusan P-01 & P-02 |
 | 1.0 | 2026-11-20 | Draf awal |

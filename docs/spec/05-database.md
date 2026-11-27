@@ -1,5 +1,5 @@
 # Skema Database: Klipin
-> Versi 1.6 · 2026-11-22 · Status: Draf · Dokumen terkait: 01-prd.md, 02-requirements.md, 03-user-flow.md, 04-arsitektur.md
+> Versi 1.10 · 2026-11-27 · Status: Draf · Dokumen terkait: 01-prd.md, 02-requirements.md, 03-user-flow.md, 04-arsitektur.md
 
 Database: **SQLite 3.35+** (butuh `RETURNING`), mode WAL, `PRAGMA foreign_keys = ON`, `PRAGMA busy_timeout = 5000`. Dikelola dengan SQLAlchemy 2 + Alembic. File: `{KLIPIN_HOME}/klipin.db`.
 
@@ -243,7 +243,7 @@ Satu tabel untuk tiga pemilik: default Kanal, hasil deteksi Stream Sumber, dan o
 | live_marker_id | INTEGER | ya | | FK → live_markers.id, UNIQUE | Wajib jika origin = `live_marker` |
 | status | TEXT | tidak | `candidate` | CHECK IN (`candidate`,`approved`,`rejected`,`rendering`,`rendered`,`render_failed`) | Status Klip |
 | start_ms | INTEGER | tidak | | CHECK ≥ 0 | |
-| end_ms | INTEGER | tidak | | CHECK > start_ms | Durasi 15–90 detik wajib saat `approved` (CHECK di bawah) |
+| end_ms | INTEGER | tidak | | CHECK > start_ms | Batas durasi BR-004 wajib saat `approved` (CHECK; dilonggarkan migrasi `0007`) |
 | score | INTEGER | ya | | CHECK 0–100 | Skor Highlight; null untuk manual |
 | score_audio | REAL | ya | | CHECK 0–1 | Rincian Sinyal saat skor dihitung |
 | score_chat | REAL | ya | | CHECK 0–1 | |
@@ -313,6 +313,81 @@ Satu Akun Unggah `connected` per platform (index unik parsial, asumsi 01-prd.md)
 | key | TEXT | tidak | | PK | Daftar kunci di bagian 6.2 |
 | value | TEXT | tidak | | CHECK json_valid | |
 | updated_at | TEXT | tidak | now UTC | | |
+
+### `media_assets` & `clip_layers`: edit berlapis (FR-028, migrasi `0005`)
+File disimpan di `{KLIPIN_HOME}/assets/{id}.{ext}`; `name` hanya label. `clip_layers` terhapus bersama Klip (CASCADE), sedangkan file yang masih dipakai tidak bisa dihapus (RESTRICT). Index: `ix_layers_clip`, `ix_layers_asset`, dan unik parsial `ux_layers_bumper` (satu intro & satu outro per Klip). Migrasi yang sama menambah `clips.source_volume_pct` (0–200, default 100). Manifest Render memuat `inputs.edit` hanya bila Klip punya editan.
+
+```sql
+CREATE TABLE media_assets (
+  id          INTEGER PRIMARY KEY,
+  kind        TEXT NOT NULL CHECK (kind IN ('image','audio','video')),
+  name        TEXT NOT NULL CHECK (length(name) BETWEEN 1 AND 200),
+  ext         TEXT NOT NULL,
+  size_bytes  INTEGER NOT NULL CHECK (size_bytes > 0),
+  duration_ms INTEGER CHECK (duration_ms > 0),
+  width       INTEGER,
+  height      INTEGER,
+  has_audio   INTEGER NOT NULL DEFAULT 0 CHECK (has_audio IN (0,1)),
+  created_at  TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%SZ','now')),
+  CHECK (kind = 'image' OR duration_ms IS NOT NULL)
+);
+
+CREATE TABLE clip_layers (
+  id            INTEGER PRIMARY KEY,
+  clip_id       INTEGER NOT NULL REFERENCES clips(id) ON DELETE CASCADE,
+  asset_id      INTEGER NOT NULL REFERENCES media_assets(id) ON DELETE RESTRICT,
+  role          TEXT NOT NULL CHECK (role IN ('overlay','audio','intro','outro')),
+  sort_order    INTEGER NOT NULL CHECK (sort_order >= 0),
+  start_ms      INTEGER NOT NULL DEFAULT 0 CHECK (start_ms >= 0),
+  duration_ms   INTEGER CHECK (duration_ms BETWEEN 100 AND 600000),  -- 90000 sebelum migrasi 0007
+  trim_start_ms INTEGER NOT NULL DEFAULT 0 CHECK (trim_start_ms >= 0),
+  fit           TEXT NOT NULL DEFAULT 'box' CHECK (fit IN ('box','full')),
+  x_pct         REAL NOT NULL DEFAULT 50 CHECK (x_pct BETWEEN 0 AND 100),
+  y_pct         REAL NOT NULL DEFAULT 50 CHECK (y_pct BETWEEN 0 AND 100),
+  width_pct     REAL NOT NULL DEFAULT 40 CHECK (width_pct BETWEEN 5 AND 100),
+  volume_pct    INTEGER NOT NULL DEFAULT 100 CHECK (volume_pct BETWEEN 0 AND 200),
+  loop          INTEGER NOT NULL DEFAULT 0 CHECK (loop IN (0,1))
+);
+```
+
+### `clips.segments` & `clips.cut_ms`: potongan video utama (FR-029, migrasi `0006`)
+`segments` = JSON berisi potongan dalam **urutan tampil di hasil** (boleh berbeda dari urutan sumber, K-75), relatif awal Stream Sumber, tanpa tumpang tindih di sumber. Tiap potongan `[start_ms, end_ms]` (1x tanpa transisi) atau `[start_ms, end_ms, speed, transition]` dengan `speed` 0,5–2 dan `transition` `none`/`fade_black`/`fade_white` (K-77, K-78). NULL = satu bagian utuh 1x `[start_ms, end_ms]`. `start_ms`/`end_ms` = awal paling kecil dan akhir paling besar di sumber. `cut_ms` = rentang sumber dikurangi durasi hasil (durasi hasil = `end_ms - start_ms - cut_ms`); negatif bila potongan diperlambat (migrasi `0009`). Migrasi `0007` mengganti CHECK durasi pada `clips` (lihat blok di bawah) tanpa membangun ulang tabel, memakai prosedur resmi SQLite untuk melonggarkan CHECK, agar baris anak tidak ikut terhapus. Manifest Render memuat `inputs.cuts` hanya bila ada bagian yang dibuang.
+
+```sql
+ALTER TABLE clips ADD COLUMN segments TEXT CHECK (segments IS NULL OR json_valid(segments));
+ALTER TABLE clips ADD COLUMN cut_ms INTEGER NOT NULL DEFAULT 0
+  CHECK (cut_ms >= 0 AND (cut_ms = 0 OR (cut_ms < end_ms - start_ms
+    AND (status IN ('candidate','rejected') OR end_ms - start_ms - cut_ms >= 15000))));
+-- migrasi 0007, menggantikan CHECK durasi lama:
+CHECK (status IN ('candidate','rejected') OR ((end_ms - start_ms) BETWEEN 15000 AND 600000
+       AND end_ms - start_ms - cut_ms <= 180000))
+-- migrasi 0009 (K-77), menggantikan kedua CHECK di atas: BR-004 dihitung dari durasi hasil
+CHECK (cut_ms >= start_ms - end_ms AND (cut_ms = 0 OR (cut_ms < end_ms - start_ms
+    AND (status IN ('candidate','rejected') OR end_ms - start_ms - cut_ms >= 15000))))
+CHECK (status IN ('candidate','rejected') OR ((end_ms - start_ms) <= 600000
+       AND end_ms - start_ms - cut_ms BETWEEN 15000 AND 180000))
+```
+
+### `clip_texts`: teks bebas (FR-029, migrasi `0008`, K-76)
+Waktu = waktu hasil (seperti lapisan); posisi = titik tengah teks dalam persen kanvas 1080×1920; `font_size` dibaca seperti libass (tinggi baris). Terhapus bersama Klip. `PUT /clips/{id}/edit` mengganti seluruh daftar; Manifest Render memuat `inputs.edit.texts`.
+
+```sql
+CREATE TABLE clip_texts (
+  id            INTEGER PRIMARY KEY,
+  clip_id       INTEGER NOT NULL REFERENCES clips(id) ON DELETE CASCADE,
+  sort_order    INTEGER NOT NULL CHECK (sort_order >= 0),
+  text          TEXT NOT NULL CHECK (length(text) BETWEEN 1 AND 200),
+  start_ms      INTEGER NOT NULL DEFAULT 0 CHECK (start_ms >= 0),
+  duration_ms   INTEGER NOT NULL CHECK (duration_ms BETWEEN 100 AND 600000),
+  x_pct         REAL NOT NULL DEFAULT 50 CHECK (x_pct BETWEEN 0 AND 100),
+  y_pct         REAL NOT NULL DEFAULT 20 CHECK (y_pct BETWEEN 0 AND 100),
+  font_size     INTEGER NOT NULL DEFAULT 80 CHECK (font_size BETWEEN 24 AND 200),
+  color         TEXT NOT NULL DEFAULT '#FFFFFF' CHECK (color GLOB '#[0-9A-Fa-f]…'),  -- pola #RRGGBB
+  outline_color TEXT NOT NULL DEFAULT '#000000' CHECK (outline_color GLOB '#[0-9A-Fa-f]…'),
+  outline_width INTEGER NOT NULL DEFAULT 4 CHECK (outline_width BETWEEN 0 AND 12)
+);
+CREATE INDEX ix_texts_clip ON clip_texts(clip_id, sort_order);
+```
 
 ## 3. Relasi & Aturan Hapus
 | Relasi | Kardinalitas | ON DELETE | Alasan |
@@ -487,7 +562,7 @@ CREATE TABLE clips (
   render_manifest     TEXT CHECK (render_manifest IS NULL OR json_valid(render_manifest)),
   created_at          TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%SZ','now')),
   updated_at          TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%SZ','now')),
-  -- BR-004: durasi 15–90 detik wajib untuk status setelah review
+  -- BR-004 (batas awal; diganti migrasi 0007, lihat bagian `clips.segments` di §2)
   CHECK (status IN ('candidate','rejected') OR (end_ms - start_ms) BETWEEN 15000 AND 90000),
   CHECK (origin = 'live_marker' OR live_marker_id IS NULL),
   CHECK (status <> 'rendered' OR output_video_path IS NOT NULL),
@@ -857,6 +932,10 @@ Keputusan yang diambil saat implementasi karena spesifikasi belum merinci; nomor
 ## Riwayat Perubahan
 | Versi | Tanggal | Perubahan |
 |---|---|---|
+| 1.10 | 2026-11-27 | `clips.segments` dalam urutan tampil + kecepatan & transisi; `cut_ms` boleh negatif dan BR-004 dari durasi hasil (migrasi `0009`); tabel `clip_texts` (migrasi `0008`) (keputusan #75–#78) |
+| 1.9 | 2026-11-27 | BR-004 dilonggarkan: hasil Klip 15 detik–3 menit, bahan ≤ 10 menit (keputusan #71); migrasi `0007` |
+| 1.8 | 2026-11-27 | Tambah `clips.segments` dan `clips.cut_ms` (migrasi `0006`, keputusan #70) |
+| 1.7 | 2026-11-27 | Tambah tabel `media_assets`, `clip_layers`, dan kolom `clips.source_volume_pct` (migrasi `0005`, keputusan #69) |
 | 1.6 | 2026-11-22 | Tambah kunci pengaturan `llm_base_url` (migrasi `0003`, K-56) di §6.2 |
 | 1.5 | 2026-11-22 | UBAH: pysubs2, Manifest Render, QA kontak sheet |
 | 1.4 | 2026-11-21 | Keputusan implementasi disetujui pemilik (K-16): pemetaan jenis Pesan Chat |

@@ -132,3 +132,47 @@ def test_tc066_open_folder_for_rendered_and_unrendered_clip(api, engine, home, m
     r_stream = api.post("/api/v1/system/open-folder", json={"target": "stream", "stream_id": 1})
     assert r_stream.status_code == 200 and r_stream.json() == {"opened": True}
     assert len(calls) == 3 and calls[2][-1] == str(stream_dir.resolve())
+
+
+def test_cookies_lifecycle(api, home):
+    # Awalnya belum ada
+    init = api.get("/api/v1/system/cookies")
+    assert init.status_code == 200
+    assert init.json() == {"present": False, "size_bytes": None, "updated_at": None}
+
+    # Kosong & format bukan Netscape ditolak 400 VALIDATION_ERROR
+    empty_resp = api.put("/api/v1/system/cookies", json={"content": "   \n"})
+    assert empty_resp.status_code == 400
+    assert empty_resp.json()["error"]["code"] == "VALIDATION_ERROR"
+
+    invalid_resp = api.put("/api/v1/system/cookies", json={"content": "bukan format cookie netscape"})
+    assert invalid_resp.status_code == 400
+    assert invalid_resp.json()["error"]["code"] == "VALIDATION_ERROR"
+    assert not (home / "cookies.txt").exists()
+
+    # Format Netscape valid (termasuk baris #HttpOnly_) tersimpan tanpa membocorkan nilai cookie
+    secret_val = "RAHASIA_COOKIE_TOKEN_12345"
+    netscape = (
+        "# Netscape HTTP Cookie File\n"
+        f"#HttpOnly_.youtube.com\tTRUE\t/\tTRUE\t2147483647\t__Secure-1PSID\t{secret_val}\n"
+    )
+    put_resp = api.put("/api/v1/system/cookies", json={"content": netscape})
+    assert put_resp.status_code == 200
+    body = put_resp.json()
+    assert body["present"] is True
+    assert body["size_bytes"] > 0
+    assert body["updated_at"] is not None
+    assert secret_val not in put_resp.text
+    assert (home / "cookies.txt").read_text(encoding="utf-8") == netscape
+
+    # GET ulang mengembalikan status terpasang tanpa isi cookie
+    get_resp = api.get("/api/v1/system/cookies")
+    assert get_resp.status_code == 200
+    assert get_resp.json()["present"] is True
+    assert secret_val not in get_resp.text
+
+    # DELETE menghapus file dari disk
+    del_resp = api.delete("/api/v1/system/cookies")
+    assert del_resp.status_code == 200
+    assert del_resp.json() == {"present": False, "size_bytes": None, "updated_at": None}
+    assert not (home / "cookies.txt").exists()

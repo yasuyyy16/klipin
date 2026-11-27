@@ -166,7 +166,7 @@ def test_tc010_marker_when_recording_only_20_seconds_clamps_range_and_returns_in
     assert body["job"]["is_heavy"] is False
 
 
-def test_start_end_marker_flow_over_90s_warning_trim_and_list(api, engine):
+def test_start_end_marker_flow_over_3min_warning_trim_and_list(api, engine):
     _seed_recording_stream(engine, duration_ms=10_000)
 
     # Penanda pertama saat menit ke-0:10 -> dibuka, belum ada Klip/Job.
@@ -183,23 +183,23 @@ def test_start_end_marker_flow_over_90s_warning_trim_and_list(api, engine):
     assert dup.status_code == 409
     assert dup.json()["error"]["code"] == "INVALID_STATE"
 
-    # Posisi rekaman maju ke 115 detik -> durasi penanda 105 detik (> 90 detik).
+    # Posisi rekaman maju ke 205 detik -> durasi penanda 195 detik (> 3 menit).
     with engine.begin() as conn:
-        conn.execute(text("UPDATE source_streams SET duration_ms = 115000 WHERE id = 1"))
+        conn.execute(text("UPDATE source_streams SET duration_ms = 205000 WHERE id = 1"))
 
     r2 = api.patch(f"/api/v1/markers/{marker_id}", json={"end": True})
     assert r2.status_code == 200
     b2 = r2.json()
-    assert (b2["marker"]["start_ms"], b2["marker"]["end_ms"]) == (10_000, 115_000)
-    assert b2["warning"] == "Durasi melebihi 90 detik"
+    assert (b2["marker"]["start_ms"], b2["marker"]["end_ms"]) == (10_000, 205_000)
+    assert b2["warning"] == "Durasi melebihi 3 menit"
     assert b2["clip"]["status"] == "candidate"
-    assert b2["clip"]["duration_ms"] == 105_000
+    assert b2["clip"]["duration_ms"] == 195_000
     assert b2["job"]["job_type"] == "transcribe"
     assert b2["job"]["is_heavy"] is False
-    assert (b2["job"]["scope_start_ms"], b2["job"]["scope_end_ms"]) == (10_000, 115_000)
+    assert (b2["job"]["scope_start_ms"], b2["job"]["scope_end_ms"]) == (10_000, 205_000)
 
     clip_id = b2["clip"]["id"]
-    # BR-004: Klip > 90 detik tidak bisa disetujui sebelum dipangkas.
+    # BR-004: Klip > 3 menit tidak bisa disetujui sebelum dipangkas.
     app_err = api.post(f"/api/v1/clips/{clip_id}/approve")
     assert app_err.status_code == 400
     assert app_err.json()["error"]["code"] == "VALIDATION_ERROR"
@@ -213,14 +213,14 @@ def test_start_end_marker_flow_over_90s_warning_trim_and_list(api, engine):
     # Tambahkan penanda last_n_seconds di posisi sekarang lalu cek GET /markers.
     r3 = api.post("/api/v1/streams/1/markers", json={"kind": "last_n_seconds"})
     assert r3.status_code == 201
-    assert (r3.json()["marker"]["start_ms"], r3.json()["marker"]["end_ms"]) == (55_000, 115_000)
+    assert (r3.json()["marker"]["start_ms"], r3.json()["marker"]["end_ms"]) == (145_000, 205_000)
 
     listed = api.get("/api/v1/streams/1/markers")
     assert listed.status_code == 200
     items = listed.json()["items"]
     assert [(it["id"], it["kind"], it["start_ms"], it["clip_status"]) for it in items] == [
         (marker_id, "start_end", 10_000, "approved"),
-        (r3.json()["marker"]["id"], "last_n_seconds", 55_000, "candidate"),
+        (r3.json()["marker"]["id"], "last_n_seconds", 145_000, "candidate"),
     ]
 
 
@@ -292,7 +292,7 @@ def test_marker_validation_and_state_errors(api, engine):
             )
         )
 
-    for bad_sec in (10, 95):
+    for bad_sec in (10, 181):
         r = api.post(
             "/api/v1/streams/1/markers",
             json={"kind": "last_n_seconds", "seconds": bad_sec},
@@ -300,7 +300,7 @@ def test_marker_validation_and_state_errors(api, engine):
         assert r.status_code == 400
         err = r.json()["error"]
         assert err["code"] == "VALIDATION_ERROR"
-        assert err["message"] == "Pilih durasi antara 15 dan 90 detik."
+        assert err["message"] == "Pilih durasi antara 15 dan 180 detik."
 
     not_rec = api.post(
         "/api/v1/streams/2/markers",

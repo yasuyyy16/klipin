@@ -5,6 +5,7 @@ ulang video yang sudah utuh (file `.part` dilanjutkan oleh yt-dlp). Chat opsiona
 `has_chat = 0`, Job tetap sukses.
 """
 
+import inspect
 import json
 from collections.abc import Callable
 from pathlib import Path
@@ -87,8 +88,16 @@ def _video(ctx: JobContext, url: str, dest: Path,
     label = "Mengunduh audio saja (mode ringan)" if light_mode else "Mengunduh video"
     ctx.progress(0, label)
     try:
-        result = download(url, dest, should_cancel=ctx.cancel_event.is_set,
-                          on_progress=lambda p: ctx.progress(p * VIDEO_PCT // 100, label))
+        kwargs: dict = {
+            "should_cancel": ctx.cancel_event.is_set,
+            "on_progress": lambda p: ctx.progress(p * VIDEO_PCT // 100, label),
+        }
+        if "on_status" in inspect.signature(download).parameters:
+            kwargs["on_status"] = lambda p, spd: ctx.progress(
+                p * VIDEO_PCT // 100,
+                f"{label} · {spd}" if spd else label,
+            )
+        result = download(url, dest, **kwargs)
     except ytdlp.YtdlpError as e:
         ctx.log(f"yt-dlp: {e.detail[:500]}")
         if "No space left" in e.detail or "Errno 28" in e.detail:

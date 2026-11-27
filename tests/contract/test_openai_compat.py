@@ -101,8 +101,35 @@ def test_openai_compat_judge_success_and_think_fence():
     assert req.headers["authorization"] == f"Bearer {KEY}"
     body = server.bodies()[0]
     assert body["model"] == "gemini/gemini-2.5-flash"
+    assert body["stream"] is False
     assert body["response_format"] == {"type": "json_object"}
     assert "score" in body["messages"][0]["content"]
+
+
+def test_openai_compat_reassembles_sse_stream_chunks():
+    payload = {
+        "score": 88,
+        "category": "hype",
+        "reason": "Momen lucu",
+        "suggested_start_s": 5.0,
+        "suggested_end_s": 35.0,
+        "title": "Ngakak bareng",
+    }
+    raw = json.dumps(payload, ensure_ascii=False)
+    half = len(raw) // 2
+    sse_text = (
+        f"data: {json.dumps({'choices': [{'delta': {'content': raw[:half]}, 'finish_reason': None}]})}\n\n"
+        f"data: {json.dumps({'choices': [{'delta': {'content': raw[half:]}, 'finish_reason': 'stop'}]})}\n\n"
+        "data: [DONE]\n\n"
+    )
+    client = httpx.Client(
+        transport=httpx.MockTransport(
+            lambda _req: httpx.Response(200, text=sse_text, headers={"content-type": "text/event-stream"})
+        )
+    )
+    res = openai_compat.OpenAICompatJudge(KEY, "m", BASE, client=client, sleep=lambda _: None).judge(WINDOW)
+    assert res.status == "done" and res.judgement is not None
+    assert res.judgement.score == 88 and res.judgement.title == "Ngakak bareng"
 
 
 def test_openai_compat_fallback_without_response_format():

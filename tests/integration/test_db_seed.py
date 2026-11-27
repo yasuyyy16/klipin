@@ -8,7 +8,7 @@ SEED_SQL = MIGRATIONS_DIR / "versions" / "0002_seed.sql"
 SETTINGS_KEYS = {
     "score_weights", "score_min_threshold", "chat_delay_ms", "chat_reaction_words",
     "live_segment_seconds", "live_block_minutes", "live_last_n_default_s", "max_heavy_jobs",
-    "confirm_usage_over_min", "max_audio_minutes_per_job", "transcriber_provider",
+    "confirm_usage_over_min", "max_audio_minutes_per_job", "transcriber_provider", "transcribe_mode",
     "llm_provider", "llm_base_url", "llm_models", "kick_live_chat_enabled", "default_subtitle_style",
     "output_dir", "download_max_height", "upload_default_mode", "caption_templates",
     "upload_platforms_enabled", "manual_upload_urls",

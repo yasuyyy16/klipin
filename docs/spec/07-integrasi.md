@@ -1,5 +1,5 @@
 # Integrasi Pihak Ketiga: Klipin
-> Versi 2.7 · 2026-11-22 · Status: Draf · Dokumen terkait: 01-prd.md, 02-requirements.md, 04-arsitektur.md, 05-database.md, 06-api.md
+> Versi 2.8 · 2026-11-27 · Status: Draf · Dokumen terkait: 01-prd.md, 02-requirements.md, 04-arsitektur.md, 05-database.md, 06-api.md
 
 Fakta tentang layanan pihak ketiga di dokumen ini dicek pada 2026-11-20 dan **bisa berubah**. Harga tidak ditulis; cek di situs penyedia. Setiap integrasi dibungkus adapter (ADR-003) agar mudah diganti.
 
@@ -87,7 +87,7 @@ Pilihan final ditentukan dengan uji A/B pada 3 sampel stream (Indo gaming, Indo 
   | Tugas | Input | Output | FR |
   |---|---|---|---|
   | `judge_highlight` | Transkrip jendela ±90 detik (dengan `S1/S2` dan timestamp detik relatif), bahasa, ringkasan Sinyal Audio/Chat (angka), Preset Layout | JSON (skema di bawah) | FR-011 |
-  | `translate_lines` | Daftar baris subtitle `[{i, text}]` + 2 baris konteks sebelum/sesudah | `[{i, text}]` bahasa Indonesia, gaya santai sesuai ucapan | FR-016 |
+  | `translate_lines` | Daftar baris subtitle `[{i, text}]` + 2 baris konteks sebelum/sesudah, maksimal 20 baris per permintaan | `[{i, text}]` bahasa Indonesia, gaya santai sesuai ucapan | FR-016 |
   | `write_captions` | Transkrip Klip, judul, Kanal, kategori, Bahasa Tampil, daftar platform + batas panjangnya | JSON per platform `{title?, caption, hashtags[3–8]}`, gaya sesuai platform, tanpa klaim menyesatkan | FR-027 |
 - **Model:** dapat dipilih di Pengaturan. Default: model kelas cepat/hemat untuk `judge_highlight` (dipanggil puluhan–ratusan kali per stream) dan model kelas menengah untuk `translate_lines` (sedikit panggilan, kualitas bahasa lebih penting). Nama model disimpan di `settings` agar bisa diganti tanpa ubah kode.
 - **Skema output `judge_highlight`** (divalidasi Pydantic; dipaksa lewat fitur structured output/tool use penyedia):
@@ -290,6 +290,7 @@ Keputusan yang diambil saat implementasi karena spesifikasi belum merinci; nomor
 ## Riwayat Perubahan
 | Versi | Tanggal | Perubahan |
 |---|---|---|
+| 2.8 | 2026-11-27 | `translate_lines` dikirim per 20 baris agar Klip panjang tidak terpotong batas keluaran (keputusan #71) |
 | 2.7 | 2026-11-22 | Keputusan implementasi K-56: tambah adapter OpenAI-Compatible (`openai_compat` + `llm_base_url`) untuk proxy seperti 9Router & endpoint lokal |
 | 2.6 | 2026-11-22 | Keputusan implementasi K-55: tambah adapter Google Gemini API (AI Studio v1beta) untuk INT-05 dan tautan harga resmi |
 | 2.5 | 2026-11-22 | Keputusan implementasi disetujui pemilik (K-39, K-52): adapter terjemahan Anthropic EN->ID dan draf caption per platform |

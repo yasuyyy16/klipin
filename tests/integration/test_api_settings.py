@@ -5,7 +5,7 @@ import pytest
 EXPECTED_KEYS = {
     "score_weights", "score_min_threshold", "chat_delay_ms", "chat_reaction_words",
     "live_segment_seconds", "live_block_minutes", "live_last_n_default_s", "max_heavy_jobs",
-    "confirm_usage_over_min", "max_audio_minutes_per_job", "transcriber_provider",
+    "confirm_usage_over_min", "max_audio_minutes_per_job", "transcriber_provider", "transcribe_mode",
     "llm_provider", "llm_base_url", "llm_models", "kick_live_chat_enabled", "upload_default_mode",
     "upload_platforms_enabled", "caption_templates", "manual_upload_urls",
     "default_subtitle_style", "output_dir", "download_max_height", "secrets", "storage", "pricing_links",
@@ -59,7 +59,7 @@ def test_patch_saves_and_returns_full_settings(api):
 @pytest.mark.parametrize(("payload", "field", "message"), [
     ({"chat_delay_ms": 30001}, "chat_delay_ms", "Jeda chat harus 0–30 detik."),
     ({"chat_delay_ms": -1}, "chat_delay_ms", "Jeda chat harus 0–30 detik."),
-    ({"live_last_n_default_s": 10}, "live_last_n_default_s", "Pilih durasi antara 15 dan 90 detik."),
+    ({"live_last_n_default_s": 10}, "live_last_n_default_s", "Pilih durasi antara 15 dan 180 detik."),
     ({"default_subtitle_style": "Tidak Ada"}, "default_subtitle_style",
      "Gaya Subtitle tidak ditemukan."),
 ])
@@ -115,3 +115,45 @@ def test_output_dir_absolute_kept(api, tmp_path):
     target = str(tmp_path / "hasil")
     assert api.patch("/api/v1/settings", json={"output_dir": target}).json()[
         "output_dir"] == target
+
+
+def test_get_llm_models_fake_and_real_dispatch(api, monkeypatch):
+    from klipin.config import get_config
+    from klipin.providers.llm import openai_compat
+
+    fake_res = api.get("/api/v1/settings/llm-models")
+    assert fake_res.status_code == 200
+    assert fake_res.json()["ok"] is True
+    assert len(fake_res.json()["models"]) >= 1
+
+    monkeypatch.setenv("KLIPIN_PROVIDERS", "real")
+    get_config.cache_clear()
+    try:
+        # Gemini tanpa API key mengembalikan ok=False aman tanpa 500
+        no_key = api.get("/api/v1/settings/llm-models", params={"provider": "gemini"})
+        assert no_key.status_code == 200
+        assert no_key.json()["ok"] is False
+        assert no_key.json()["models"] == []
+
+        seen = {}
+
+        def fake_list_models(api_key: str, base_url: str | None, **_kw):
+            seen["api_key"] = api_key
+            seen["base_url"] = base_url
+            return [{"id": "OtakUntukIde", "label": "OtakUntukIde"}]
+
+        monkeypatch.setattr(openai_compat, "list_models", fake_list_models)
+        res = api.get(
+            "/api/v1/settings/llm-models",
+            params={"provider": "openai_compat", "base_url": "http://localhost:20128/v1"},
+        )
+        assert res.status_code == 200
+        assert res.json() == {
+            "ok": True,
+            "provider": "openai_compat",
+            "models": [{"id": "OtakUntukIde", "label": "OtakUntukIde"}],
+            "error": None,
+        }
+        assert seen["base_url"] == "http://localhost:20128/v1"
+    finally:
+        get_config.cache_clear()

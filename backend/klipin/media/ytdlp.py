@@ -3,6 +3,8 @@
 Chat replay (INT-02) diunduh lewat `download_live_chat`.
 """
 
+import shutil
+import time
 from collections.abc import Callable
 from dataclasses import dataclass
 from pathlib import Path
@@ -23,6 +25,15 @@ AUDIO_FORMAT = "ba[ext=m4a]/ba/b"
 REMOTE_FRAME_FORMAT = "bv*[height<=480]/b[height<=480]/bv*/b"
 MSG_URL_NOT_SUPPORTED = "URL tidak dikenali. Gunakan link VOD YouTube atau Kick."
 MSG_YTDLP_FAILED = "Gagal membaca video. Situs mungkin berubah, coba Perbarui yt-dlp di Pengaturan."
+MSG_YTDLP_AGE_RESTRICTED = (
+    "Video ini dibatasi usia oleh YouTube. Pasang cookies.txt di Pengaturan > Sistem lalu coba lagi."
+)
+MSG_YTDLP_PRIVATE = (
+    "Video ini bersifat privat. Pasang cookies.txt dari akun yang punya akses di Pengaturan > Sistem."
+)
+MSG_YTDLP_AUTH_REQUIRED = (
+    "Video ini meminta login atau verifikasi YouTube. Pasang cookies.txt atau coba Perbarui yt-dlp di Pengaturan > Sistem."
+)
 
 _HOSTS = {
     "youtube.com": "youtube", "www.youtube.com": "youtube", "m.youtube.com": "youtube",
@@ -40,11 +51,35 @@ class UrlNotSupportedError(Exception):
         super().__init__(MSG_URL_NOT_SUPPORTED)
 
 
+def _user_message_for_error(detail: str) -> str:
+    """Kelompokkan pesan teknis yt-dlp menjadi pesan aksi yang jelas bagi pengguna."""
+    lower = detail.lower()
+    if any(k in lower for k in (
+        "sign in to confirm your age",
+        "age-restricted",
+        "inappropriate for some users",
+    )):
+        return MSG_YTDLP_AGE_RESTRICTED
+    if any(k in lower for k in ("private video", "this video is private")):
+        return MSG_YTDLP_PRIVATE
+    if any(k in lower for k in (
+        "sign in to confirm you're not a bot",
+        "not a bot",
+        "login required",
+        "members-only",
+        "join this channel",
+        "use --cookies",
+        "cookies-from-browser",
+    )):
+        return MSG_YTDLP_AUTH_REQUIRED
+    return MSG_YTDLP_FAILED
+
+
 class YtdlpError(Exception):
     """yt-dlp gagal (06-api.md `UPSTREAM_ERROR`); `detail` hanya untuk log."""
 
     def __init__(self, detail: str) -> None:
-        super().__init__(MSG_YTDLP_FAILED)
+        super().__init__(_user_message_for_error(detail))
         self.detail = detail
 
 
@@ -101,20 +136,42 @@ class _Logger:
         log.error("yt-dlp", msg=msg)
 
 
+def cookies_path() -> Path:
+    """Lokasi file cookies Netscape opsional di folder kerja Klipin."""
+    return get_config().klipin_home / "cookies.txt"
+
+
+def _js_runtimes() -> dict[str, dict[str, str | None]]:
+    """Daftarkan runtime JS (deno/node/bun) yang terpasang agar solver n-challenge YouTube aktif."""
+    found: dict[str, dict[str, str | None]] = {}
+    for name in ("deno", "node", "bun"):
+        exe = shutil.which(name)
+        if exe:
+            found[name] = {"path": exe}
+    return found or {"deno": {}, "node": {}}
+
+
 def _base_opts() -> dict[str, Any]:
     opts: dict[str, Any] = {
         "format": VOD_FORMAT,
+        "format_sort": ["vcodec:h264", "ext:mp4:m4a"],
         "noplaylist": True,
         "quiet": True,
         "no_warnings": True,
         "noprogress": True,
         "retries": 10,
         "fragment_retries": 10,
+        "concurrent_fragment_downloads": 4,
+        "remote_components": ["ejs:github"],
+        "js_runtimes": _js_runtimes(),
         "logger": _Logger(),
     }
     ffmpeg = get_config().klipin_ffmpeg_path
     if ffmpeg:
         opts["ffmpeg_location"] = str(ffmpeg)
+    cookies = cookies_path()
+    if cookies.is_file() and cookies.stat().st_size > 0:
+        opts["cookiefile"] = str(cookies)
     return opts
 
 
@@ -193,33 +250,100 @@ def inspect(url: str, *, ydl_cls: type[YoutubeDL] = YoutubeDL) -> InspectResult:
     return result_from_info(info, platform)
 
 
-class _Progress:
-    """Hook progres yt-dlp → persen gabungan semua format (video + audio), plus cek batal."""
+def _format_speed(speed_bps: Any) -> str:
+    if not isinstance(speed_bps, (int, float)) or speed_bps <= 0:
+        return ""
+    if speed_bps >= 1024 * 1024:
+        return f"{speed_bps / (1024 * 1024):.1f} MB/s"
+    return f"{max(1, round(speed_bps / 1024))} KB/s"
 
-    def __init__(self, on_progress: Callable[[int], None] | None,
-                 should_cancel: Callable[[], bool] | None) -> None:
+
+def _expected_total_bytes(info: dict[str, Any]) -> int | None:
+    formats = info.get("requested_formats") or ()
+    if not formats:
+        return None
+    duration = info.get("duration")
+    total = 0
+    for f in formats:
+        size = f.get("filesize") or f.get("filesize_approx")
+        if not size and f.get("tbr") and duration:
+            size = float(f["tbr"]) * 1000 / 8 * float(duration)
+        if not size or size <= 0:
+            return None
+        total += int(size)
+    return total if total > 0 else None
+
+
+class _Progress:
+    """Hook progres yt-dlp → persen berbobot ukuran byte + kecepatan unduh, plus cek batal."""
+
+    def __init__(
+        self,
+        on_progress: Callable[[int], None] | None,
+        should_cancel: Callable[[], bool] | None,
+        on_status: Callable[[int, str], None] | None = None,
+    ) -> None:
         self.on_progress = on_progress
         self.should_cancel = should_cancel
+        self.on_status = on_status
         self.finished: set[str] = set()
+        self.downloaded: dict[str, int] = {}
+        self.totals: dict[str, int] = {}
         self.last_pct = -1
+        self.last_status_at = 0.0
+        self.last_speed = ""
 
     def hook(self, d: dict[str, Any]) -> None:
         if self.should_cancel and self.should_cancel():
             raise DownloadCancelled("Job dibatalkan")
-        n_files = len(d.get("info_dict", {}).get("requested_formats") or ()) or 1
+        info = d.get("info_dict") or {}
+        req_formats = info.get("requested_formats") or ()
+        n_files = len(req_formats) or 1
+        file_key = str(d.get("filename") or d.get("tmpfilename") or info.get("format_id") or "default")
+        dl_bytes = int(d.get("downloaded_bytes") or 0)
+        tot_bytes = int(d.get("total_bytes") or d.get("total_bytes_estimate") or 0)
+        if tot_bytes > 0:
+            self.totals[file_key] = max(self.totals.get(file_key, 0), tot_bytes)
+
         frac = 0.0
         if d["status"] == "finished":
-            self.finished.add(d.get("filename", ""))
+            self.finished.add(file_key)
+            final_sz = max(dl_bytes, self.totals.get(file_key, 0))
+            if final_sz > 0:
+                self.downloaded[file_key] = final_sz
+                self.totals[file_key] = final_sz
         elif d["status"] == "downloading":
-            total = d.get("total_bytes") or d.get("total_bytes_estimate")
-            if total:
-                frac = d.get("downloaded_bytes", 0) / total
+            if dl_bytes > 0:
+                self.downloaded[file_key] = max(self.downloaded.get(file_key, 0), dl_bytes)
+            if tot_bytes > 0:
+                frac = dl_bytes / tot_bytes
             elif d.get("fragment_count"):
                 frac = d.get("fragment_index", 0) / d["fragment_count"]
-        pct = int(min(len(self.finished) + min(frac, 1.0), n_files) / n_files * 100)
-        if self.on_progress and pct != self.last_pct:
+
+        expected_total = _expected_total_bytes(info)
+        if expected_total and self.downloaded:
+            if len(self.finished) >= n_files:
+                pct = 100
+            else:
+                sum_dl = sum(self.downloaded.values())
+                pct = int(min(1.0, sum_dl / max(sum_dl, expected_total)) * 100)
+        else:
+            pct = int(min(len(self.finished) + min(frac, 1.0), n_files) / n_files * 100)
+
+        pct = max(self.last_pct, min(100, pct))
+        pct_changed = pct != self.last_pct
+        if pct_changed:
             self.last_pct = pct
-            self.on_progress(pct)
+            if self.on_progress:
+                self.on_progress(pct)
+
+        if self.on_status:
+            speed_text = _format_speed(d.get("speed"))
+            now = time.monotonic()
+            if pct_changed or (speed_text != self.last_speed and now - self.last_status_at >= 1.0):
+                self.last_speed = speed_text
+                self.last_status_at = now
+                self.on_status(pct, speed_text)
 
 
 def download_vod(
@@ -227,6 +351,7 @@ def download_vod(
     dest_dir: Path,
     *,
     on_progress: Callable[[int], None] | None = None,
+    on_status: Callable[[int, str], None] | None = None,
     should_cancel: Callable[[], bool] | None = None,
     info: dict[str, Any] | None = None,
     ydl_cls: type[YoutubeDL] = YoutubeDL,
@@ -237,7 +362,7 @@ def download_vod(
     ulang dilewati. Batal (`should_cancel`) → `JobCancelled`; gagal → `YtdlpError`.
     """
     dest_dir.mkdir(parents=True, exist_ok=True)
-    progress = _Progress(on_progress, should_cancel)
+    progress = _Progress(on_progress, should_cancel, on_status)
     opts = {
         **_base_opts(),
         "outtmpl": {"default": str(dest_dir / "source.%(ext)s")},
@@ -271,12 +396,13 @@ def download_audio(
     dest_dir: Path,
     *,
     on_progress: Callable[[int], None] | None = None,
+    on_status: Callable[[int, str], None] | None = None,
     should_cancel: Callable[[], bool] | None = None,
     ydl_cls: type[YoutubeDL] = YoutubeDL,
 ) -> DownloadResult:
     """Unduh audio saja untuk Mode Ringan ke `{dest_dir}/source_audio.<ext>`."""
     dest_dir.mkdir(parents=True, exist_ok=True)
-    progress = _Progress(on_progress, should_cancel)
+    progress = _Progress(on_progress, should_cancel, on_status)
     opts = {
         **_base_opts(),
         "format": AUDIO_FORMAT,

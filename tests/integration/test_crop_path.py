@@ -126,3 +126,124 @@ def test_single_face_sample_keeps_tracks():
     path = cp.podcast_path(samples, [cp.Turn(0, 1000, "S2")], SRC_W, SRC_H,
                            speaker_faces={"S2": 1})
     assert all(x + path.crop_w / 2 > SRC_W / 2 for _, x in path.points)
+
+
+def test_podcast_respects_swapped_anchors(podcast_samples):
+    turns = [cp.Turn(0, 5000, "S1"), cp.Turn(5000, 10_000, "S2")]
+    path = cp.podcast_path(podcast_samples, turns, SRC_W, SRC_H, anchors=(0.75, 0.25))
+    center = {t: x + path.crop_w / 2 for t, x in path.points}
+    assert all(center[t] > SRC_W / 2 for t in center if t < 5000)
+    assert all(center[t] < SRC_W / 2 for t in center if t >= 5000)
+
+
+def test_face_detector_falls_back_when_primary_finds_fewer_than_two():
+    import numpy as np
+
+    class Stub:
+        def __init__(self, out):
+            self.out = out
+
+        def detect(self, frame):
+            return self.out
+
+    det = FaceDetector.__new__(FaceDetector)
+    f1 = Face(0.2, 0.3, 0.1, 0.2, 0.9)
+    f2 = Face(0.7, 0.3, 0.1, 0.2, 0.9)
+    frame = np.zeros((10, 10, 3), dtype=np.uint8)
+
+    det.primary = Stub([f1])
+    det.fallback = Stub([f1, f2])
+    assert len(det.detect(frame)) == 2
+
+    det.primary = Stub([f1])
+    det.fallback = Stub([])
+    assert det.detect(frame) == [f1]
+
+
+def test_podcast_visual_activity_overrides_single_speaker_transcript():
+    left, right = Face(0.2, 0.3, 0.1, 0.2, 0.9), Face(0.7, 0.3, 0.1, 0.2, 0.9)
+    times = list(range(0, 12_000, 200))
+    samples = [(t, [left, right]) for t in times]
+    # Transkrip gagal memisahkan pembicara (hanya S16), tetapi gerak mulut berpindah B -> A -> B
+    turns = [cp.Turn(0, 12_000, "S16")]
+    activity = [
+        (t, 2.0, 16.0) if t < 4000 else ((t, 16.0, 2.0) if t < 8000 else (t, 2.0, 16.0))
+        for t in times
+    ]
+    path, chosen, source = cp.podcast_path_with_tracks(
+        samples,
+        turns,
+        SRC_W,
+        SRC_H,
+        switch_hold_ms=1500,
+        visual_activity=activity,
+    )
+    assert source == "visual"
+    by_t = {t: tr for (t, _), tr in zip(path.points, chosen, strict=False)}
+    assert by_t[0] == 1
+    assert by_t[2000] == 1
+    assert by_t[5000] == 0
+    assert by_t[10_000] == 1
+
+
+def test_auto_podcast_focuses_single_person_when_other_chair_empty():
+    right = Face(0.7, 0.25, 0.14, 0.28, 0.95)
+    times = list(range(0, 6_000, 200))
+    samples = [(t, [right]) for t in times]
+    multi_activity = [(t, [(0, right.cx, 10.0)]) for t in times]
+    path, chosen, source = cp.auto_podcast_path(
+        samples,
+        multi_activity,
+        [],
+        SRC_W,
+        SRC_H,
+        switch_hold_ms=1500,
+    )
+    assert source == "visual"
+    assert chosen == [0] * len(times)
+    assert all(x + path.crop_w / 2 > SRC_W / 2 for _, x in path.points)
+
+
+def test_auto_podcast_tracks_three_speakers_by_mouth_motion():
+    f_left = Face(0.12, 0.25, 0.12, 0.24, 0.95)
+    f_mid = Face(0.45, 0.25, 0.12, 0.24, 0.95)
+    f_right = Face(0.78, 0.25, 0.12, 0.24, 0.95)
+    times = list(range(0, 12_000, 200))
+    samples = [(t, [f_left, f_mid, f_right]) for t in times]
+    multi_activity = []
+    for t in times:
+        if t < 4000:
+            entries = [(0, f_left.cx, 15.0), (1, f_mid.cx, 1.0), (2, f_right.cx, 1.0)]
+        elif t < 8000:
+            entries = [(0, f_left.cx, 1.0), (1, f_mid.cx, 16.0), (2, f_right.cx, 1.0)]
+        else:
+            entries = [(0, f_left.cx, 1.0), (1, f_mid.cx, 1.0), (2, f_right.cx, 17.0)]
+        multi_activity.append((t, entries))
+
+    path, chosen, source = cp.auto_podcast_path(
+        samples,
+        multi_activity,
+        [],
+        SRC_W,
+        SRC_H,
+        switch_hold_ms=1500,
+    )
+    assert source == "visual"
+    by_t = {t: (x + path.crop_w / 2, tr) for (t, x), tr in zip(path.points, chosen, strict=False)}
+    assert by_t[0][1] == 0 and by_t[0][0] < SRC_W * 0.35
+    assert by_t[5000][1] == 1 and SRC_W * 0.35 <= by_t[5000][0] <= SRC_W * 0.65
+    assert by_t[10_000][1] == 2 and by_t[10_000][0] > SRC_W * 0.65
+
+
+def test_auto_podcast_locks_camera_steady_during_small_head_motion():
+    times = list(range(0, 6_000, 200))
+    samples = []
+    multi_activity = []
+    for idx, t in enumerate(times):
+        cx = 0.22 + (0.03 if idx % 2 == 0 else -0.03)
+        samples.append((t, [Face(cx - 0.06, 0.25, 0.12, 0.24, 0.95)]))
+        multi_activity.append((t, [(0, cx, 12.0)]))
+    path, chosen, source = cp.auto_podcast_path(samples, multi_activity, [], SRC_W, SRC_H)
+    assert source == "visual"
+    assert chosen == [0] * len(times)
+    assert len({x for _, x in path.points}) == 1

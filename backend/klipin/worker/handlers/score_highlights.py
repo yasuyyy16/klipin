@@ -5,17 +5,18 @@
 2. LLM hanya untuk jendela terpilih yang belum `done` (cache INT-05); hasil disimpan per jendela.
    LLM tidak tersedia → skor parsial dari Audio + Chat (log Job), bukan gagal.
 3. Skor tiap jendela dengan bobot Pengaturan (BR-001/BR-002), kandidat dipilih (BR-004–006).
+   Mode kandidat dulu: hanya jendela yang dinilai LLM yang jadi kandidat, bila ada.
 4. Klip `auto` berstatus `candidate` diganti; Klip yang sudah direview, `live_marker`, dan
    `manual` tidak disentuh dan rentangnya dihindari (BR-005).
 """
 
 import json
-from collections.abc import Callable
+from collections.abc import Callable, Sequence
 from pathlib import Path
 
 from sqlalchemy import Connection, Engine, text
 
-from klipin import app_settings
+from klipin import app_settings, usage
 from klipin.clips import clock, defaults
 from klipin.db.models import utcnow
 from klipin.highlight import audio_signal, candidates, chat_signal, preselect
@@ -26,17 +27,62 @@ from klipin.worker.context import JobContext
 from klipin.worker.handlers import register
 
 CONTEXT_MS = 15_000  # transkrip jendela 60 dtk + 15 dtk di kiri-kanan ≈ "±90 detik" (INT-05)
+MERGE_GAP_MS = 2_000
 MSG_NO_SOURCE = "Video sumber tidak tersedia, Sinyal Audio tidak bisa dihitung."
 REVIEWED = ("approved", "rejected", "rendering", "rendered", "render_failed")
 
 
-def transcribed_range(conn: Connection, stream_id: int, duration_ms: int) -> tuple[int, int]:
-    """Rentang Job `transcribe` seluruh stream terakhir yang sukses (rentang konfirmasi FR-022)."""
+def select_candidate_ranges(
+    windows: Sequence[preselect.Window],
+    bounds: tuple[int, int],
+    duration_ms: int,
+) -> tuple[list[preselect.Window], list[list[int]]]:
+    """Pilih jendela non-overlap teratas dari Audio + Chat lalu gabungkan rentangnya (+konteks)."""
+    for w in windows:
+        w.preselected = False
+    if not windows:
+        return [], []
+    limit = candidates.max_candidates(max(1, duration_ms))
+    chosen: list[preselect.Window] = []
+    for w in sorted(windows, key=lambda item: (-item.pre_score, item.start_ms)):
+        if len(chosen) >= limit:
+            break
+        rng = (w.start_ms, w.end_ms)
+        if all(
+            candidates.overlap(rng, (c.start_ms, c.end_ms)) <= candidates.MAX_OVERLAP_MS
+            for c in chosen
+        ):
+            w.preselected = True
+            chosen.append(w)
+
+    lo_b, hi_b = bounds
+    intervals = sorted(
+        (max(lo_b, w.start_ms - CONTEXT_MS), min(hi_b, w.end_ms + CONTEXT_MS))
+        for w in chosen
+    )
+    merged: list[list[int]] = []
+    for s, e in intervals:
+        if e <= s:
+            continue
+        if merged and s <= merged[-1][1] + MERGE_GAP_MS:
+            merged[-1][1] = max(merged[-1][1], e)
+        else:
+            merged.append([s, e])
+    return chosen, merged
+
+
+def _transcribe_checkpoint(conn: Connection, stream_id: int) -> dict:
+    """Checkpoint Job `transcribe` seluruh stream terakhir yang sukses."""
     raw = conn.execute(text(
         "SELECT checkpoint FROM jobs WHERE source_stream_id = :s AND job_type = 'transcribe' "
         "AND scope_start_ms IS NULL AND status = 'succeeded' ORDER BY id DESC LIMIT 1"),
         {"s": stream_id}).scalar()
-    chosen = (json.loads(raw) if raw else {}).get("range") or {}
+    return json.loads(raw) if raw else {}
+
+
+def transcribed_range(conn: Connection, stream_id: int, duration_ms: int) -> tuple[int, int]:
+    """Rentang Job `transcribe` seluruh stream terakhir yang sukses (rentang konfirmasi FR-022)."""
+    chosen = _transcribe_checkpoint(conn, stream_id).get("range") or {}
     start = max(0, int(chosen.get("start_ms", 0)))
     end = min(duration_ms, int(chosen.get("end_ms", duration_ms)))
     return (start, end) if end > start else (0, duration_ms)
@@ -127,14 +173,50 @@ def _replace_clips(ctx: JobContext, chosen: list[candidates.Candidate], preset: 
 
 def run(ctx: JobContext, *, judge_factory: Callable[[Engine], HighlightJudge] | None = None) -> int:
     sid = ctx.source_stream_id
+    phase = ctx.checkpoint.get("phase")
     with ctx.engine.connect() as conn:
         video, duration, deleted = conn.execute(text(
             "SELECT video_path, duration_ms, source_deleted_at FROM source_streams WHERE id = :s"),
             {"s": sid}).one()
         weights = Weights.from_setting(app_settings.value(conn, "score_weights"))
         threshold = int(app_settings.value(conn, "score_min_threshold", 40))
-        bounds = transcribed_range(conn, sid, duration or 0)
+        bounds = (0, duration or 0) if phase == "preselect" else transcribed_range(conn, sid, duration or 0)
         windows = _load_windows(conn, sid)
+
+    if phase == "preselect":
+        if windows:
+            effective_dur = duration or max((w.end_ms for w in windows), default=0)
+            bounds = (0, effective_dur)
+            chosen_windows, ranges = select_candidate_ranges(windows, bounds, effective_dur)
+            with ctx.engine.begin() as conn:
+                preselect.store(conn, sid, windows)
+        else:
+            if not video or deleted or not Path(video).is_file():
+                raise RuntimeError(MSG_NO_SOURCE)
+            ctx.progress(10, "Menghitung Sinyal Audio")
+            audio = audio_signal.spike_signal(audio_signal.loudness_db_per_second(
+                Path(video), should_cancel=ctx.cancel_event.is_set))
+            effective_dur = duration or len(audio) * 1000
+            bounds = (0, effective_dur)
+            ctx.progress(60, "Menghitung Sinyal Chat & memilih kandidat")
+            with ctx.engine.begin() as conn:
+                chat = chat_signal.stream_chat_signal(conn, sid, effective_dur)
+                windows = preselect.build_windows(bounds[0], bounds[1], audio, chat)
+                chosen_windows, ranges = select_candidate_ranges(windows, bounds, effective_dur)
+                preselect.store(conn, sid, windows)
+        total_ms = sum(max(0, e - s) for s, e in ranges)
+        ctx.save_checkpoint({
+            **ctx.checkpoint,
+            "phase": "preselect",
+            "candidate_ranges": ranges,
+            "candidate_window_count": len(chosen_windows),
+        })
+        ctx.log(
+            f"{len(windows)} jendela, {len(chosen_windows)} kandidat dipilih untuk transkripsi "
+            f"({usage.format_duration(total_ms)})"
+        )
+        ctx.progress(100, "Selesai")
+        return len(chosen_windows)
 
     if windows:
         ctx.log(f"memakai {len(windows)} jendela tersimpan (sinyal & pra-seleksi)")
@@ -166,6 +248,11 @@ def run(ctx: JobContext, *, judge_factory: Callable[[Engine], HighlightJudge] | 
             "SELECT start_ms, end_ms FROM clips WHERE source_stream_id = :s AND origin = 'auto' "
             "AND status IN (" + ",".join(f"'{st}'" for st in REVIEWED) + ")"), {"s": sid})]
         preset, style, name = defaults(conn, sid)
+        candidates_only = "ranges" in _transcribe_checkpoint(conn, sid)
+    # Mode kandidat dulu (#68): skor parsial jendela tanpa LLM tidak boleh mengungguli jendela
+    # yang dinilai. Bila LLM gagal total, semua jendela tetap dipakai (BR-002).
+    if candidates_only:
+        rows = [r for r in rows if r.llm_status == "done"] or rows
     scored = []
     for a, b, au, ch, st, llm, cat, reason, sa, sb, title in rows:
         done = st == "done"

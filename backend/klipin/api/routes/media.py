@@ -9,6 +9,7 @@ import structlog
 from fastapi import APIRouter, Query, Request
 from fastapi.responses import FileResponse, Response
 
+from klipin import assets
 from klipin.api.deps import DbSession
 from klipin.api.errors import ApiError
 from klipin.config import get_config
@@ -35,6 +36,16 @@ def stream_video(db: DbSession, stream_id: int) -> tuple[SourceStream, Path]:
     return stream, Path(stream.video_path)
 
 
+@router.get("/assets/{asset_id}")
+def asset_file(asset_id: int, db: DbSession) -> FileResponse:
+    asset = assets.get_asset(db, asset_id)
+    path = assets.file_path(asset.id, asset.ext)
+    if not path.is_file():
+        raise ApiError(404, "NOT_FOUND", "File tidak ditemukan.")
+    return FileResponse(path, media_type=assets.CONTENT_TYPES[asset.ext],
+                        headers={"X-Content-Type-Options": "nosniff"})
+
+
 @router.get("/streams/{stream_id}/frame")
 def stream_frame(stream_id: int, db: DbSession,
                  t_ms: Annotated[int, Query(ge=0)] = 0,
@@ -55,17 +66,43 @@ def stream_frame(stream_id: int, db: DbSession,
             raise ApiError(502, "UPSTREAM_ERROR", "Frame tidak bisa dibuat dari video sumber.") from exc
         return Response(raw, media_type="image/jpeg", headers={"Cache-Control": "private, max-age=60"})
 
+    raw = _jpeg_frame(video, t_ms, width, "Frame tidak bisa dibuat dari video sumber.",
+                      stream_id=stream_id)
+    return Response(raw, media_type="image/jpeg", headers={"Cache-Control": "private, max-age=60"})
+
+
+def _jpeg_frame(video: Path, t_ms: int, width: int, error_msg: str, **log_ctx: object) -> bytes:
     result = subprocess.run(
         [ffmpeg_bin(), "-hide_banner", "-loglevel", "error", "-ss", f"{t_ms / 1000:.3f}",
          "-i", str(video), "-frames:v", "1", "-vf", f"scale={width}:-2", "-c:v", "mjpeg",
          "-q:v", "4", "-f", "image2", "pipe:1"],
         capture_output=True, timeout=FRAME_TIMEOUT_S, check=False)
     if result.returncode != 0 or not result.stdout:
-        log.warning("frame gagal", stream_id=stream_id, t_ms=t_ms,
-                    error=result.stderr.decode(errors="replace")[-300:])
-        raise ApiError(502, "UPSTREAM_ERROR", "Frame tidak bisa dibuat dari video sumber.")
-    return Response(result.stdout, media_type="image/jpeg",
-                    headers={"Cache-Control": "private, max-age=60"})
+        log.warning("frame gagal", t_ms=t_ms, error=result.stderr.decode(errors="replace")[-300:],
+                    **log_ctx)
+        raise ApiError(502, "UPSTREAM_ERROR", error_msg)
+    return result.stdout
+
+
+@router.get("/assets/{asset_id}/frame")
+def asset_frame(asset_id: int, db: DbSession,
+                t_ms: Annotated[int, Query(ge=0)] = 0,
+                w: Annotated[int, Query(ge=16, le=640)] = 160) -> Response:
+    """Satu frame JPEG dari file video pustaka (gambar mini di pustaka & timeline)."""
+    asset = assets.get_asset(db, asset_id)
+    if asset.kind != "video":
+        msg = "Gambar mini frame hanya untuk file video."
+        raise ApiError(400, "VALIDATION_ERROR", msg, {"asset_id": msg})
+    path = assets.file_path(asset.id, asset.ext)
+    if not path.is_file():
+        raise ApiError(404, "NOT_FOUND", "File tidak ditemukan.")
+    # seek tepat di ujung file bisa tidak menghasilkan frame
+    at = min(t_ms, max(0, (asset.duration_ms or 0) - 100))
+    raw = _jpeg_frame(path, at, w - w % 2, "Gambar mini tidak bisa dibuat dari file ini.",
+                      asset_id=asset_id)
+    # isi file pustaka tidak pernah berubah, jadi gambar mini boleh disimpan lama di browser
+    return Response(raw, media_type="image/jpeg",
+                    headers={"Cache-Control": "private, max-age=86400"})
 
 
 @router.get("/streams/{stream_id}/source")

@@ -13,7 +13,7 @@ from klipin.db.models import Clip, Job, LiveMarker, SourceStream, utcnow
 from klipin.worker.handlers.download import stream_dir
 
 MIN_MARKER_SECONDS = 15
-MAX_MARKER_SECONDS = 90
+MAX_MARKER_SECONDS = 180
 SEGMENT_FILE_RE = re.compile(r"^[0-9]{6}\.ts$")
 MSG_NOT_RECORDING = "Stream tidak sedang merekam live."
 MSG_NO_RECORDED_SEGMENTS = "Belum ada segmen live yang terekam."
@@ -21,7 +21,7 @@ MSG_OPEN_START_END = "Masih ada penanda Tandai Mulai yang belum diakhiri."
 MSG_MARKER_NOT_FOUND = "Penanda Live tidak ditemukan."
 MSG_MARKER_ALREADY_ENDED = "Penanda Live ini sudah selesai."
 MSG_NO_PROGRESS_SINCE_START = "Belum ada segmen live baru sejak Tandai Mulai."
-MSG_DURATION_WARNING = "Durasi melebihi 90 detik"
+MSG_DURATION_WARNING = "Durasi melebihi 3 menit"
 
 
 def current_recorded_ms(session: Session, stream: SourceStream) -> int:
@@ -142,7 +142,7 @@ def create_marker(
         app_settings.value(session.connection(), "live_last_n_default_s", 60) or 60
     )
     if not MIN_MARKER_SECONDS <= sec <= MAX_MARKER_SECONDS:
-        msg = "Pilih durasi antara 15 dan 90 detik."
+        msg = "Pilih durasi antara 15 dan 180 detik."
         raise ApiError(400, "VALIDATION_ERROR", msg, {"seconds": msg})
     if now_ms <= 0:
         raise ApiError(409, "INVALID_STATE", MSG_NO_RECORDED_SEGMENTS)
@@ -204,7 +204,8 @@ def finish_marker(session: Session, marker_id: int, *, end: bool) -> dict[str, A
     session.refresh(clip)
     session.refresh(job)
 
-    warning = MSG_DURATION_WARNING if (now_ms - marker.start_ms) > clips.MAX_MS else None
+    too_long = (now_ms - marker.start_ms) > clips.MAX_RESULT_MS
+    warning = MSG_DURATION_WARNING if too_long else None
     return {
         "marker": _marker_dict(marker),
         "clip": clips.summary(clip, [], session.connection()),

@@ -41,9 +41,17 @@ function JobIndicator() {
 export function Header() {
   const { path } = useLocation();
   return (
-    <header className="sticky top-0 z-40 border-b border-border bg-bg">
-      <div className="flex min-h-14 flex-wrap items-center gap-x-6 gap-y-2 px-6 py-2">
-        <a href="#/" className="text-base font-semibold tracking-tight">Klipin</a>
+    <header className="sticky top-0 z-40 border-b border-border bg-bg/95 backdrop-blur-sm">
+      <div className="flex min-h-12 flex-wrap items-center gap-x-5 gap-y-1.5 px-4 py-1.5 sm:px-5">
+        <a href="#/" className="flex items-center gap-2 text-sm font-semibold tracking-tight text-text">
+          <span
+            aria-hidden="true"
+            className="inline-flex h-5 w-5 items-center justify-center rounded border border-border bg-surface-2 text-[11px] font-bold text-text"
+          >
+            K
+          </span>
+          Klipin
+        </a>
         <nav aria-label="Navigasi utama" className="flex flex-wrap gap-1">
           {NAV.map((n) => {
             const active = n.active(path);
@@ -52,8 +60,10 @@ export function Header() {
                 key={n.href}
                 href={n.href}
                 aria-current={active ? "page" : undefined}
-                className={`flex min-h-8 items-center rounded-input px-3 whitespace-nowrap ${
-                  active ? "bg-surface-2 text-text" : "text-muted hover:bg-surface-2 hover:text-text"
+                className={`flex min-h-8 items-center rounded-input px-3 text-xs font-medium whitespace-nowrap transition ${
+                  active
+                    ? "border border-border bg-surface-2 text-text"
+                    : "border border-transparent text-muted hover:bg-surface hover:text-text"
                 }`}
               >
                 {n.label}
@@ -61,11 +71,11 @@ export function Header() {
             );
           })}
         </nav>
-        <div className="ml-auto flex items-center gap-2">
+        <div className="ml-auto flex items-center gap-2 text-xs">
           <JobIndicator />
         </div>
       </div>
-      <p className="border-t border-border px-6 py-2 text-xs text-muted lg:hidden">
+      <p className="border-t border-border px-4 py-1.5 text-xs text-muted lg:hidden">
         Klipin dirancang untuk layar minimal 1024 px. Di layar ini tampilan menjadi satu kolom.
       </p>
     </header>

@@ -1,5 +1,5 @@
 # User Flow & State: Klipin
-> Versi 1.3 · 2026-11-21 · Status: Draf · Dokumen terkait: 01-prd.md, 02-requirements.md
+> Versi 1.4 · 2026-11-27 · Status: Draf · Dokumen terkait: 01-prd.md, 02-requirements.md
 
 ## 1. Peta Alur per Peran
 | Peran | Alur yang dijalankan |
@@ -90,7 +90,7 @@ flowchart TD
   A[P-04 daftar Klip] --> B[Pilih Klip, putar pratinjau]
   B --> C{Keputusan}
   C -- Tolak --> D[Status rejected]
-  C -- Setujui --> E{Durasi 15-90 detik?}
+  C -- Setujui --> E{Hasil 15 dtk - 3 mnt, bahan <= 10 mnt?}
   E -- Tidak --> F[Pesan: trim dulu]
   F --> G
   E -- Ya --> H[Status approved]
@@ -259,7 +259,7 @@ stateDiagram-v2
 ```mermaid
 stateDiagram-v2
   [*] --> candidate: auto / live_marker / manual
-  candidate --> approved: Setujui (durasi 15-90 detik)
+  candidate --> approved: Setujui (hasil 15 dtk - 3 mnt, bahan <= 10 mnt)
   candidate --> rejected: Tolak
   rejected --> candidate: Pulihkan
   approved --> candidate: Batalkan persetujuan
@@ -315,6 +315,7 @@ Keputusan yang diambil saat implementasi karena spesifikasi belum merinci; nomor
 ## Riwayat Perubahan
 | Versi | Tanggal | Perubahan |
 |---|---|---|
+| 1.4 | 2026-11-27 | BR-004 dilonggarkan: hasil Klip 15 detik–3 menit, bahan ≤ 10 menit (keputusan #71) |
 | 1.3 | 2026-11-21 | Keputusan implementasi disetujui pemilik (K-2): pembatalan Job pipeline membuat Stream Sumber `failed` |
 | 1.0 | 2026-11-20 | Draf awal |
 | 1.2 | 2026-11-20 | Hasil CEK #6: transisi Klip `rendering → approved` saat Job render dibatalkan; catatan render pratinjau tidak mengubah status |

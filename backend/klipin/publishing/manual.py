@@ -307,7 +307,7 @@ def get_upload_dialog(session: Session, clip_id: int) -> dict[str, Any]:
             "id": clip.id,
             "title": clip.title,
             "status": clip.status,
-            "duration_ms": clip.end_ms - clip.start_ms,
+            "duration_ms": clip.end_ms - clip.start_ms - clip.cut_ms,
             "file_bytes": file_bytes,
             "subtitle_language": clip.subtitle_language,
         },

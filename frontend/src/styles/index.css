@@ -1,16 +1,25 @@
 @import "tailwindcss";
 
-/* Design token 08-ui-ux.md §5 (dipertahankan atas keputusan pemilik produk). */
+/* Font subtitle bawaan, file yang sama dengan yang dipakai libass saat render (fonts/README.md).
+   Berkasnya ExtraBold (usWeightClass 800), jadi tidak ada tebal tiruan di pratinjau maupun render. */
+@font-face {
+  font-family: "Montserrat";
+  src: url("../../../fonts/Montserrat.ttf") format("truetype");
+  font-weight: 100 900;
+  font-display: block;
+}
+
+/* Obsidian dark NLE palette with WCAG AA contrast. */
 @theme {
-  --color-bg: #0f1115;
-  --color-surface: #181b21;
-  --color-surface-2: #222630;
-  --color-border: #2e3340;
-  --color-text: #e8eaf0;
-  --color-muted: #a0a6b4;
-  --color-primary: #7c5cff;
-  --color-primary-fill: #6642eb;
-  --color-primary-ink: #a890ff;
+  --color-bg: #0a0b0e;
+  --color-surface: #121419;
+  --color-surface-2: #191c24;
+  --color-border: #262a34;
+  --color-text: #f1f3f7;
+  --color-muted: #9aa2b2;
+  --color-primary: #818cf8;
+  --color-primary-fill: #4f46e5;
+  --color-primary-ink: #a5b4fc;
   --color-success: #2fbf71;
   --color-warning: #f2b233;
   --color-danger: #f25555;
@@ -29,7 +38,7 @@
   --text-2xl: 28px;
 
   --radius-input: 6px;
-  --radius-card: 10px;
+  --radius-card: 8px;
 
   --default-transition-duration: 150ms;
   --default-transition-timing-function: ease-out;
@@ -38,13 +47,18 @@
 @layer base {
   html {
     color-scheme: dark;
+    scrollbar-width: thin;
+    scrollbar-color: #262a34 transparent;
   }
   body {
     @apply bg-bg text-text font-sans text-sm antialiased;
   }
-  /* Fokus terlihat: outline 2 px warna utama (08-ui-ux.md §6). */
+  * {
+    scrollbar-width: thin;
+    scrollbar-color: #262a34 transparent;
+  }
   :focus-visible {
-    outline: 2px solid var(--color-primary);
+    outline: 2px solid var(--color-text);
     outline-offset: 2px;
   }
   a[href], button:not(:disabled), summary, select, label[for], [role="button"], [role="tab"] {

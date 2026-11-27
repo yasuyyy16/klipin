@@ -1,8 +1,10 @@
-"""Pemeliharaan sistem: perbarui yt-dlp & buka folder di file manager OS (04-arsitektur.md §8.4, 06-api.md)."""
+"""Pemeliharaan sistem: perbarui yt-dlp, cookies.txt opsional, & buka folder di file manager OS (04-arsitektur.md §8.4, 06-api.md)."""
 
+import os
 import shutil
 import subprocess
 import sys
+from datetime import UTC, datetime
 from importlib.metadata import PackageNotFoundError, version
 from pathlib import Path
 
@@ -13,9 +15,11 @@ from klipin import app_settings
 from klipin.api.errors import ApiError
 from klipin.config import ROOT_DIR, get_config
 from klipin.db.models import Clip, SourceStream
+from klipin.media.ytdlp import cookies_path
 
 log = structlog.get_logger(__name__)
 UPDATE_TIMEOUT_S = 180
+COOKIES_MAX_BYTES = 5 * 1024 * 1024
 RESTART_NOTE = "Mulai ulang Klipin agar versi baru dipakai."
 
 
@@ -115,3 +119,83 @@ def open_folder(
             log.error("buka folder gagal", target=target, error=str(exc))
             raise ApiError(500, "INTERNAL_ERROR", "Gagal membuka folder di sistem.") from exc
     return {"opened": True}
+
+
+def _is_valid_netscape_cookies(content: str) -> bool:
+    """Pastikan isi teks memiliki minimal satu baris cookie format Netscape (7 kolom dipisah tab)."""
+    found = False
+    for raw_line in content.splitlines():
+        line = raw_line.rstrip("\r")
+        if not line.strip():
+            continue
+        if line.startswith("#HttpOnly_"):
+            line = line.removeprefix("#HttpOnly_")
+        elif line.startswith("#"):
+            continue
+        parts = line.split("\t")
+        if (
+            len(parts) != 7
+            or not parts[0].strip()
+            or parts[1].upper() not in {"TRUE", "FALSE"}
+            or parts[3].upper() not in {"TRUE", "FALSE"}
+        ):
+            return False
+        found = True
+    return found
+
+
+def cookies_status() -> dict:
+    """Kembalikan status keberadaan `cookies.txt` tanpa membocorkan isinya."""
+    path = cookies_path()
+    if path.is_file():
+        st = path.stat()
+        if st.st_size > 0:
+            return {
+                "present": True,
+                "size_bytes": st.st_size,
+                "updated_at": datetime.fromtimestamp(st.st_mtime, tz=UTC).isoformat(),
+            }
+    return {"present": False, "size_bytes": None, "updated_at": None}
+
+
+def save_cookies(content: str) -> dict:
+    """Validasi format Netscape `cookies.txt` lalu tulis secara atomik di folder kerja Klipin."""
+    if not content.strip():
+        raise ApiError(
+            400,
+            "VALIDATION_ERROR",
+            "Isi file cookies.txt tidak boleh kosong.",
+            {"content": "File cookies.txt kosong."},
+        )
+    raw = content.encode("utf-8")
+    if len(raw) > COOKIES_MAX_BYTES:
+        raise ApiError(
+            400,
+            "VALIDATION_ERROR",
+            "Ukuran file cookies.txt terlalu besar (maksimal 5 MB).",
+            {"content": "Ukuran file maksimal 5 MB."},
+        )
+    if not _is_valid_netscape_cookies(content):
+        raise ApiError(
+            400,
+            "VALIDATION_ERROR",
+            "Format file bukan Netscape cookies.txt. Ekspor cookies browser dalam format Netscape lalu unggah lagi.",
+            {"content": "Format harus Netscape cookies.txt (7 kolom dipisah tab)."},
+        )
+    path = cookies_path()
+    path.parent.mkdir(parents=True, exist_ok=True)
+    tmp = path.with_name(f".cookies.{os.getpid()}.tmp")
+    with tmp.open("w", encoding="utf-8", newline="\n") as fh:
+        fh.write(content)
+    if os.name != "nt":
+        os.chmod(tmp, 0o600)
+    tmp.replace(path)
+    log.info("cookies disimpan", size_bytes=len(raw))
+    return cookies_status()
+
+
+def delete_cookies() -> dict:
+    """Hapus file `cookies.txt` dari folder kerja Klipin jika ada."""
+    cookies_path().unlink(missing_ok=True)
+    log.info("cookies dihapus")
+    return cookies_status()

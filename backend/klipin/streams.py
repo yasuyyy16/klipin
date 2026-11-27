@@ -271,21 +271,29 @@ def create_local(
 
     conn = session.connection()
     detect_id = pipeline.create_job(conn, "detect_layout", stream.id)
-    transcribe_id = pipeline.create_job(
-        conn,
-        "transcribe",
-        stream.id,
-        awaiting_confirmation=int(usage.needs_confirmation(conn, info.duration_ms)),
-    )
+    if pipeline._transcribe_mode(conn) == "candidates":
+        second_id = pipeline.create_job(
+            conn,
+            "score_highlights",
+            stream.id,
+            checkpoint=json.dumps({"phase": "preselect"}),
+        )
+    else:
+        second_id = pipeline.create_job(
+            conn,
+            "transcribe",
+            stream.id,
+            awaiting_confirmation=int(usage.needs_confirmation(conn, info.duration_ms)),
+        )
     session.commit()
     log.info(
         "stream lokal dibuat",
         stream_id=stream.id,
         detect_job_id=detect_id,
-        transcribe_job_id=transcribe_id,
+        second_job_id=second_id,
         copy_to_workdir=copy_to_workdir,
     )
-    return stream, session.get(Job, detect_id), session.get(Job, transcribe_id)
+    return stream, session.get(Job, detect_id), session.get(Job, second_id)
 
 
 def stop_live(session: Session, stream_id: int) -> tuple[SourceStream, bool]:

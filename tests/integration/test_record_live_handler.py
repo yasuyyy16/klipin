@@ -273,7 +273,7 @@ def test_tc007_record_live_segments_hls_sse_and_stop_merges_and_cleans_segments(
     assert job_row[0] == "succeeded"
     assert json.loads(job_row[1])["ended"] is True
     assert stream_row == ("processing", str(source_mp4))
-    assert {"detect_layout", "transcribe"} <= next_jobs
+    assert {"detect_layout", "score_highlights"} <= next_jobs
 
 
 def test_tc008_record_live_reconnects_after_short_outage_and_records_gap(

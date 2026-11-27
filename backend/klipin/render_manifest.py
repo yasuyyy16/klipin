@@ -12,7 +12,7 @@ from typing import Any
 
 from sqlalchemy import Connection, text
 
-from klipin import layouts
+from klipin import assets, cuts, layouts
 from klipin.config import get_config
 from klipin.media.probe import ffmpeg_bin
 
@@ -126,7 +126,11 @@ def build_inputs(conn: Connection, clip_id: int) -> dict[str, Any]:
 
     overrides = _parse_json(clip["subtitle_overrides"])
     translated = _parse_json(clip["translated_lines"])
+    edit = assets.edit_inputs(conn, clip_id, int(clip["source_volume_pct"]))
+    joined = cuts.merge(cuts.of(clip["start_ms"], clip["end_ms"], _parse_json(clip["segments"])))
     return {
+        **({"edit": edit} if edit else {}),
+        **({"cuts": cuts.stored(joined)} if len(joined) > 1 else {}),
         "source": _source_info(stream),
         "range_ms": [int(clip["start_ms"]), int(clip["end_ms"])],
         "layout_preset": {

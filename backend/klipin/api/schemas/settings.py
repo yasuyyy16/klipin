@@ -51,6 +51,7 @@ class SettingsPatchRequest(BaseModel):
     confirm_usage_over_min: int | None = Field(None, ge=0)
     max_audio_minutes_per_job: int | None = Field(None, ge=1)
     transcriber_provider: Literal["deepgram", "assemblyai"] | None = None
+    transcribe_mode: Literal["candidates", "full"] | None = None
     llm_provider: Literal["anthropic", "gemini", "openai_compat"] | None = None
     llm_base_url: Annotated[
         str, StringConstraints(strip_whitespace=True, pattern=r"^https?://\S+$", max_length=500)
@@ -76,6 +77,6 @@ class SettingsPatchRequest(BaseModel):
     @field_validator("live_last_n_default_s")
     @classmethod
     def _last_n(cls, v: int | None) -> int | None:
-        if v is not None and not 15 <= v <= 90:
-            raise user_error("Pilih durasi antara 15 dan 90 detik.")
+        if v is not None and not 15 <= v <= 180:
+            raise user_error("Pilih durasi antara 15 dan 180 detik.")
         return v

@@ -1,11 +1,10 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useStreamWaveform } from "../api/clips";
 import { streamFrameUrl } from "../api/streams";
+import { DURATION_RULE, MAX_RESULT_MS, MAX_SPAN_MS, MIN_RESULT_MS } from "../editor/ops";
 import { formatClock } from "../format";
 import { Button } from "./Button";
 
-const MIN_CLIP_MS = 15_000;
-const MAX_CLIP_MS = 90_000;
 const MIN_STEP_MS = 100;
 const FILMSTRIP_COUNT = 8;
 const MARGIN_MS = 30_000;
@@ -17,6 +16,8 @@ interface ClipTrimmerProps {
   anchorEndMs: number;
   startMs: number;
   endMs: number;
+  /** durasi hasil: rentang dikurangi bagian yang dibuang di editor timeline */
+  resultMs: number;
   playheadMs: number;
   snapEnabled: boolean;
   sourceDeleted: boolean;
@@ -27,6 +28,7 @@ interface ClipTrimmerProps {
   onCommitEdge: (edge: "start" | "end", positionMs: number, allowSnap: boolean) => void;
   onSetStartAtPlayhead: () => void;
   onSetEndAtPlayhead: () => void;
+  embedded?: boolean;
 }
 
 function clamp(v: number, lo: number, hi: number): number {
@@ -56,6 +58,7 @@ export function ClipTrimmer({
   anchorEndMs,
   startMs,
   endMs,
+  resultMs,
   playheadMs,
   snapEnabled,
   sourceDeleted,
@@ -66,6 +69,7 @@ export function ClipTrimmer({
   onCommitEdge,
   onSetStartAtPlayhead,
   onSetEndAtPlayhead,
+  embedded = false,
 }: ClipTrimmerProps) {
   const trackRef = useRef<HTMLDivElement | null>(null);
   const [draggingEdge, setDraggingEdge] = useState<"start" | "end" | null>(null);
@@ -75,13 +79,16 @@ export function ClipTrimmer({
     streamDurationMs ?? 0,
     anchorEndMs,
     endMs,
-    MIN_CLIP_MS,
+    MIN_RESULT_MS,
   );
 
   const { winStartMs, winEndMs } = useMemo(() => {
-    const lo = Math.max(0, Math.min(anchorStartMs, startMs) - MARGIN_MS);
-    const hiTarget = Math.max(anchorEndMs, endMs) + MARGIN_MS;
-    const hi = Math.min(maxDurationMs, lo + 600_000, Math.max(lo + 10_000, hiTarget));
+    const first = Math.min(anchorStartMs, startMs);
+    const last = Math.max(anchorEndMs, endMs);
+    // gelombang suara dibatasi 10 menit: ruang di kiri-kanan menyusut untuk bahan panjang
+    const margin = clamp(Math.floor((MAX_SPAN_MS - (last - first)) / 2), 0, MARGIN_MS);
+    const lo = Math.max(0, first - margin);
+    const hi = Math.min(maxDurationMs, lo + MAX_SPAN_MS, Math.max(lo + 10_000, last + margin));
     return { winStartMs: lo, winEndMs: Math.max(lo + 1000, hi) };
   }, [anchorEndMs, anchorStartMs, endMs, maxDurationMs, startMs]);
 
@@ -167,7 +174,8 @@ export function ClipTrimmer({
   const endPct = clamp(((endMs - winStartMs) / spanMs) * 100, 0, 100);
   const playheadPct = clamp(((playheadMs - winStartMs) / spanMs) * 100, 0, 100);
   const durationMs = endMs - startMs;
-  const durationInvalid = durationMs < MIN_CLIP_MS || durationMs > MAX_CLIP_MS;
+  const durationInvalid =
+    resultMs < MIN_RESULT_MS || resultMs > MAX_RESULT_MS || durationMs > MAX_SPAN_MS;
 
   const nudgeEdge = (edge: "start" | "end", deltaMs: number) => {
     if (disabled) return;
@@ -183,31 +191,40 @@ export function ClipTrimmer({
   };
 
   return (
-    <section aria-labelledby="trimmer-title" className="space-y-3 rounded-card border border-border bg-surface p-4">
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <div className="flex flex-wrap items-center gap-3">
-          <h2 id="trimmer-title" className="text-base font-semibold">Trimmer</h2>
+    <section
+      aria-labelledby="trimmer-title"
+      className={
+        embedded
+          ? "space-y-2.5 rounded-input border border-border bg-bg p-3"
+          : "space-y-3 rounded-card border border-border bg-surface p-4"
+      }
+    >
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <div className="flex flex-wrap items-center gap-2">
+          <h2 id="trimmer-title" className={embedded ? "text-xs font-semibold text-text" : "text-base font-semibold"}>
+            {embedded ? "Rentang video sumber" : "Trimmer"}
+          </h2>
           <span className="font-mono text-xs text-muted tabular-nums">
             {formatTenths(startMs)} – {formatTenths(endMs)}
           </span>
           <span
-            className={`rounded-full border px-2.5 py-0.5 font-mono text-xs font-medium tabular-nums ${
+            className={`rounded-full border px-2 py-0.5 font-mono text-xs font-medium tabular-nums ${
               durationInvalid
                 ? "border-danger/60 bg-bg text-danger"
                 : "border-success/50 bg-bg text-success"
             }`}
           >
-            Durasi: {formatTenths(durationMs)}
+            {formatTenths(durationMs)}
           </span>
         </div>
 
-        <label className="flex items-center gap-2 text-xs">
+        <label className="flex items-center gap-1.5 text-xs text-muted">
           <input
             type="checkbox"
             checked={snapEnabled}
             disabled={disabled}
             onChange={(e) => onToggleSnap(e.target.checked)}
-            className="h-4 w-4 accent-primary"
+            className="h-3.5 w-3.5 accent-text"
           />
           Jepret ke batas kalimat
         </label>
@@ -215,7 +232,7 @@ export function ClipTrimmer({
 
       {durationInvalid && (
         <p role="alert" className="rounded-input border border-danger/50 bg-bg px-3 py-1.5 text-xs text-danger">
-          Durasi klip harus 15–90 detik.
+          {DURATION_RULE}
         </p>
       )}
 
@@ -228,7 +245,9 @@ export function ClipTrimmer({
           const ratio = clamp((e.clientX - rect.left) / rect.width, 0, 1);
           onSeek(Math.round(winStartMs + ratio * spanMs));
         }}
-        className="relative h-24 w-full select-none overflow-hidden rounded-input border border-border bg-bg"
+        className={`relative w-full select-none overflow-hidden rounded-input border border-border bg-bg ${
+          embedded ? "h-16" : "h-24"
+        }`}
       >
         {!sourceDeleted && (
           <div aria-hidden="true" className="grid h-full w-full grid-cols-8 opacity-75">
@@ -287,7 +306,7 @@ export function ClipTrimmer({
         <div
           aria-hidden="true"
           style={{ left: `${startPct}%`, width: `${Math.max(0, endPct - startPct)}%` }}
-          className="pointer-events-none absolute inset-y-0 border-y-2 border-primary"
+          className="pointer-events-none absolute inset-y-0 border-y-2 border-text"
         />
 
         <div
@@ -316,7 +335,7 @@ export function ClipTrimmer({
             }
           }}
           style={{ left: `${startPct}%` }}
-          className={`absolute inset-y-0 z-10 w-3 -translate-x-1/2 rounded-l bg-primary ${
+          className={`absolute inset-y-0 z-10 w-2.5 -translate-x-1/2 rounded-l bg-text ${
             disabled ? "cursor-not-allowed opacity-50" : "cursor-ew-resize"
           }`}
         />
@@ -347,7 +366,7 @@ export function ClipTrimmer({
             }
           }}
           style={{ left: `${endPct}%` }}
-          className={`absolute inset-y-0 z-10 w-3 -translate-x-1/2 rounded-r bg-primary ${
+          className={`absolute inset-y-0 z-10 w-2.5 -translate-x-1/2 rounded-r bg-text ${
             disabled ? "cursor-not-allowed opacity-50" : "cursor-ew-resize"
           }`}
         />
