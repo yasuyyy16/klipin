@@ -178,6 +178,24 @@ def test_scope_range_only(db, fake):
     assert q(db, "SELECT job_type FROM jobs") == [("transcribe",)]
 
 
+def test_unordered_words_in_utterance_are_stored(db, monkeypatch):
+    """Kasus nyata Deepgram: kata dalam satu ucapan tidak urut waktu (segmen 'iya ke')."""
+    from klipin.providers.transcriber import TranscriptionResult, Utterance, Word
+
+    class Unordered(FakeTranscriber):
+        def transcribe(self, chunk, *, should_cancel=None):
+            words = [Word(5_000, 5_400, "iya", speaker="0"), Word(3_700, 4_000, "ke", speaker="0")]
+            return TranscriptionResult(language="id", utterances=[
+                Utterance(start_ms=5_000, end_ms=4_000, text="iya ke", speaker="0", words=words)])
+
+    monkeypatch.setattr(transcribe, "get_transcriber", lambda engine: Unordered())
+    job_id = run_transcribe(db, scope_start_ms=0, scope_end_ms=60_000)
+    assert job_row(db, job_id) == ("succeeded", None)
+    assert q(db, "SELECT start_ms, end_ms, text FROM transcript_segments") == [
+        (3_700, 5_400, "ke iya")]
+    assert stored_words(db) == [(3_700, 4_000, "ke"), (5_000, 5_400, "iya")]
+
+
 def test_plan_chunks_boundaries():
     plan = transcribe.plan_chunks(0, 1_500_000)
     assert [(p.start_ms, p.end_ms, p.own_start, p.own_end) for p in plan] == [

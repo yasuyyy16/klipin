@@ -343,15 +343,18 @@ def _store(engine: Engine, stream_id: int, chunk_id: int, pc: PlannedChunk,
             {"s": stream_id, "c": chunk_id, "lo": pc.own_start, "hi": pc.own_end}).scalars())
         mapping = _speaker_map(conn, stream_id, chunk_id, pc, all_words)
         for u, raw_kept in raw_utterances:
-            kept = [w for w in raw_kept if w.start_ms + pc.start_ms not in existing_starts]
+            # penyedia kadang mengirim kata tidak urut waktu dalam satu ucapan
+            kept = sorted((w for w in raw_kept if w.start_ms + pc.start_ms not in existing_starts),
+                          key=lambda w: w.start_ms)
             if not kept:
                 continue
             local = u.speaker or kept[0].speaker
+            seg_start = max(0, kept[0].start_ms + pc.start_ms)
+            seg_end = max(seg_start, max(w.end_ms for w in kept) + pc.start_ms)
             seg_id = conn.execute(text(
                 "INSERT INTO transcript_segments (source_stream_id, chunk_id, start_ms, end_ms, "
                 "speaker, language, text) VALUES (:s, :c, :a, :b, :sp, :l, :t) RETURNING id"),
-                {"s": stream_id, "c": chunk_id, "a": max(0, kept[0].start_ms + pc.start_ms),
-                 "b": max(0, kept[-1].end_ms + pc.start_ms),
+                {"s": stream_id, "c": chunk_id, "a": seg_start, "b": seg_end,
                  "sp": mapping.get(local) if local is not None else None,
                  "l": result.language, "t": " ".join(w.word for w in kept)}).scalar()
             conn.execute(text(
