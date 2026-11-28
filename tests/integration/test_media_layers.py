@@ -197,6 +197,10 @@ def test_render_with_all_layer_roles(api, setup_stream, library):  # noqa: F811
     assert {s["codec_type"] for s in info["streams"]} == {"video", "audio"}
     assert abs(float(info["format"]["duration"]) - 25.0) <= 0.2  # 2 intro + 20 + 3 outro
     assert detail["render_manifest"]["output"]["duration_ms"] == 25000
+    # dialog unggah memakai durasi file hasil, termasuk intro & outro
+    dialog = api.get("/api/v1/clips/3/upload-dialog")
+    assert dialog.status_code == 200, dialog.text
+    assert dialog.json()["clip"]["duration_ms"] == 25000
     # .srt bergeser selama intro (kata pertama 1,0 dtk → 3,0 dtk)
     assert "00:00:03,000 -->" in srt.read_text(encoding="utf-8")
 

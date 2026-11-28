@@ -4,7 +4,7 @@ Dibaca agent sebelum melanjutkan task di device mana pun. Riwayat percakapan dan
 tidak ikut ter-clone, jadi semua yang penting dicatat di sini. Spesifikasi di `docs/spec/`
 tetap sumber kebenaran; file ini hanya mencatat hal yang belum (atau tidak) masuk ke sana.
 
-Terakhir diperbarui: 2026-11-28, setelah pemindahan folder ke `D:\web klipin`.
+Terakhir diperbarui: 2026-11-28, setelah pemindahan folder ke `D:\web klipin` dan `duration_ms` dialog unggah (#79).
 
 ## Posisi kerja
 
@@ -18,7 +18,7 @@ Terakhir diperbarui: 2026-11-28, setelah pemindahan folder ke `D:\web klipin`.
 Keputusan baru dicatat di sini dengan status **Menunggu** (jangan diubah tanpa bertanya).
 Setelah pemilik menyetujui, isinya dipindah ke dokumen spesifikasi terkait (bagian
 "Keputusan implementasi", versi naik + baris Riwayat Perubahan) dan baris di sini tinggal
-indeks. Per 2026-11-27 keputusan #1–#78 sudah disetujui; nomor berikutnya: #79.
+indeks. Per 2026-11-28 keputusan #1–#79 sudah disetujui; nomor berikutnya: #80.
 
 | # | Ringkas | Status |
 |---|---|---|
@@ -100,6 +100,7 @@ indeks. Per 2026-11-27 keputusan #1–#78 sudah disetujui; nomor berikutnya: #79
 | 76 | Teks bebas di atas video (`clip_texts`, migrasi `0008`, dirender libass) | Disetujui pemilik 2026-11-27, isi di `02-requirements.md v1.9` (K-76), `05-database.md v1.10`, `06-api.md v1.10`, `08-ui-ux.md v1.8` |
 | 77 | Kecepatan per potongan 0,5x–2x, nada tetap; `cut_ms` boleh negatif, BR-004 dari durasi hasil (migrasi `0009`) | Disetujui pemilik 2026-11-27, isi di `02-requirements.md v1.9` (K-77), `05-database.md v1.10`, `06-api.md v1.10` |
 | 78 | Transisi fade hitam/putih 500 ms antarpotongan, durasi tidak berubah | Disetujui pemilik 2026-11-27, isi di `02-requirements.md v1.9` (K-78), `08-ui-ux.md v1.8` |
+| 79 | `upload-dialog`: `clip.duration_ms` dari Manifest Render, termasuk intro/outro | Disetujui pemilik 2026-11-28, isi di `06-api.md v1.11` (K-79) |
 
 ## Sengaja ditunda ke task tertentu
 

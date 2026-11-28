@@ -1,5 +1,5 @@
 # Spesifikasi API: Klipin
-> Versi 1.10 · 2026-11-27 · Status: Draf · Dokumen terkait: 02-requirements.md, 03-user-flow.md, 04-arsitektur.md, 05-database.md, 07-integrasi.md
+> Versi 1.11 · 2026-11-28 · Status: Draf · Dokumen terkait: 02-requirements.md, 03-user-flow.md, 04-arsitektur.md, 05-database.md, 07-integrasi.md
 
 API ini hanya dipakai oleh Web UI Klipin sendiri (React SPA) di komputer yang sama. API tidak dirancang untuk publik.
 
@@ -423,7 +423,7 @@ Untuk `language = id` (`mode = sentence`), `words` kosong dan setiap baris punya
 - Mencabut token di platform bila tersedia endpoint pencabutan, menghapus entri keyring, lalu `account_status = disconnected` (record dipertahankan jika punya riwayat Unggahan; selain itu dihapus). · **Response 200:** `{ "disconnected": true }`
 
 ### `GET /api/v1/clips/{id}/upload-dialog`
-- **FR:** FR-020, FR-025, FR-027 · Data untuk membuka dialog unggah dalam satu panggilan.
+- **FR:** FR-020, FR-025, FR-027 · Data untuk membuka dialog unggah dalam satu panggilan. `clip.duration_ms` = durasi file hasil dari `render_manifest.output.duration_ms` (termasuk intro/outro); bila belum ada Manifest Render, `end_ms - start_ms - cut_ms` (K-79).
 - **Response 200:**
 ```json
 {
@@ -531,7 +531,7 @@ Tidak berlaku: tidak ada layanan luar yang memanggil Klipin selain redirect OAut
 | Koneksi SSE | Maks. 5 per server | Hanya tab lokal Pengguna |
 | Rate limit umum | Tidak berlaku | Hanya satu Pengguna lokal; perlindungan biaya API ada di FR-022 & BR-003 |
 
-## Keputusan implementasi (disetujui pemilik 2026-11-21 & 2026-11-22)
+## Keputusan implementasi (disetujui pemilik 2026-11-21, 2026-11-22 & 2026-11-28)
 Keputusan yang diambil saat implementasi karena spesifikasi belum merinci; nomor K-xx sama dengan riwayat di `docs/CATATAN-SESI.md`.
 
 - **K-3** Koneksi SSE ke-6 ditolak `429` dengan kode baru `TOO_MANY_CONNECTIONS` (belum ada di tabel error 06-api.md §1) _(kode: `api/routes/events.py`)_
@@ -547,6 +547,7 @@ Keputusan yang diambil saat implementasi karena spesifikasi belum merinci; nomor
 - **K-44** Dialog unggah & Paket Unggah manual: `GET /api/v1/clips/{id}/upload-dialog` mengembalikan seluruh 4 platform dengan `limits` (`caption_max`, khusus YouTube `title_max`) serta fallback draf template ketika `clip.caption_drafts` belum dibuat (`#shorts` default untuk YouTube); `POST /api/v1/clips/{id}/uploads` menyalin fallback draf bila `title`/`caption`/`hashtags` dihilangkan, melakukan `session.flush()` per baris agar aman dari batasan sentinel SQLAlchemy 2.0 saat multi-insert `pk()` `nullable=True`, memaksa `visibility=None` pada mode `manual` (CHECK SQLite), memperbarui `clip.caption_drafts`, dan menyisipkan `{kanal}`/`{Kanal}` pada `settings.caption_templates` ke `package.caption_full`; `DELETE /api/v1/uploads/{id}` mensyaratkan `?confirm=true` untuk status `uploaded` dan menolak `auto` `pending`/`uploading` dengan `409 INVALID_STATE` _(kode: `publishing/manual.py`, `api/schemas/uploads.py`, `api/routes/uploads.py`, `api/app.py`)_
 - **K-50** Impor file lokal & P-09 Penjelajah File: `GET /api/v1/fs/list` menyertakan field `path` pada tiap item agar navigasi lintas OS (Windows drive + POSIX root) akurat tanpa merangkai separator manual di frontend, melewati semua entri symlink via `os.scandir`/`os.lstat` (`follow_symlinks=False`), dan hanya menampilkan folder serta file video `.mp4`/`.mkv`/`.mov`/`.webm` (tidak pernah membaca isi file); batas ukuran memakai 20 GB desimal (`20_000_000_000` byte, selaras format ukuran UI); `probe_video` diperluas membaca trek video dan audio (`has_video`, `has_audio`) dalam satu panggilan FFprobe; `POST /api/v1/streams/local` mendukung `copy_to_workdir` (salin atomik `.tmp` -> `source.<ext>` dengan cek ruang disk `1.1x`) dan opsional `channel_id`; P-09 menyediakan navigasi klik dua kali, tombol `Buka`, keyboard Enter/Spasi, dan opsi pilih Kanal _(kode: `fs.py`, `api/routes/fs.py`, `media/probe.py`, `streams.py`, `api/schemas/streams.py`, `api/routes/streams.py`, `api/fs.ts`, `FileExplorerModal.tsx`, `Modal.tsx`, `P01Beranda.tsx`)_
 - **K-57** Mode Ringan (analisis audio saja & unduh potongan video per klip): `POST /api/v1/streams` menerima opsional `light_mode` (disimpan ke `jobs.checkpoint` tanpa migrasi skema DB), `POST /streams/inspect` mempertahankan bentuk JSON sebelumnya sambil menghitung `estimated_audio_bytes` secara internal; stream `audio_only` dideteksi via `slices.is_audio_only_source(video_path)` (`source_audio.<ext>`); `detect_layout` mengambil maks. 10 frame JPEG jarak jauh dengan fallback ke `center_crop` jika gagal; `slices.ensure_clip_slice` mengunduh serta men-cache potongan 15-90 dtk (`streams/{id}/slices/slice_{s}_{e}.mp4`, bantalan `SLICE_PAD_MS = 3000`) untuk `POST /clips/{id}/prepare-preview`, `GET /media/clips/{id}/source`, dan Job `render` (offset `-ss` dan `crop_path.sample_faces` disesuaikan relatif awal potongan); `storage.source_bytes` ikut menghitung folder `slices/` dan `DELETE /streams/{id}/source-video` membersihkan folder tersebut; Beranda P-01 menampilkan tombol `"Analisis Cepat (Tanpa Unduh Video)"` di samping `"Impor VOD"` serta `Player9x16` memakai frame JPEG jarak jauh saat mengunduh potongan dan `sliceOffsetMs` saat seek video _(kode: `media/ytdlp.py`, `media/fake.py`, `media/slices.py`, `storage.py`, `streams.py`, `worker/handlers/download.py`, `worker/handlers/detect_layout.py`, `worker/handlers/render.py`, `api/routes/clips.py`, `api/routes/media.py`, `api/schemas/streams.py`, `api/schemas/clips.py`, `api/streams.ts`, `api/clips.ts`, `P01Beranda.tsx`, `Player9x16.tsx`, `P04ReviewKlip.tsx`, `P05EditorKlip.tsx`)_
+- **K-79** Durasi di dialog unggah: `GET /api/v1/clips/{id}/upload-dialog` mengisi `clip.duration_ms` dari `render_manifest.output.duration_ms`, yaitu durasi file yang benar-benar diunggah (sudah termasuk intro/outro, FR-028); fallback `end_ms - start_ms - cut_ms` bila Klip belum punya Manifest Render. Disetujui pemilik 2026-11-28 _(kode: `publishing/manual.py`; tes: `test_render_with_all_layer_roles`)_
 
 ## Asumsi & Pertanyaan Terbuka
 - [ASUMSI] Pemilihan file lokal memakai penjelajah folder bawaan Klipin (`/fs/list`) karena browser tidak memberi path asli dari `<input type=file>`, dan menyalin file berukuran GB lewat HTTP tidak efisien.
@@ -558,6 +559,7 @@ Keputusan yang diambil saat implementasi karena spesifikasi belum merinci; nomor
 ## Riwayat Perubahan
 | Versi | Tanggal | Perubahan |
 |---|---|---|
+| 1.11 | 2026-11-28 | `upload-dialog`: `clip.duration_ms` dari Manifest Render, termasuk intro/outro (keputusan #79) |
 | 1.10 | 2026-11-27 | `PUT /clips/{id}/edit` menerima `speed`/`transition` per potongan dan `texts`; rincian Klip memuat `texts`; endpoint gambar mini `GET /media/assets/{id}/frame` & `GET /assets/{id}/waveform` (keputusan #74–#78) |
 | 1.9 | 2026-11-27 | BR-004 dilonggarkan: hasil Klip 15 detik–3 menit, bahan ≤ 10 menit (keputusan #71); `untranscribed_ms`, `too_long` |
 | 1.8 | 2026-11-27 | `PUT /clips/{id}/layers` diganti `PUT /clips/{id}/edit` yang juga menyimpan potongan video; `segments` di rincian Klip (FR-029, keputusan #70) |

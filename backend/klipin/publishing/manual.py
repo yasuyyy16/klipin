@@ -307,7 +307,7 @@ def get_upload_dialog(session: Session, clip_id: int) -> dict[str, Any]:
             "id": clip.id,
             "title": clip.title,
             "status": clip.status,
-            "duration_ms": clip.end_ms - clip.start_ms - clip.cut_ms,
+            "duration_ms": _output_duration_ms(clip),
             "file_bytes": file_bytes,
             "subtitle_language": clip.subtitle_language,
         },
@@ -317,6 +317,16 @@ def get_upload_dialog(session: Session, clip_id: int) -> dict[str, Any]:
         "manual_upload_urls": manual_upload_urls,
         "default_mode": settings_map.get("upload_default_mode") or "manual",
     }
+
+
+def _output_duration_ms(clip: Clip) -> int:
+    """Durasi file yang diunggah: dari Manifest Render (sudah termasuk intro/outro), bila ada."""
+    manifest = clip.render_manifest
+    if isinstance(manifest, dict):
+        rendered = (manifest.get("output") or {}).get("duration_ms")
+        if isinstance(rendered, int) and rendered > 0:
+            return rendered
+    return clip.end_ms - clip.start_ms - clip.cut_ms
 
 
 def _validate_items(
