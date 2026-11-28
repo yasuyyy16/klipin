@@ -4,7 +4,7 @@ Dibaca agent sebelum melanjutkan task di device mana pun. Riwayat percakapan dan
 tidak ikut ter-clone, jadi semua yang penting dicatat di sini. Spesifikasi di `docs/spec/`
 tetap sumber kebenaran; file ini hanya mencatat hal yang belum (atau tidak) masuk ke sana.
 
-Terakhir diperbarui: 2026-11-27, setelah perbaikan Highlight Kata di render (#72) dan penyamaan pratinjau subtitle dengan render (#73).
+Terakhir diperbarui: 2026-11-28, setelah pemindahan folder ke `D:\web klipin`.
 
 ## Posisi kerja
 
@@ -135,9 +135,9 @@ indeks. Per 2026-11-27 keputusan #1–#78 sudah disetujui; nomor berikutnya: #79
 - `astral-sh/setup-uv` tidak menerbitkan tag mayor; pin versi lengkap (`v10.3.3`).
 - Ruff di proyek ini mengaktifkan aturan tambahan (FURB, BLE, SIM, ISC); Python minimal 3.11
   (jangan pakai sintaks generik 3.12).
-- Di perangkat dengan repo di `D:\Projects\klipin`, awalnya tidak ada `uv`/`pnpm` di PATH: `uv` dipasang lewat
+- Di perangkat dengan repo di `D:\web klipin\kode` (dulu `D:\Projects\klipin`), awalnya tidak ada `uv`/`pnpm` di PATH: `uv` dipasang lewat
   `python -m pip install --user uv` (biner di `%APPDATA%\Python\Python312\Scripts`, atau di mesin ini `%LOCALAPPDATA%\hermes\tools\uv-0.13.5-win32-x64\uv.exe`). FFmpeg ada di
-  `D:\App klip\ffmpeg-8.1.1-essentials_build\bin`.
+  `D:\web klipin\ffmpeg\bin` (dulu `D:\App klip\ffmpeg-8.1.1-essentials_build\bin`).
 - Mode `fake` (dev/E2E) kini menjalankan `transcribe` asli: butuh FFmpeg di PATH dan API key
   transkripsi terisi (nilai sembarang) di Pengaturan; tanpa key Job gagal sesuai TC-014.
 - Di tes, jangan `del HANDLERS[...]` untuk mengembalikan handler: itu ikut menghapus handler
@@ -154,6 +154,11 @@ indeks. Per 2026-11-27 keputusan #1–#78 sudah disetujui; nomor berikutnya: #79
   untuk `id`) **ditunda ke T-061** (keputusan pemilik 2026-11-21).
 - Nama model `llm_models` diisi pemilik sendiri lewat P-07; sampai diisi, mode real memakai skor
   parsial (Audio + Chat).
-- Folder kerja: `.env` lokal di perangkat ini berisi `KLIPIN_HOME=D:\Klipin` (tidak di-commit).
+- Folder kerja: `.env` lokal di perangkat ini berisi `KLIPIN_HOME=D:\web klipin\data` dan
+  `KLIPIN_FFMPEG_PATH=D:/web klipin/ffmpeg/bin/ffmpeg.exe` (tidak di-commit). Path FFmpeg ditulis dengan `/`
+  karena python-dotenv membaca `\f`/`\b` sebagai escape; tanpa baris ini Klipin memakai FFmpeg WinGet 9.0.2
+  di PATH. Kode, data, dan FFmpeg
+  disatukan di `D:\web klipin` pada 2026-11-28 (permintaan pemilik); path absolut di
+  `source_streams.video_path` & checkpoint Job ikut diganti.
 - Pertanyaan terbuka bawaan spesifikasi tetap berlaku (lihat `docs/spec/00-README.md` dan bagian
   "Asumsi & Pertanyaan Terbuka" tiap dokumen).
