@@ -1,5 +1,5 @@
 # Arsitektur Sistem: Klipin
-> Versi 1.12 · 2026-11-27 · Status: Draf · Dokumen terkait: 01-prd.md, 02-requirements.md, 03-user-flow.md, 07-integrasi.md
+> Versi 1.13 · 2026-11-28 · Status: Draf · Dokumen terkait: 01-prd.md, 02-requirements.md, 03-user-flow.md, 07-integrasi.md
 
 ## 1. Gambaran Umum
 Klipin adalah **monolith lokal** dengan dua proses Python yang berbagi satu database SQLite dan satu folder kerja:
@@ -335,7 +335,7 @@ Mode pengembangan: `uv run klipin api --reload`, `uv run klipin worker`, dan `pn
 | Hubungkan akun gagal redirect ("redirect_uri mismatch") | Redirect URI di aplikasi developer platform tidak sama persis dengan `{KLIPIN_OAUTH_REDIRECT_BASE}/oauth/callback/{platform}` (host/port/path) | URL callback di log | Samakan URI di konsol developer platform |
 | Unggahan TikTok/YouTube selalu private | Aplikasi developer belum lolos audit platform | `uploads.posted_as_private`, pesan error platform | Ajukan audit di platform, atau pakai Mode Unggah `manual` |
 
-## Keputusan implementasi (disetujui pemilik 2026-11-21, 2026-11-22 & 2026-11-27)
+## Keputusan implementasi (disetujui pemilik 2026-11-21, 2026-11-22, 2026-11-27 & 2026-11-28)
 Keputusan yang diambil saat implementasi karena spesifikasi belum merinci; nomor K-xx sama dengan riwayat di `docs/CATATAN-SESI.md`.
 
 - **K-4** Pengaturan `max_heavy_jobs` menang atas env `KLIPIN_MAX_HEAVY_JOBS`; env hanya cadangan bila Pengaturan kosong (disamakan dengan pemilihan penyedia, §8.2). Awalnya env eksplisit yang menang; dibalik atas keputusan pemilik 2026-11-21 _(kode: `worker/loop.py` (`max_heavy_jobs`))_
@@ -354,6 +354,7 @@ Keputusan yang diambil saat implementasi karena spesifikasi belum merinci; nomor
 - **K-72** `word_highlight` tanpa tag karaoke `\k`: tiap kata punya event `Dialogue` sendiri dengan `\1c` warna highlight hanya pada kata aktif. Dengan `\k`, libass menggabungkan kata sesudahnya ke suku karaoke yang sama sehingga ikut berwarna highlight (melanggar FR-017) _(kode: `backend/klipin/subtitles/ass.py`; tes: `tests/integration/test_subtitle_highlight_render.py` memeriksa warna piksel hasil render)_
 - **K-73** Bungkus baris subtitle di render: `subtitles/ass.py` memakai `WrapStyle 0` (bungkus otomatis, baris seimbang) dan margin kiri-kanan `MARGIN_X = 86` px, jadi lebar baris maksimal 908 px di kanvas 1080. libass tetap memakai margin ini walau event memakai `\pos`. Sebelumnya `WrapStyle 2` (tanpa bungkus) membuat teks panjang terpotong di tepi video. Catatan untuk pratinjau: libass membaca `font_size` sebagai tinggi usWinAscent+usWinDescent, bukan ukuran em; untuk `Montserrat.ttf` bawaan em = `font_size` / 1,562 (lihat `08-ui-ux.md` K-73) _(kode: `backend/klipin/subtitles/ass.py`; tes: `tests/integration/test_subtitle_highlight_render.py`)_
 - **K-51** Manajemen penyimpanan & pembersihan setelah `ready`: `storage.source_bytes` ikut menjumlahkan ukuran folder `segments/` selama stream live `recording` tanpa mengubah bentuk 3 kunci respons `storage`; transisi pipeline ke `ready` otomatis membersihkan folder `streams/{id}/audio` dan `frames` serta mengosongkan `transcription_chunks.audio_path`; `DELETE /streams/{id}/source-video` dan `DELETE /streams/{id}` menolak saat ada Job `running` atau `record_live` aktif (`409 INVALID_STATE`), tidak pernah menghapus file lokal referensi eksternal di luar `KLIPIN_HOME` maupun file render di folder `output_dir`, serta menyertakan `already_deleted` pada pratinjau dampak _(kode: `storage.py`, `worker/pipeline.py`, `streams.py`, `api/routes/streams.py`, `P02DaftarStream.tsx`)_
+- **K-82** Pemecahan bundle Web UI: `frontend/src/App.tsx` memuat tiap halaman P-01–P-07 dengan `React.lazy` + satu `Suspense` di `<main>` (fallback teks `Memuat halaman…`, `role="status"`), sehingga Vite membuat satu chunk per halaman dan `hls.js` hanya dimuat P-03. Bundle awal turun dari 1,06 MB ke 157 KB (gzip 317 → 51 KB); chunk P-03 (±600 KB, mayoritas `hls.js`) masih memicu peringatan ukuran Vite. NFR-003 tetap terpenuhi (P-04 200 Klip 809 ms di E2E). Disetujui pemilik 2026-11-28
 
 ## Asumsi & Pertanyaan Terbuka
 - [ASUMSI] Pengguna memasang FFmpeg sendiri (tidak dibundel) untuk menghindari isu lisensi & ukuran paket.
@@ -365,6 +366,7 @@ Keputusan yang diambil saat implementasi karena spesifikasi belum merinci; nomor
 ## Riwayat Perubahan
 | Versi | Tanggal | Perubahan |
 |---|---|---|
+| 1.13 | 2026-11-28 | Halaman Web UI dimuat per chunk dengan `React.lazy` (keputusan #82, K-82) |
 | 1.12 | 2026-11-27 | ADR-005, tabel tech stack, dan K-38: `word_highlight` tanpa tag `\k`, hanya override warna `\1c` per kata (keputusan #72, K-72) |
 | 1.11 | 2026-11-27 | Render subtitle membungkus baris panjang dalam margin 86 px (keputusan #73, K-73) |
 | 1.10 | 2026-11-27 | BR-004 dilonggarkan: hasil Klip 15 detik–3 menit, bahan ≤ 10 menit (keputusan #71) |

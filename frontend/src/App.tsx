@@ -1,16 +1,18 @@
-import type { ComponentType } from "react";
+import { lazy, Suspense, type ComponentType } from "react";
 import { useServerEvents } from "./api/events";
 import { Header } from "./components/Header";
 import { ShortcutsDialog } from "./components/Shortcuts";
 import { PagePlaceholder } from "./components/PagePlaceholder";
 import { match, useLocation } from "./router";
-import P01Beranda from "./pages/P01Beranda";
-import P02DaftarStream from "./pages/P02DaftarStream";
-import P03MonitorLive from "./pages/P03MonitorLive";
-import P04ReviewKlip from "./pages/P04ReviewKlip";
-import P05EditorKlip from "./pages/P05EditorKlip";
-import P06AntreanJob from "./pages/P06AntreanJob";
-import P07Pengaturan from "./pages/P07Pengaturan";
+
+// Tiap halaman jadi chunk sendiri (keputusan #82): hls.js hanya dimuat P-03, editor hanya P-04.
+const P01Beranda = lazy(() => import("./pages/P01Beranda"));
+const P02DaftarStream = lazy(() => import("./pages/P02DaftarStream"));
+const P03MonitorLive = lazy(() => import("./pages/P03MonitorLive"));
+const P04ReviewKlip = lazy(() => import("./pages/P04ReviewKlip"));
+const P05EditorKlip = lazy(() => import("./pages/P05EditorKlip"));
+const P06AntreanJob = lazy(() => import("./pages/P06AntreanJob"));
+const P07Pengaturan = lazy(() => import("./pages/P07Pengaturan"));
 
 // Rute 08-ui-ux.md §2; urutan penting (pola spesifik dulu).
 const ROUTES: [string, ComponentType<{ params: Record<string, string> }>][] = [
@@ -52,7 +54,11 @@ export default function App() {
       </button>
       <Header />
       <main id="main" tabIndex={-1} className="outline-none">
-        <Routes />
+        <Suspense
+          fallback={<p role="status" className="px-6 py-8 text-muted">Memuat halaman…</p>}
+        >
+          <Routes />
+        </Suspense>
       </main>
       <ShortcutsDialog />
     </>
