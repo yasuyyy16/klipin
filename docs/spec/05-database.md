@@ -1,5 +1,5 @@
 # Skema Database: Klipin
-> Versi 1.10 · 2026-11-27 · Status: Draf · Dokumen terkait: 01-prd.md, 02-requirements.md, 03-user-flow.md, 04-arsitektur.md
+> Versi 1.11 · 2026-11-28 · Status: Draf · Dokumen terkait: 01-prd.md, 02-requirements.md, 03-user-flow.md, 04-arsitektur.md
 
 Database: **SQLite 3.35+** (butuh `RETURNING`), mode WAL, `PRAGMA foreign_keys = ON`, `PRAGMA busy_timeout = 5000`. Dikelola dengan SQLAlchemy 2 + Alembic. File: `{KLIPIN_HOME}/klipin.db`.
 
@@ -882,7 +882,8 @@ Saat Unggahan dibuat, nilai draf platform disalin ke `uploads.title/caption/hash
     },
     "subtitle_language": "source",
     "subtitle_overrides_sha256": null,
-    "translated_lines_sha256": null
+    "translated_lines_sha256": null,
+    "transcript_sha256": "sha256 dari Kata Transkrip di rentang Klip atau null"
   },
   "output": {
     "width": 1080,
@@ -894,7 +895,7 @@ Saat Unggahan dibuat, nilai draf platform disalin ke `uploads.title/caption/hash
   }
 }
 ```
-Nilai `inputs.cam_region` bernilai `null` jika Preset Layout tidak memakai Region Cam (mis. `center_crop`, `irl`). `encoder_settings` memakai nilai tetap sesuai 04-arsitektur.md §4 dan FR-018 (`libx264`, preset `veryfast`, `aac`).
+`inputs.transcript_sha256` = SHA-256 JSON kanonik daftar `[id, segment_id, start_ms, end_ms, word]` Kata Transkrip yang bersinggungan dengan rentang Klip (urut `start_ms, id`), `null` bila tidak ada; perubahan transkrip membuat `needs_rerender` true. Manifest lama tanpa kunci ini dibandingkan tanpa kunci tersebut (K-80). Nilai `inputs.cam_region` bernilai `null` jika Preset Layout tidak memakai Region Cam (mis. `center_crop`, `irl`). `encoder_settings` memakai nilai tetap sesuai 04-arsitektur.md §4 dan FR-018 (`libx264`, preset `veryfast`, `aac`).
 
 `jobs.checkpoint` (contoh per Jenis Job):
 ```json
@@ -917,10 +918,11 @@ Nilai `inputs.cam_region` bernilai `null` jika Preset Layout tidak memakai Regio
 
 Backup: SQLite online backup harian ke `backups/klipin-YYYYMMDD.db`, simpan 7 terakhir (NFR-010); backup juga dibuat sebelum setiap migrasi Alembic. File video tidak dicadangkan.
 
-## Keputusan implementasi (disetujui pemilik 2026-11-21)
+## Keputusan implementasi (disetujui pemilik 2026-11-21 & 2026-11-28)
 Keputusan yang diambil saat implementasi karena spesifikasi belum merinci; nomor K-xx sama dengan riwayat di `docs/CATATAN-SESI.md`.
 
 - **K-16** Jenis Pesan Chat: `liveChatTextMessageRenderer` → `text`; Paid Message/Sticker → `donation`; Membership + hadiah membership → `membership`; pesan sistem YouTube & ticker diabaikan (tidak disimpan). Chat tidak ada / gagal / VOD Kick → Pesan Chat lama dihapus dan `has_chat = 0` _(kode: `media/chat_replay.py`, `worker/handlers/download.py`)_
+- **K-80** Transkrip di Manifest Render: `inputs.transcript_sha256` mencatat Kata Transkrip di rentang Klip agar perubahan transkrip setelah render (mis. "Lengkapi transkrip") terdeteksi sebagai perlu render ulang (FR-018). Untuk Manifest Render yang ditulis sebelum kunci ini ada, pembandingan hash dilakukan tanpa `transcript_sha256`, jadi Klip lama tidak mendadak ditandai render ulang. Disetujui pemilik 2026-11-28 _(kode: `render_manifest.py`; tes: `test_render_manifest_tracks_transcript_words`)_
 
 ## Asumsi & Pertanyaan Terbuka
 - [ASUMSI] SQLite bawaan Python 3.11 di Windows/macOS sudah ≥ 3.35 dengan JSON1 (diperiksa `klipin doctor`).
@@ -932,6 +934,7 @@ Keputusan yang diambil saat implementasi karena spesifikasi belum merinci; nomor
 ## Riwayat Perubahan
 | Versi | Tanggal | Perubahan |
 |---|---|---|
+| 1.11 | 2026-11-28 | Manifest Render memuat `inputs.transcript_sha256` (keputusan #80) |
 | 1.10 | 2026-11-27 | `clips.segments` dalam urutan tampil + kecepatan & transisi; `cut_ms` boleh negatif dan BR-004 dari durasi hasil (migrasi `0009`); tabel `clip_texts` (migrasi `0008`) (keputusan #75–#78) |
 | 1.9 | 2026-11-27 | BR-004 dilonggarkan: hasil Klip 15 detik–3 menit, bahan ≤ 10 menit (keputusan #71); migrasi `0007` |
 | 1.8 | 2026-11-27 | Tambah `clips.segments` dan `clips.cut_ms` (migrasi `0006`, keputusan #70) |

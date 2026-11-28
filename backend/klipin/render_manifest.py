@@ -157,7 +157,21 @@ def build_inputs(conn: Connection, clip_id: int) -> dict[str, Any]:
         "subtitle_language": str(clip["subtitle_language"]),
         "subtitle_overrides_sha256": sha256_json(overrides),
         "translated_lines_sha256": sha256_json(translated),
+        "transcript_sha256": _transcript_sha256(conn, clip),
     }
+
+
+def _transcript_sha256(conn: Connection, clip: Any) -> str | None:
+    """Hash Kata Transkrip di rentang Klip (kueri sama dengan `subtitles.build_source_lines`)."""
+    rows = conn.execute(
+        text(
+            "SELECT id, segment_id, start_ms, end_ms, word FROM transcript_words "
+            "WHERE source_stream_id = :s AND end_ms > :a AND start_ms < :b "
+            "ORDER BY start_ms, id"
+        ),
+        {"s": clip["source_stream_id"], "a": clip["start_ms"], "b": clip["end_ms"]},
+    ).all()
+    return sha256_json([list(r) for r in rows]) if rows else None
 
 
 def build_manifest(
@@ -207,5 +221,9 @@ def is_rerender_needed(conn: Connection | None, clip: Any) -> bool:
     ).scalar()
     if deleted:
         return False
-    current_hash = sha256_json(build_inputs(conn, int(clip.id)))
-    return current_hash != manifest["input_hash"]
+    current = build_inputs(conn, int(clip.id))
+    stored = manifest.get("inputs")
+    if isinstance(stored, dict) and "transcript_sha256" not in stored:
+        # Manifest sebelum K-80 tidak memuat transkrip: jangan tandai render ulang karena itu saja
+        current.pop("transcript_sha256", None)
+    return sha256_json(current) != manifest["input_hash"]

@@ -398,6 +398,32 @@ def test_tc067_render_manifest_and_needs_rerender_when_style_changes(api, setup_
     assert d3["render_manifest"]["inputs"]["subtitle_style"]["font_size"] == 76
 
 
+def test_render_manifest_tracks_transcript_words(api, setup_stream):
+    db, _ = setup_stream
+    assert api.post("/api/v1/clips/1/render").status_code == 202
+    run_job(claim(db, heavy=True))
+    d1 = api.get("/api/v1/clips/1").json()
+    assert d1["status"] == "rendered" and d1["needs_rerender"] is False
+    assert d1["render_manifest"]["inputs"]["transcript_sha256"]
+
+    # kata transkrip di rentang Klip berubah (mis. "Lengkapi transkrip") -> perlu render ulang
+    with db.begin() as conn:
+        conn.execute(text("UPDATE transcript_words SET word = 'halo!' WHERE word = 'halo'"))
+    assert api.get("/api/v1/clips/1").json()["needs_rerender"] is True
+
+    # Manifest lama tanpa transcript_sha256 tidak ditandai render ulang hanya karena kunci baru
+    from klipin import render_manifest
+
+    with db.begin() as conn:
+        inputs = render_manifest.build_inputs(conn, 1)
+        inputs.pop("transcript_sha256")
+        old = {**d1["render_manifest"], "inputs": inputs,
+               "input_hash": render_manifest.sha256_json(inputs)}
+        conn.execute(text("UPDATE clips SET render_manifest = :m WHERE id = 1"),
+                     {"m": render_manifest.canonical_json(old)})
+    assert api.get("/api/v1/clips/1").json()["needs_rerender"] is False
+
+
 def test_render_writes_custom_subtitle_xy_position_to_ass(api, setup_stream, home):
     db, _ = setup_stream
     patch = api.patch(
