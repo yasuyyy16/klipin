@@ -6,6 +6,9 @@
 - Non-overlap (BR-005): urut skor turun; kandidat ditolak bila tumpang tindih > 5 detik dengan
   kandidat terpilih atau Klip `auto` yang dipertahankan (sudah direview).
 - Jumlah (BR-006): min(20, maks(3, ceil(durasi_jam × 5))), hanya skor ≥ ambang (default 40).
+- Ambang LLM (BR-006, keputusan #83): jendela yang sudah dinilai LLM wajib Skor LLM ≥
+  `llm_min` (default 50), agar Sinyal Audio yang keras tidak menyelamatkan momen yang dinilai
+  tidak layak. Jendela tanpa nilai LLM (LLM gagal, skor parsial) tidak terkena aturan ini.
 """
 
 import math
@@ -26,6 +29,7 @@ class Scored:
     suggested_start_s: float | None = None
     suggested_end_s: float | None = None
     payload: object = None  # data tambahan (sinyal, kategori, judul) untuk pembuat Klip
+    llm_score: int | None = None  # None = belum/tidak dinilai LLM
 
 
 @dataclass(frozen=True)
@@ -78,7 +82,7 @@ def overlap(a: tuple[int, int], b: tuple[int, int]) -> int:
 
 
 def select(scored: Sequence[Scored], bounds: tuple[int, int], duration_ms: int, threshold: int,
-           occupied: Sequence[tuple[int, int]] = ()) -> list[Candidate]:
+           occupied: Sequence[tuple[int, int]] = (), llm_min: int | None = None) -> list[Candidate]:
     """Kandidat urut skor turun (seri: lebih awal dulu)."""
     taken: list[tuple[int, int]] = list(occupied)
     out: list[Candidate] = []
@@ -86,6 +90,8 @@ def select(scored: Sequence[Scored], bounds: tuple[int, int], duration_ms: int, 
     for s in sorted(scored, key=lambda s: (-s.score, s.window_start_ms)):
         if len(out) >= limit or s.score < threshold:
             break
+        if llm_min is not None and s.llm_score is not None and s.llm_score < llm_min:
+            continue
         rng = correct_range(s, bounds)
         if rng[1] - rng[0] < MIN_MS:  # stream lebih pendek dari 15 detik
             continue

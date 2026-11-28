@@ -180,6 +180,8 @@ def run(ctx: JobContext, *, judge_factory: Callable[[Engine], HighlightJudge] | 
             {"s": sid}).one()
         weights = Weights.from_setting(app_settings.value(conn, "score_weights"))
         threshold = int(app_settings.value(conn, "score_min_threshold", 40))
+        raw_llm_min = app_settings.value(conn, "score_llm_min", 50)  # JSON null = aturan mati
+        llm_min = None if raw_llm_min is None else int(raw_llm_min)
         bounds = (0, duration or 0) if phase == "preselect" else transcribed_range(conn, sid, duration or 0)
         windows = _load_windows(conn, sid)
 
@@ -263,10 +265,13 @@ def run(ctx: JobContext, *, judge_factory: Callable[[Engine], HighlightJudge] | 
             (sb - a) / 1000 if done and sb is not None else None,
             {"audio": au, "chat": ch, "llm": llm if done else None,
              "category": cat if done else None, "reason": reason if done else None,
-             "title": title if done else None}))
-    chosen = candidates.select(scored, bounds, bounds[1] - bounds[0], threshold, occupied)
+             "title": title if done else None},
+            llm_score=llm if done else None))
+    chosen = candidates.select(scored, bounds, bounds[1] - bounds[0], threshold, occupied,
+                               llm_min=llm_min)
     _replace_clips(ctx, chosen, preset, style, name)
-    ctx.log(f"{len(chosen)} Kandidat Klip (ambang skor {threshold})")
+    ctx.log(f"{len(chosen)} Kandidat Klip (ambang skor {threshold}"
+            + (f", Skor LLM min. {llm_min})" if llm_min is not None else ")"))
     ctx.progress(100, "Selesai")
     return len(chosen)
 

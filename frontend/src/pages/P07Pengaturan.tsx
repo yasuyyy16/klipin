@@ -421,6 +421,8 @@ function TabSkor({ s }: { s: Settings }) {
     llm: Math.round(s.score_weights.llm * 100),
   });
   const [threshold, setThreshold] = useState(s.score_min_threshold);
+  const [llmMin, setLlmMin] = useState<number | null>(s.score_llm_min);
+  const [lastLlmMin, setLastLlmMin] = useState(s.score_llm_min ?? 50);
   const [delayS, setDelayS] = useState(s.chat_delay_ms / 1000);
   const [words, setWords] = useState(s.chat_reaction_words);
   const [newWord, setNewWord] = useState("");
@@ -441,6 +443,7 @@ function TabSkor({ s }: { s: Settings }) {
         save({
           score_weights: { audio: weights.audio / 100, chat: weights.chat / 100, llm: weights.llm / 100 },
           score_min_threshold: threshold,
+          score_llm_min: llmMin,
           chat_delay_ms: Math.round(delayS * 1000),
           chat_reaction_words: words,
           kick_live_chat_enabled: kick,
@@ -466,6 +469,18 @@ function TabSkor({ s }: { s: Settings }) {
         <Field label="Ambang skor minimum" hint="Kandidat dengan skor di bawah ini tidak dibuat (0–100)." error={errors.score_min_threshold}>
           {(p) => <input {...p} type="number" min={0} max={100} className={inputClass} value={threshold} onChange={(e) => setThreshold(Number(e.target.value))} />}
         </Field>
+        <div className="space-y-2">
+          <label className="flex items-center gap-2 font-medium">
+            <input type="checkbox" checked={llmMin !== null}
+              onChange={(e) => setLlmMin(e.target.checked ? lastLlmMin : null)} />
+            Wajibkan Skor LLM minimum
+          </label>
+          <Field label="Skor LLM minimum" hint="Momen yang dinilai LLM di bawah ini tidak dijadikan kandidat, walau suaranya keras (0–100)." error={errors.score_llm_min}>
+            {(p) => <input {...p} type="number" min={0} max={100} className={inputClass} disabled={llmMin === null}
+              value={llmMin ?? lastLlmMin}
+              onChange={(e) => { setLastLlmMin(Number(e.target.value)); setLlmMin(Number(e.target.value)); }} />}
+          </Field>
+        </div>
         <Field label="Jeda Chat (detik)" hint="Chat biasanya bereaksi beberapa detik setelah momen (0–30)." error={errors.chat_delay_ms}>
           {(p) => <input {...p} type="number" min={0} max={30} step={0.5} className={inputClass} value={delayS} onChange={(e) => setDelayS(Number(e.target.value))} />}
         </Field>

@@ -1,5 +1,5 @@
 # Spesifikasi API: Klipin
-> Versi 1.11 · 2026-11-28 · Status: Draf · Dokumen terkait: 02-requirements.md, 03-user-flow.md, 04-arsitektur.md, 05-database.md, 07-integrasi.md
+> Versi 1.12 · 2026-11-28 · Status: Draf · Dokumen terkait: 02-requirements.md, 03-user-flow.md, 04-arsitektur.md, 05-database.md, 07-integrasi.md
 
 API ini hanya dipakai oleh Web UI Klipin sendiri (React SPA) di komputer yang sama. API tidak dirancang untuk publik.
 
@@ -367,7 +367,7 @@ Untuk `language = id` (`mode = sentence`), `words` kosong dan setiap baris punya
 ```json
 {
   "score_weights": { "audio": 0.3, "chat": 0.2, "llm": 0.5 },
-  "score_min_threshold": 40, "chat_delay_ms": 8000, "chat_reaction_words": ["wkwk", "kekw"],
+  "score_min_threshold": 40, "score_llm_min": 50, "chat_delay_ms": 8000, "chat_reaction_words": ["wkwk", "kekw"],
   "live_segment_seconds": 10, "live_block_minutes": 5, "live_last_n_default_s": 60,
   "max_heavy_jobs": 1, "confirm_usage_over_min": 30, "max_audio_minutes_per_job": 600,
   "transcriber_provider": "deepgram", "llm_provider": "anthropic",
@@ -537,7 +537,7 @@ Keputusan yang diambil saat implementasi karena spesifikasi belum merinci; nomor
 - **K-3** Koneksi SSE ke-6 ditolak `429` dengan kode baru `TOO_MANY_CONNECTIONS` (belum ada di tabel error 06-api.md §1) _(kode: `api/routes/events.py`)_
 - **K-6** Respons Job memuat `stream_title` (untuk kolom "Objek" P-06); event SSE `job.updated` memuat `started_at`/`finished_at` _(kode: `api/routes/jobs.py`, `api/routes/events.py`)_
 - **K-7** `GET /system/health` = cek `klipin doctor` tanpa cek port (port dipakai server itu sendiri); respons `{ok, checks[], home, backup_dir}` _(kode: `api/routes/system.py`)_
-- **K-9** Validasi PATCH /settings untuk kunci yang tidak punya aturan di 02-requirements.md §3: `score_min_threshold` 0–100, `live_last_n_default_s` 15–180, enum penyedia, `default_subtitle_style` harus ada di DB, kunci asing ditolak _(kode: `api/schemas/settings.py`)_
+- **K-9** Validasi PATCH /settings untuk kunci yang tidak punya aturan di 02-requirements.md §3: `score_min_threshold` 0–100, `score_llm_min` 0–100 atau `null` (K-83), `live_last_n_default_s` 15–180, enum penyedia, `default_subtitle_style` harus ada di DB, kunci asing ditolak _(kode: `api/schemas/settings.py`)_
 - **K-13** Bentuk respons `GET /streams` (tidak dirinci di 06-api.md): item = `id, title, platform, source_type, status, duration_ms, error_message, created_at, channel_id, channel{id,name}, storage, clip_counts`; `clip_counts` memuat keenam status Klip. Detail menambah `source_url`, `detected_language`, `has_chat`, `suggested_layout_preset`, `active_jobs` (+ `stage`, `awaiting_confirmation`). `POST /streams` 201 memakai item yang sama untuk `stream` _(kode: `api/schemas/streams.py`)_
 - **K-14** Nilai `fields` error dikirim sebagai string (`required_bytes`, `free_bytes`, `existing_stream_id`), mengikuti tipe `fields` yang ada. Pesan duplikat: "Video ini sudah pernah diimpor." (tidak ada di 08-ui-ux §7). Timeout inspect 10 dtk → 502 `UPSTREAM_ERROR` "yt-dlp tidak menjawab dalam 10 detik. Coba lagi." _(kode: `streams.py`)_
 - **K-25** FR-022: `transcribe` ditahan bila durasi > ambang konfirmasi **atau** > `max_audio_minutes_per_job` (batas berlaku walau konfirmasi mati); durasi tak diketahui → tidak ditahan. Perkiraan jendela LLM = round(jam × 120) (batas BR-003; cocok dengan contoh 06-api 2 j 10 m → 260), minimal 1. `usage_estimate` menambah `duration_ms`, `max_audio_ms`, `over_limit` (usul tambah ke 06-api.md). Rentang konfirmasi disimpan di `checkpoint.range` (bukan `scope_*`) agar Job tetap dianggap seluruh stream dan lanjut ke `score_highlights`; validasi: di dalam durasi, selesai > mulai, panjang ≤ batas. Konfirmasi tanpa rentang saat melebihi batas → 409. Setelah unduh, `duration_ms` diperbarui dari FFprobe file asli. GET /settings memuat `pricing_links`. P-04 menampilkan banner + dialog konfirmasi yang sama dengan P-06 _(kode: `usage.py`, `jobs.confirm_job`, `pipeline.on_success`, `handlers/download.py`, `components/UsageConfirmDialog.tsx`)_
@@ -559,6 +559,7 @@ Keputusan yang diambil saat implementasi karena spesifikasi belum merinci; nomor
 ## Riwayat Perubahan
 | Versi | Tanggal | Perubahan |
 |---|---|---|
+| 1.12 | 2026-11-28 | Pengaturan `score_llm_min` di GET/PATCH /settings (keputusan #83) |
 | 1.11 | 2026-11-28 | `upload-dialog`: `clip.duration_ms` dari Manifest Render, termasuk intro/outro (keputusan #79) |
 | 1.10 | 2026-11-27 | `PUT /clips/{id}/edit` menerima `speed`/`transition` per potongan dan `texts`; rincian Klip memuat `texts`; endpoint gambar mini `GET /media/assets/{id}/frame` & `GET /assets/{id}/waveform` (keputusan #74–#78) |
 | 1.9 | 2026-11-27 | BR-004 dilonggarkan: hasil Klip 15 detik–3 menit, bahan ≤ 10 menit (keputusan #71); `untranscribed_ms`, `too_long` |

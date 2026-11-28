@@ -88,3 +88,15 @@ def test_br005_overlap_keeps_higher_and_respects_reviewed():
     # rentang Klip yang sudah direview ikut dihindari
     chosen = c.select([a, d], (0, HOUR), HOUR, 40, occupied=[(0, 50_000)])
     assert [x.source.score for x in chosen] == [70]
+
+
+def test_br006_llm_min_skips_low_llm_score_but_not_unjudged():
+    """Keputusan #83: Sinyal Audio keras tidak menyelamatkan momen yang dinilai LLM rendah."""
+    loud_bad = c.Scored(0, 60_000, 90, False, llm_score=20)
+    good = c.Scored(120_000, 180_000, 70, False, llm_score=72)
+    unjudged = c.Scored(240_000, 300_000, 60, True)  # LLM gagal: tidak terkena aturan
+    chosen = c.select([loud_bad, good, unjudged], (0, HOUR), HOUR, 40, llm_min=50)
+    assert [x.source.score for x in chosen] == [70, 60]
+    # aturan mati (None) = perilaku lama
+    chosen = c.select([loud_bad, good, unjudged], (0, HOUR), HOUR, 40, llm_min=None)
+    assert [x.source.score for x in chosen] == [90, 70, 60]

@@ -12,8 +12,9 @@ from klipin.db.models import Setting, SubtitleStyle, utcnow
 from klipin.providers.connection import list_llm_models
 
 router = APIRouter(prefix="/api/v1/settings", tags=["settings"])
-# Kunci yang boleh JSON null: confirm_usage_over_min null = konfirmasi pemakaian mati (FR-022).
-NULLABLE = {"confirm_usage_over_min", "llm_base_url"}
+# Kunci yang boleh JSON null: confirm_usage_over_min null = konfirmasi pemakaian mati (FR-022);
+# score_llm_min null = ambang Skor LLM mati (BR-006, keputusan #83).
+NULLABLE = {"confirm_usage_over_min", "llm_base_url", "score_llm_min"}
 
 
 @router.get("")
@@ -21,6 +22,7 @@ def get_settings(db: DbSession) -> dict:
     data = app_settings.load_all(db)
     data.setdefault("llm_base_url", None)
     data.setdefault("transcribe_mode", "candidates")
+    data.setdefault("score_llm_min", 50)
     data["output_dir"] = str(app_settings.output_dir(get_config().klipin_home, data["output_dir"]))
     data["secrets"] = secrets.summary()
     data["storage"] = {"keyring_available": secrets.keyring_available()}

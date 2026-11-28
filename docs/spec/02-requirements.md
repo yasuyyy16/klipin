@@ -1,5 +1,5 @@
 # Spesifikasi Kebutuhan: Klipin
-> Versi 1.9 · 2026-11-27 · Status: Draf · Dokumen terkait: 01-prd.md, 07-integrasi.md
+> Versi 1.10 · 2026-11-28 · Status: Draf · Dokumen terkait: 01-prd.md, 07-integrasi.md
 
 ## 1. Kebutuhan Fungsional
 Semua FR dijalankan oleh peran **Pengguna** (satu-satunya peran). Istilah mengikuti Kamus Istilah di 01-prd.md.
@@ -301,7 +301,7 @@ Semua FR dijalankan oleh peran **Pengguna** (satu-satunya peran). Istilah mengik
 | BR-003 | Pra-seleksi LLM: hanya jendela 60 detik (geser 30 detik) dengan (0,6 × Audio + 0,4 × Chat) di persentil ≥ 80, ditambah sampel acak 5% jendela lain, maks. 120 jendela per jam stream, yang dikirim ke LLM | FR-011 |
 | BR-004 | Durasi **hasil** Klip (setelah potongan & kecepatan, FR-029) 15 detik–3 menit dan **rentang video sumber** (awal paling kecil s.d. akhir paling besar, apa pun urutan potongannya) ≤ 10 menit. Kandidat `origin = auto` tetap 15–90 detik; rentang di luar itu dikoreksi otomatis. Klip lain wajib memenuhi batas sebelum `approved`; selagi `candidate`/`rejected` hasil boleh melebihi 3 menit. Intro & outro (FR-028) menambah durasi file di luar batas ini | FR-004, FR-011, FR-012, FR-014, FR-015, FR-029 |
 | BR-005 | Kandidat Klip `origin = auto` dalam satu Stream Sumber tidak boleh tumpang tindih > 5 detik; jika bentrok, yang skornya lebih tinggi dipertahankan | FR-012 |
-| BR-006 | Jumlah Kandidat Klip `origin = auto` = min(20, maks(3, ceil(durasi_jam × 5))), hanya jendela dengan Skor Highlight ≥ 40 | FR-012 |
+| BR-006 | Jumlah Kandidat Klip `origin = auto` = min(20, maks(3, ceil(durasi_jam × 5))), hanya jendela dengan Skor Highlight ≥ 40 dan, bila jendela sudah dinilai LLM, Skor LLM ≥ `score_llm_min` (default 50, `null` = aturan mati; K-83) | FR-012 |
 | BR-007 | Hanya Klip `approved` (atau `render_failed`) yang boleh dirender; hanya Klip `rendered` yang boleh diunggah, baik manual maupun otomatis | FR-018, FR-020, FR-025 |
 | BR-008 | Subtitle terjemahan (`subtitle_language = id` pada stream non-Indonesia) selalu mode `sentence` memakai timestamp baris asli; mode `word_highlight` hanya untuk bahasa asli | FR-016, FR-017 |
 | BR-009 | Satu Klip hanya boleh punya satu Unggahan aktif/berhasil (`pending`, `uploading`, `uploaded`) per Platform Tujuan, apa pun Mode Unggah-nya; unggah ulang hanya jika Unggahan sebelumnya `failed` atau Unggahan manual `pending` dibatalkan | FR-020, FR-025, FR-026 |
@@ -368,7 +368,7 @@ Semua FR dijalankan oleh peran **Pengguna** (satu-satunya peran). Istilah mengik
 | F-14 Manajemen penyimpanan | — | FR-024 |
 | F-15 Pemantauan Job | US-015 | FR-023 |
 
-## Keputusan implementasi (disetujui pemilik 2026-11-21)
+## Keputusan implementasi (disetujui pemilik 2026-11-21 & 2026-11-28)
 Keputusan yang diambil saat implementasi karena spesifikasi belum merinci; nomor K-xx sama dengan riwayat di `docs/CATATAN-SESI.md`.
 
 - **K-30** (angka dikalibrasi ulang di T-062) Sinyal Audio: loudness = RMS dBFS per detik dari PCM mono 8 kHz (FFmpeg pipe, lantai −100 dB untuk hening digital; dipilih alih-alih `ebur128`/`astats` karena lebih sederhana & bisa dibatalkan). Satuan = simpangan baku loudness seluruh stream (min. 1 dB). Pemetaan kenaikan terhadap rata-rata 60 dtk sebelumnya: ≤ 1σ → 0, 2σ → 0,8, ≥ 2,25σ → 1 (tanpa ambang 1σ, fluktuasi wajar audio tenang sudah ±0,4 sehingga melanggar "jendela tenang < 0,3"). Sinyal jendela = maksimum per detik. Video tanpa audio → array kosong (sinyal 0) _(kode: `highlight/audio_signal.py`)_
@@ -377,6 +377,7 @@ Keputusan yang diambil saat implementasi karena spesifikasi belum merinci; nomor
 - **K-34** `score_highlights`: rentang jendela = `checkpoint.range` Job `transcribe` seluruh stream terakhir yang sukses (FR-022); bila `highlight_windows` sudah ada (rescore/coba ulang) sinyal & pra-seleksi tersimpan dipakai ulang tanpa dekode audio — perubahan Jeda Chat/kata reaksi baru berlaku pada stream yang dianalisis ulang dari awal. LLM hanya untuk jendela terpilih yang belum `done` (`invalid`/`failed` dicoba lagi saat rescore). Konteks transkrip = jendela ±15 dtk (≈ 90 dtk), waktu relatif awal jendela (bisa negatif). Koreksi BR-004: saran LLM dijepit ke jendela, < 15 dtk diperpanjang simetris lalu digeser masuk ke jendela, > 90 dtk dipendekkan di tengah. BR-005 juga menghindari Klip `auto` yang sudah direview (approved/rejected/rendering/rendered/render_failed); kuota BR-006 hanya untuk kandidat baru. Judul tanpa LLM: `"{Kanal atau judul stream} - mm:ss"` (h:mm:ss bila ≥ 1 jam); gaya subtitle = `default_subtitle_style`. Rescore: stream `ready` → `processing` → `ready`. `FakeJudge` menyarankan seluruh jendela _(kode: `highlight/candidates.py`, `worker/handlers/score_highlights.py`, `streams.rescore`)_
 
 - **K-68** (disetujui pemilik 2026-11-27) `score_highlights` pada mode transkripsi kandidat dulu (checkpoint Job `transcribe` seluruh stream terakhir berisi `ranges`, keputusan #60): Kandidat Klip `auto` hanya dipilih dari jendela dengan `llm_status = done`, agar skor parsial jendela yang tidak dinilai tidak mengungguli jendela yang dinilai LLM. Jumlah kandidat boleh lebih sedikit dari batas BR-006. Bila tidak ada satu pun jendela yang berhasil dinilai, semua jendela dipakai dengan skor parsial (BR-002). Mode `full` tidak berubah. _(kode: `worker/handlers/score_highlights.py`)_
+- **K-83** (disetujui pemilik 2026-11-28, kalibrasi T-062) Ambang Skor LLM: jendela yang sudah dinilai LLM (`llm_status = done`) hanya boleh menjadi Kandidat Klip bila Skor LLM ≥ pengaturan `score_llm_min` (default 50, 0–100, JSON `null` = aturan mati), sehingga Sinyal Audio yang keras tidak meloloskan momen yang dinilai LLM tidak layak. Jendela tanpa nilai LLM (LLM gagal, skor parsial) tidak terkena aturan ini. Bila semua jendela berskor LLM di bawah ambang, stream bisa tanpa Kandidat. Data kalibrasi (review Set Evaluasi #9–#13, penilai Claude atas permintaan pemilik): 33 Kandidat → 12, presisi 36% → 92% (11/12), 1 Klip layak terbuang (Skor LLM 48); ambang dikalibrasi pada data yang sama dengan penilaiannya _(kode: `highlight/candidates.py`, `worker/handlers/score_highlights.py`; migrasi `0010`)_
 
 ## Asumsi & Pertanyaan Terbuka
 - [ASUMSI] Bobot skor default (30/20/50), ambang skor 40, dan rumus jumlah kandidat (BR-006) adalah titik awal; dikalibrasi setelah uji dengan 3–5 stream nyata.
@@ -391,6 +392,7 @@ Keputusan yang diambil saat implementasi karena spesifikasi belum merinci; nomor
 ## Riwayat Perubahan
 | Versi | Tanggal | Perubahan |
 |---|---|---|
+| 1.10 | 2026-11-28 | BR-006: ambang Skor LLM `score_llm_min` (default 50) untuk jendela yang dinilai LLM (keputusan #83, K-83) |
 | 1.9 | 2026-11-27 | FR-029: susun ulang potongan, kecepatan, transisi fade, teks bebas; BR-004 dari durasi hasil & batas sumber; tambah K-74–K-78 (keputusan #74–#78) |
 | 1.8 | 2026-11-27 | BR-004 dilonggarkan: hasil Klip 15 detik–3 menit, bahan ≤ 10 menit (keputusan #71); tambah K-71 |
 | 1.7 | 2026-11-27 | Tambah FR-029 Editor timeline; BR-004 diperjelas untuk video yang dipotong (keputusan #70) |

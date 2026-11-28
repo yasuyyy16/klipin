@@ -20,7 +20,7 @@ Terakhir diperbarui: 2026-11-28, setelah pemindahan folder ke `D:\web klipin`, `
 Keputusan baru dicatat di sini dengan status **Menunggu** (jangan diubah tanpa bertanya).
 Setelah pemilik menyetujui, isinya dipindah ke dokumen spesifikasi terkait (bagian
 "Keputusan implementasi", versi naik + baris Riwayat Perubahan) dan baris di sini tinggal
-indeks. Per 2026-11-28 keputusan #1–#82 sudah disetujui; nomor berikutnya: #83.
+indeks. Per 2026-11-28 keputusan #1–#83 sudah disetujui; nomor berikutnya: #84.
 
 | # | Ringkas | Status |
 |---|---|---|
@@ -106,6 +106,7 @@ indeks. Per 2026-11-28 keputusan #1–#82 sudah disetujui; nomor berikutnya: #83
 | 80 | Manifest Render memuat `inputs.transcript_sha256`; manifest lama dibandingkan tanpa kunci itu | Disetujui pemilik 2026-11-28, isi di `05-database.md v1.11` (K-80) |
 | 81 | Alat evaluasi T-061/T-062 `klipin eval` (transcribe, reference, score, report) | Disetujui pemilik 2026-11-28, isi di `09-testing.md v1.6` (K-81) |
 | 82 | Halaman Web UI dimuat per chunk (`React.lazy`), bundle awal 1,06 MB → 157 KB | Disetujui pemilik 2026-11-28, isi di `04-arsitektur.md v1.13` (K-82) |
+| 83 | Ambang Skor LLM Kandidat Klip `score_llm_min` (default 50, `null` = mati, migrasi `0010`) | Disetujui pemilik 2026-11-28, isi di `02-requirements.md v1.10` (K-83), `05-database.md v1.12`, `06-api.md v1.12` |
 
 ## Sengaja ditunda ke task tertentu
 

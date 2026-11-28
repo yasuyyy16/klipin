@@ -132,6 +132,8 @@ def test_candidates_first_prefers_llm_judged_windows(db, monkeypatch, llm_availa
     monkeypatch.setattr(sh, "get_judge", factory)
     with db.begin() as conn:
         create_job(conn, "score_highlights", 1, checkpoint=json.dumps({"phase": "preselect"}))
+        # yang diuji di sini aturan #68, jadi ambang Skor LLM (#83) dimatikan dulu
+        conn.execute(text("UPDATE settings SET value = 'null' WHERE key = 'score_llm_min'"))
     run_job(claim(db, heavy=True))
     with db.begin() as conn:  # Job transcribe buatan pipeline (checkpoint `ranges`) dianggap sukses
         conn.execute(text("UPDATE jobs SET status = 'succeeded' WHERE job_type = 'transcribe'"))
@@ -143,6 +145,13 @@ def test_candidates_first_prefers_llm_judged_windows(db, monkeypatch, llm_availa
         assert all(c.score_llm is not None and c.category for c in result)
     else:  # LLM gagal → tetap ada Klip dari Sinyal Audio + Chat
         assert all(c.score_partial == 1 for c in result)
+
+    # #83: dengan ambang Skor LLM 50, jendela yang dinilai 20 tidak jadi kandidat; bila LLM
+    # gagal total, Klip parsial tetap dibuat karena aturan hanya berlaku untuk jendela berskor LLM
+    with db.begin() as conn:
+        conn.execute(text("UPDATE settings SET value = '50' WHERE key = 'score_llm_min'"))
+    assert run_score(db)[0] == "succeeded"
+    assert (clips(db) == []) is llm_available
 
 
 def test_channel_default_preset_used(db, fake):

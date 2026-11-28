@@ -3,7 +3,7 @@
 import pytest
 
 EXPECTED_KEYS = {
-    "score_weights", "score_min_threshold", "chat_delay_ms", "chat_reaction_words",
+    "score_weights", "score_min_threshold", "score_llm_min", "chat_delay_ms", "chat_reaction_words",
     "live_segment_seconds", "live_block_minutes", "live_last_n_default_s", "max_heavy_jobs",
     "confirm_usage_over_min", "max_audio_minutes_per_job", "transcriber_provider", "transcribe_mode",
     "llm_provider", "llm_base_url", "llm_models", "kick_live_chat_enabled", "upload_default_mode",
@@ -83,6 +83,7 @@ def test_rule_messages(api, payload, field, message):
     {"secrets": {}},            # bagian baca-saja
     {"kunci_asing": 1},
     {"score_min_threshold": None},
+    {"score_llm_min": 101},
 ])
 def test_invalid_patch_rejected(api, payload):
     assert error(api.patch("/api/v1/settings", json=payload))["code"] == "VALIDATION_ERROR"
@@ -157,3 +158,10 @@ def test_get_llm_models_fake_and_real_dispatch(api, monkeypatch):
         assert seen["base_url"] == "http://localhost:20128/v1"
     finally:
         get_config.cache_clear()
+
+
+def test_score_llm_min_default_null_and_value(api):
+    """BR-006 (keputusan #83): default 50, JSON null mematikan aturan, nilai disimpan."""
+    assert api.get("/api/v1/settings").json()["score_llm_min"] == 50
+    assert api.patch("/api/v1/settings", json={"score_llm_min": None}).json()["score_llm_min"] is None
+    assert api.patch("/api/v1/settings", json={"score_llm_min": 60}).json()["score_llm_min"] == 60

@@ -42,6 +42,7 @@ class SettingsPatchRequest(BaseModel):
 
     score_weights: Annotated[ScoreWeights, AfterValidator(_weights_total)] | None = None
     score_min_threshold: int | None = Field(None, ge=0, le=100)
+    score_llm_min: int | None = Field(None, ge=0, le=100)
     chat_delay_ms: int | None = None
     chat_reaction_words: list[Word] | None = Field(None, max_length=200)
     live_segment_seconds: int | None = Field(None, ge=1)

@@ -113,7 +113,9 @@ def test_light_mode_end_to_end_pipeline_preview_render_and_storage_cleanup(
 ):
     secrets.set_secret("transcriber_api_key", "kunci-uji")
     secrets.set_secret("llm_api_key", "kunci-llm")
-    assert api.patch("/api/v1/settings", json={"score_min_threshold": 0}).status_code == 200
+    # pastikan ada kandidat: ambang skor & ambang Skor LLM (#83) dimatikan
+    assert api.patch("/api/v1/settings",
+                     json={"score_min_threshold": 0, "score_llm_min": None}).status_code == 200
 
     create = api.post(
         "/api/v1/streams",

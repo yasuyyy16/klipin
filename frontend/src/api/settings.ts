@@ -8,6 +8,8 @@ export type SettingsPlatform = "youtube" | "tiktok" | "instagram" | "facebook";
 export interface Settings {
   score_weights: { audio: number; chat: number; llm: number };
   score_min_threshold: number;
+  /** Skor LLM minimum Kandidat Klip yang sudah dinilai LLM; null = aturan mati (BR-006, #83). */
+  score_llm_min: number | null;
   chat_delay_ms: number;
   chat_reaction_words: string[];
   live_segment_seconds: number;
