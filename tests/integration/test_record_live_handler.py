@@ -381,7 +381,8 @@ def test_cancel_running_record_live_acts_as_stop(api, engine, home, live_server,
         cancel_resp = api.post(f"/api/v1/jobs/{job_id}/cancel")
         assert cancel_resp.status_code == 200
 
-        t.join(timeout=15.0)
+        # longgar: concat FFmpeg bisa > 15 dtk saat seluruh suite berjalan bersamaan
+        t.join(timeout=60.0)
     finally:
         stop_worker.set()
         t.join(timeout=2)
