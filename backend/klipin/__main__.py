@@ -1,4 +1,4 @@
-"""CLI `klipin`: start | api | worker | doctor | update-ytdlp | qa-sheet."""
+"""CLI `klipin`: start | api | worker | doctor | update-ytdlp | qa-sheet | eval."""
 
 import argparse
 import socket
@@ -138,6 +138,77 @@ def cmd_qa_sheet(args: argparse.Namespace) -> int:
     return 0
 
 
+def cmd_eval(args: argparse.Namespace) -> int:
+    """T-061/T-062 (09-testing.md §4.2): potong & transkripsi A/B, acuan, skor, laporan."""
+    import os
+
+    from klipin import evaluation as ev
+    from klipin import secrets
+    from klipin.config import get_config
+    from klipin.db.backup import prepare_database
+    from klipin.db.session import make_engine
+    from klipin.providers.transcriber import TranscriberError
+
+    cfg = get_config()
+    home = cfg.klipin_home
+    eng = make_engine(home)
+    try:
+        prepare_database(eng, home)
+        if args.eval_command == "transcribe":
+            fake = cfg.klipin_providers == "fake"
+            if not fake and not args.ya:
+                print("Perintah ini memanggil API transkripsi berbayar (10 menit audio). "
+                      "Ulangi dengan --ya untuk melanjutkan.", file=sys.stderr)
+                return 1
+            key = os.environ.get(args.key_env) if args.key_env else secrets.get_secret(
+                "transcriber_api_key")
+            if not key and fake:
+                key = "fake-key"
+            if not key:
+                print("API key belum ada. Isi di Pengaturan atau pakai --key-env NAMA_VARIABEL.",
+                      file=sys.stderr)
+                return 1
+            out = ev.run_provider(eng, home, args.stream_id, args.start_ms, args.provider, key)
+            print(f"Hasil {args.provider}: {out}")
+        elif args.eval_command == "reference":
+            folder = ev.eval_dir(home, args.stream_id, args.start_ms)
+            target = folder / "reference.txt"
+            if target.exists() and not args.timpa:
+                print(f"Transkrip acuan sudah ada: {target} (pakai --timpa untuk menulis ulang)",
+                      file=sys.stderr)
+                return 1
+            src = folder / f"{args.source}.json"
+            if not src.is_file():
+                print(f"Hasil {args.source} belum ada: {src}", file=sys.stderr)
+                return 1
+            import json
+
+            target.write_text(ev.reference_draft(json.loads(src.read_text(encoding="utf-8"))),
+                              encoding="utf-8")
+            print(f"Draf transkrip acuan: {target}\nKoreksi berkas ini sesuai audio, lalu "
+                  "jalankan `klipin eval score`.")
+        elif args.eval_command == "score":
+            result = ev.score(home, args.stream_id, args.start_ms)
+            for provider, r in result["providers"].items():
+                print(f"{provider}: kata perlu diedit {r['edit_pct']}%, "
+                      f"pembicara benar {r['speaker_accuracy_pct']}%, "
+                      f"bahasa {r['language_detected']} ({r['language_ok']}), "
+                      f"{r['elapsed_s']} dtk")
+        else:
+            report = ev.build_report(eng, home, args.stream_ids)
+            folder = home / "eval"
+            folder.mkdir(parents=True, exist_ok=True)
+            target = folder / f"laporan-{time.strftime('%Y%m%d-%H%M%S')}.md"
+            target.write_text(report, encoding="utf-8")
+            print(f"Laporan: {target}")
+    except (ev.EvalError, TranscriberError) as exc:
+        print(str(exc), file=sys.stderr)
+        return 1
+    finally:
+        eng.dispose()
+    return 0
+
+
 def build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(prog="klipin", description="Klipin: livestream ke klip 9:16")
     sub = parser.add_subparsers(dest="command", required=True, metavar="PERINTAH")
@@ -151,6 +222,31 @@ def build_parser() -> argparse.ArgumentParser:
     qa = sub.add_parser("qa-sheet", help="buat kontak sheet & pratinjau 360x640 Klip rendered")
     qa.add_argument("clip_id", type=int, help="ID Klip yang sudah dirender")
     qa.set_defaults(func=cmd_qa_sheet)
+
+    ev = sub.add_parser("eval", help="evaluasi kualitas & A/B transkripsi (T-061, T-062)")
+    ev_sub = ev.add_subparsers(dest="eval_command", required=True, metavar="LANGKAH")
+
+    def _slice(p: argparse.ArgumentParser) -> None:
+        p.add_argument("stream_id", type=int, help="ID Stream Sumber")
+        p.add_argument("--start-ms", type=int, required=True,
+                       help="awal potongan 10 menit (milidetik dari awal stream)")
+
+    tr = ev_sub.add_parser("transcribe", help="potong 10 menit & transkripsi oleh satu penyedia")
+    _slice(tr)
+    tr.add_argument("--provider", required=True, choices=("deepgram", "assemblyai"))
+    tr.add_argument("--key-env", help="nama variabel lingkungan berisi API key penyedia ini "
+                    "(default: API key di Pengaturan)")
+    tr.add_argument("--ya", action="store_true", help="setujui pemanggilan API berbayar")
+    ref = ev_sub.add_parser("reference", help="buat draf transkrip acuan untuk dikoreksi")
+    _slice(ref)
+    ref.add_argument("--source", default="deepgram", choices=("deepgram", "assemblyai"),
+                     help="hasil penyedia yang dijadikan draf")
+    ref.add_argument("--timpa", action="store_true", help="tulis ulang acuan yang sudah ada")
+    sc = ev_sub.add_parser("score", help="bandingkan hasil penyedia dengan transkrip acuan")
+    _slice(sc)
+    rep = ev_sub.add_parser("report", help="laporan metrik T-062 + hasil A/B")
+    rep.add_argument("stream_ids", type=int, nargs="+", help="ID Stream Sumber Set Evaluasi")
+    ev.set_defaults(func=cmd_eval)
     return parser
 
 

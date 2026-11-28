@@ -4,12 +4,13 @@ Dibaca agent sebelum melanjutkan task di device mana pun. Riwayat percakapan dan
 tidak ikut ter-clone, jadi semua yang penting dicatat di sini. Spesifikasi di `docs/spec/`
 tetap sumber kebenaran; file ini hanya mencatat hal yang belum (atau tidak) masuk ke sana.
 
-Terakhir diperbarui: 2026-11-28, setelah pemindahan folder ke `D:\web klipin`, `duration_ms` dialog unggah (#79), dan transkrip di Manifest Render (#80).
+Terakhir diperbarui: 2026-11-28, setelah pemindahan folder ke `D:\web klipin`, `duration_ms` dialog unggah (#79), transkrip di Manifest Render (#80), dan alat evaluasi `klipin eval` (#81).
 
 ## Posisi kerja
 
 - Fase 0 (T-001–T-007), Fase 1 (T-008–T-020), Fase 2 MVP-1 (T-021–T-050, T-063), Fase 3 MVP-2 (T-051–T-056), serta T-057, T-058, T-059, dan T-060 (khusus Windows 11 + `README.md`; macOS ditunda atas persetujuan pemilik) selesai; Checkpoint 0, 1, 2, dan 3 lulus.
 - Sisa Fase 4 yang menunggu API nyata/Set Evaluasi/penilaian pemilik: **T-061** (A/B transkripsi nyata Deepgram vs AssemblyAI pada Set Evaluasi) dan **T-062** (evaluasi kualitas 09-testing.md §4.2 & pengukuran area aman subtitle).
+- Alat bantu T-061/T-062 siap (keputusan #81). Urutan per potongan: `klipin eval transcribe <stream> --start-ms N --provider deepgram --ya` (ulang untuk `assemblyai`, `--key-env` bila key-nya berbeda), `klipin eval reference <stream> --start-ms N`, koreksi `reference.txt`, `klipin eval score <stream> --start-ms N`; lalu `klipin eval report <id...>`. Masih menunggu Set Evaluasi + izin API berbayar dari pemilik.
 - Satu commit per task, format `T-0xx: ringkasan`. CI GitHub Actions (ubuntu + windows) wajib hijau.
 - Tes: `KLIPIN_PROVIDERS=fake uv run pytest` (496 tes setelah T-059); frontend `pnpm lint && pnpm build && pnpm test:e2e`.
 
@@ -18,7 +19,7 @@ Terakhir diperbarui: 2026-11-28, setelah pemindahan folder ke `D:\web klipin`, `
 Keputusan baru dicatat di sini dengan status **Menunggu** (jangan diubah tanpa bertanya).
 Setelah pemilik menyetujui, isinya dipindah ke dokumen spesifikasi terkait (bagian
 "Keputusan implementasi", versi naik + baris Riwayat Perubahan) dan baris di sini tinggal
-indeks. Per 2026-11-28 keputusan #1–#80 sudah disetujui; nomor berikutnya: #81.
+indeks. Per 2026-11-28 keputusan #1–#81 sudah disetujui; nomor berikutnya: #82.
 
 | # | Ringkas | Status |
 |---|---|---|
@@ -102,6 +103,7 @@ indeks. Per 2026-11-28 keputusan #1–#80 sudah disetujui; nomor berikutnya: #81
 | 78 | Transisi fade hitam/putih 500 ms antarpotongan, durasi tidak berubah | Disetujui pemilik 2026-11-27, isi di `02-requirements.md v1.9` (K-78), `08-ui-ux.md v1.8` |
 | 79 | `upload-dialog`: `clip.duration_ms` dari Manifest Render, termasuk intro/outro | Disetujui pemilik 2026-11-28, isi di `06-api.md v1.11` (K-79) |
 | 80 | Manifest Render memuat `inputs.transcript_sha256`; manifest lama dibandingkan tanpa kunci itu | Disetujui pemilik 2026-11-28, isi di `05-database.md v1.11` (K-80) |
+| 81 | Alat evaluasi T-061/T-062 `klipin eval` (transcribe, reference, score, report) | Disetujui pemilik 2026-11-28, isi di `09-testing.md v1.6` (K-81) |
 
 ## Sengaja ditunda ke task tertentu
 

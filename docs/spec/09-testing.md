@@ -1,5 +1,5 @@
 # Rencana Pengujian: Klipin
-> Versi 1.5 · 2026-11-27 · Status: Draf · Dokumen terkait: 02-requirements.md, 03-user-flow.md, 04-arsitektur.md, 05-database.md, 06-api.md, 07-integrasi.md, 08-ui-ux.md
+> Versi 1.6 · 2026-11-28 · Status: Draf · Dokumen terkait: 02-requirements.md, 03-user-flow.md, 04-arsitektur.md, 05-database.md, 06-api.md, 07-integrasi.md, 08-ui-ux.md
 
 ## 1. Strategi
 | Level | Yang diuji | Alat | Alasan |
@@ -146,6 +146,8 @@ Dijalankan dengan **Set Evaluasi** berisi 5 stream nyata milik Pengguna atau yan
 
 **A/B penyedia transkripsi (keputusan 07-integrasi.md INT-04):** potongan 10 menit dari tiap stream Set Evaluasi ditranskripsi oleh Deepgram dan AssemblyAI. Bandingkan: (a) persentase kata yang perlu diedit, (b) ketepatan label pembicara pada podcast, (c) akurasi deteksi bahasa, (d) waktu proses. Pemenang menjadi default `transcriber_provider`. Hasil dicatat di 07-integrasi.md (Riwayat Perubahan).
 
+**Alat bantu (K-81):** `klipin eval transcribe|reference|score` untuk A/B per potongan 10 menit dan `klipin eval report` untuk metrik di atas; berkas di `{KLIPIN_HOME}/eval/`.
+
 ## 5. Data Uji & Lingkungan
 | Data | Isi | Dipakai di |
 |---|---|---|
@@ -173,10 +175,11 @@ Lingkungan:
 - [ ] Smoke test "Tes koneksi" lulus untuk penyedia yang dipakai; jika mode otomatis termasuk rilis, satu unggahan private per platform berhasil.
 - [ ] `klipin doctor` hijau di Windows dan macOS.
 
-## Keputusan implementasi (disetujui pemilik 2026-11-22)
+## Keputusan implementasi (disetujui pemilik 2026-11-22 & 2026-11-28)
 Keputusan yang diambil saat implementasi karena spesifikasi belum merinci; nomor K-xx sama dengan riwayat di `docs/CATATAN-SESI.md`.
 
 - **K-53** Tes E2E Playwright: menambahkan `@playwright/test` (`1.65.1`) di `frontend/` dengan skrip runner `e2e/run_server.py` (memakai `KLIPIN_HOME` temporer, `KLIPIN_PROVIDERS=fake`, keyring in-memory, dan Worker + uvicorn dalam satu proses); `playwright.config.ts` mendeteksi Python venv lintas OS secara otomatis (dan mendukung `PLAYWRIGHT_CHANNEL` opsional untuk pengembangan lokal); menambahkan favicon SVG inline di `frontend/index.html` agar tidak muncul error konsol 404 `/favicon.ico` selama E2E; CI GitHub Actions memasang Chromium Playwright dan menjalankan `pnpm test:e2e` pada `ubuntu-latest` dan `windows-latest` _(kode: `frontend/playwright.config.ts`, `frontend/e2e/run_server.py`, `frontend/e2e/uf01_uf03_uf04.spec.ts`, `.github/workflows/ci.yml`, `frontend/index.html`)_
+- **K-81** Alat evaluasi T-061/T-062 `klipin eval` (`backend/klipin/evaluation.py`): `transcribe` memotong 10 menit audio (FLAC mono 16 kHz, sama dengan handler `transcribe`) ke `{KLIPIN_HOME}/eval/stream_{id}_{start_ms}/` lalu mengirimnya ke satu penyedia (API key dari Pengaturan atau variabel lingkungan `--key-env`; di luar `KLIPIN_PROVIDERS=fake` wajib `--ya`), menyimpan kata, label pembicara, bahasa, dan waktu proses. `reference` membuat draf transkrip acuan (`# bahasa: xx`, satu baris per giliran `[A] ...`) yang dikoreksi Pengguna; satu acuan dipakai bersama oleh kedua penyedia. `score`: kata dinormalkan (huruf kecil, tanpa tanda baca), Levenshtein per kata, % kata perlu diedit = (ganti + hapus + sisip) / kata acuan; label pembicara benar = persentase kata sejajar setelah pemetaan label penyedia ke acuan yang terbaik (hanya bila acuan punya ≥ 2 pembicara); bahasa benar = kode bahasa utama sama. `report` (Markdown): Kandidat relevan = 10 Kandidat otomatis teratas yang disetujui dibanding ditolak; Layout tepat = Klip Gaming/IRL disetujui tanpa Region Cam per Klip (default Kanal tidak dihitung koreksi); Akurasi subtitle = Kata Transkrip yang diganti/disembunyikan lewat `subtitle_overrides` pada ≤ 10 Klip disetujui berbahasa asli; kerja manual, penanda live, dan keterbacaan HP diisi manual. Disetujui pemilik 2026-11-28 _(tes: `tests/unit/test_evaluation.py`, `tests/integration/test_eval_cli.py`)_
 
 ## Asumsi & Pertanyaan Terbuka
 - [ASUMSI] Video fixture dibuat sendiri atau dari sumber berlisensi bebas, sehingga aman disimpan di repo; stream nyata Set Evaluasi tidak di-commit.
@@ -189,6 +192,7 @@ Keputusan yang diambil saat implementasi karena spesifikasi belum merinci; nomor
 ## Riwayat Perubahan
 | Versi | Tanggal | Perubahan |
 |---|---|---|
+| 1.6 | 2026-11-28 | Alat evaluasi `klipin eval` untuk §4.2 & A/B transkripsi (keputusan #81) |
 | 1.5 | 2026-11-27 | TC-028 mengikuti batas BR-004 baru (keputusan #71) |
 | 1.4 | 2026-11-22 | Keputusan implementasi disetujui pemilik (K-53: E2E Playwright & CI) serta catatan NFR-007 Windows 11 lulus (macOS ditunda) |
 | 1.3 | 2026-11-22 | Catat hasil pengukuran NFR-001 s.d. NFR-010 (T-059) |
