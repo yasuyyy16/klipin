@@ -9,7 +9,8 @@ Terakhir diperbarui: 2026-11-28, setelah pemindahan folder ke `D:\web klipin`, `
 ## Posisi kerja
 
 - Fase 0 (T-001–T-007), Fase 1 (T-008–T-020), Fase 2 MVP-1 (T-021–T-050, T-063), Fase 3 MVP-2 (T-051–T-056), serta T-057, T-058, T-059, dan T-060 (khusus Windows 11 + `README.md`; macOS ditunda atas persetujuan pemilik) selesai; Checkpoint 0, 1, 2, dan 3 lulus.
-- Sisa Fase 4 yang menunggu API nyata/Set Evaluasi/penilaian pemilik: **T-061** (A/B transkripsi nyata Deepgram vs AssemblyAI pada Set Evaluasi) dan **T-062** (evaluasi kualitas 09-testing.md §4.2 & pengukuran area aman subtitle).
+- T-061 selesai 2026-11-28 (hanya Deepgram, acuan Gemini; hasil di `07-integrasi.md v2.9`). Sisa Fase 4: **T-062** (evaluasi kualitas 09-testing.md §4.2 & pengukuran area aman subtitle), menunggu pemilik menyetujui/menolak Kandidat Klip di stream Set Evaluasi #9–#13.
+- Set Evaluasi (data asli, `D:\web klipin\data`): #9 gaming balap AndhikaTv (komentar Inggris, hanya 1 Kandidat), #10 gaming Roblox AUSTAR, #11 podcast Duo Bahlul, #12 IRL Niceguymo Blok M, #13 just chatting Jacksepticeye (Inggris). Potongan eval di `{KLIPIN_HOME}/eval/stream_{id}_1200000/`.
 - Alat bantu T-061/T-062 siap (keputusan #81). Urutan per potongan: `klipin eval transcribe <stream> --start-ms N --provider deepgram --ya` (ulang untuk `assemblyai`, `--key-env` bila key-nya berbeda), `klipin eval reference <stream> --start-ms N`, koreksi `reference.txt`, `klipin eval score <stream> --start-ms N`; lalu `klipin eval report <id...>`. Masih menunggu Set Evaluasi + izin API berbayar dari pemilik.
 - Satu commit per task, format `T-0xx: ringkasan`. CI GitHub Actions (ubuntu + windows) wajib hijau.
 - Tes: `KLIPIN_PROVIDERS=fake uv run pytest` (496 tes setelah T-059); frontend `pnpm lint && pnpm build && pnpm test:e2e`.
@@ -155,8 +156,8 @@ indeks. Per 2026-11-28 keputusan #1–#82 sudah disetujui; nomor berikutnya: #83
 
 ## Pertanyaan terbuka untuk pemilik proyek
 
-- Uji API berbayar sungguhan (Deepgram FLAC, `max_tokens` 300 LLM, label pembicara AssemblyAI
-  untuk `id`) **ditunda ke T-061** (keputusan pemilik 2026-11-21).
+- Uji API sungguhan Deepgram dijalankan di T-061 (2026-11-28); label pembicara AssemblyAI untuk `id`
+  tidak diuji karena AssemblyAI tidak tersedia.
 - Nama model `llm_models` diisi pemilik sendiri lewat P-07; sampai diisi, mode real memakai skor
   parsial (Audio + Chat).
 - Folder kerja: `.env` lokal di perangkat ini berisi `KLIPIN_HOME=D:\web klipin\data` dan

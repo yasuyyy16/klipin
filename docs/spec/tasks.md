@@ -167,8 +167,9 @@
 - [x] **T-060** Smoke test manual Windows 11 + macOS (`klipin doctor`, UF-01, UF-02, UF-03, UF-04 manual) dan README instalasi pengguna (prasyarat, langkah 04-arsitektur.md §8.3, runbook §8.5). _(NFR-007)_
   - Selesai jika: kedua OS lulus; README cukup untuk instalasi dari nol.
   - Catatan: Windows 11 (`klipin doctor` + suite E2E Chrome) & `README.md` selesai 2026-11-22; smoke test macOS ditunda karena tidak ada perangkat macOS (disetujui pemilik 2026-11-22).
-- [ ] **T-061** A/B penyedia transkripsi (Deepgram vs AssemblyAI) pada Set Evaluasi; tetapkan default `transcriber_provider`; catat hasil di 07-integrasi.md. _(FR-005)_
+- [x] **T-061** A/B penyedia transkripsi (Deepgram vs AssemblyAI) pada Set Evaluasi; tetapkan default `transcriber_provider`; catat hasil di 07-integrasi.md. _(FR-005)_
   - Selesai jika: keputusan & angka tercatat.
+  - Catatan: 2026-11-28 hanya Deepgram yang diukur (AssemblyAI tidak tersedia), terhadap acuan Gemini; default tetap Deepgram (disetujui pemilik). Hasil di `07-integrasi.md v2.9` INT-04.
 - [ ] **T-062** Evaluasi kualitas 09-testing.md §4.2 (relevansi kandidat, layout, akurasi subtitle, waktu kerja, penanda live); kalibrasi bobot/ambang default bila perlu. _(FR-006, FR-012, FR-016)_
   - Selesai jika: metrik tercatat; akurasi subtitle ≥ 80% (syarat rilis).
 

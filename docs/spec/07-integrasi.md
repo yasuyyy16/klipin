@@ -1,5 +1,5 @@
 # Integrasi Pihak Ketiga: Klipin
-> Versi 2.8 · 2026-11-27 · Status: Draf · Dokumen terkait: 01-prd.md, 02-requirements.md, 04-arsitektur.md, 05-database.md, 06-api.md
+> Versi 2.9 · 2026-11-28 · Status: Draf · Dokumen terkait: 01-prd.md, 02-requirements.md, 04-arsitektur.md, 05-database.md, 06-api.md
 
 Fakta tentang layanan pihak ketiga di dokumen ini dicek pada 2026-11-20 dan **bisa berubah**. Harga tidak ditulis; cek di situs penyedia. Setiap integrasi dibungkus adapter (ADR-003) agar mudah diganti.
 
@@ -67,6 +67,18 @@ INT-08 dan INT-09 tidak memakai jaringan, jadi detailnya ada di 04-arsitektur.md
 - **Alur (AssemblyAI, dicek 2026-11-21):** per chunk `POST https://api.assemblyai.com/v2/upload` (body biner) → `upload_url`; `POST /v2/transcript` dengan `speech_models: ["universal-2"]` (nama model wajib eksplisit; default akun baru adalah model lain yang daftar bahasanya belum memastikan `id`), `speaker_labels`, `punctuate`, `format_text`, dan `language_code` **atau** `language_detection: true` (keduanya tidak boleh digabung); `GET /v2/transcript/{id}` tiap 3 detik sampai `completed`/`error` (cek pembatalan tiap putaran, maks. 30 menit); lalu `DELETE /v2/transcript/{id}` (best effort; ikut menghapus file unggahan). Waktu kata/utterance dalam milidetik, pembicara `A`/`B`/…, bahasa mis. `en_us` (dinormalkan ke `en`). Body error `{"error": "..."}`; status transkrip `error` → chunk `failed`; 429 saat polling ditunggu sesuai `Retry-After`. Wilayah US (`api.assemblyai.com`); wilayah EU tidak dipakai. Tes koneksi: `GET /v2/transcript?limit=1`. Dukungan `speaker_labels` untuk `id` belum terkonfirmasi di dokumentasi.
 
 Pilihan final ditentukan dengan uji A/B pada 3 sampel stream (Indo gaming, Indo podcast, Inggris) di 09-testing.md. Adapter memungkinkan ganti penyedia di Pengaturan.
+
+**Hasil T-061 (2026-11-28):** A/B tidak dijalankan karena AssemblyAI tidak tersedia bagi pemilik; **default tetap Deepgram** (keputusan pemilik). Deepgram diukur pada potongan 10 menit (menit 20–30) dari 5 stream Set Evaluasi dengan `klipin eval`. Acuan = transkrip Gemini (agy-media, tier pro), **bukan koreksi manusia**, jadi angka di bawah adalah selisih Deepgram terhadap Gemini.
+
+| Potongan | Kata acuan | Kata perlu diedit | Label pembicara benar | Bahasa terdeteksi | Waktu proses |
+|---|---|---|---|---|---|
+| Gaming balap, komentar Inggris (#9) | 50 | 30,0% | — | `en` benar | 7,4 dtk |
+| Gaming Roblox Indonesia (#10) | 627 | 37,3% | — | `id` benar | 7,3 dtk |
+| Podcast Indonesia (#11) | 1.722 | 51,7% | 53,5% | `id` benar | 6,9 dtk |
+| IRL Indonesia (#12) | 2.055 | 57,1% | 60,3% | `id` benar | 9,1 dtk |
+| Just chatting Inggris (#13) | 2.004 | 7,8% | — | `en` benar | 5,4 dtk |
+
+Pada #11 dan #12 kesalahan didominasi kata hilang (629 dan 779 kata), merata di setiap menit; cek acak menunjukkan Deepgram melewatkan sahutan pendek dan ucapan bersahutan antar pembicara, sedangkan kalimat utama umumnya tertangkap. Diarization pada obrolan banyak orang lemah (Gemini mendengar 4 pembicara di #11, Deepgram 2). Dampak ke subtitle diukur terpisah di T-062 (kata yang diedit di Klip).
 
 - **Alur (Deepgram):**
   1. FFmpeg: ekstrak audio mono 16 kHz, Opus/FLAC, lalu potong per **10 menit** dengan tumpang tindih 2 detik → `transcription_chunks`.
@@ -290,6 +302,7 @@ Keputusan yang diambil saat implementasi karena spesifikasi belum merinci; nomor
 ## Riwayat Perubahan
 | Versi | Tanggal | Perubahan |
 |---|---|---|
+| 2.9 | 2026-11-28 | Hasil T-061: default tetap Deepgram (AssemblyAI tidak tersedia), angka Deepgram terhadap acuan Gemini pada 5 potongan Set Evaluasi |
 | 2.8 | 2026-11-27 | `translate_lines` dikirim per 20 baris agar Klip panjang tidak terpotong batas keluaran (keputusan #71) |
 | 2.7 | 2026-11-22 | Keputusan implementasi K-56: tambah adapter OpenAI-Compatible (`openai_compat` + `llm_base_url`) untuk proxy seperti 9Router & endpoint lokal |
 | 2.6 | 2026-11-22 | Keputusan implementasi K-55: tambah adapter Google Gemini API (AI Studio v1beta) untuk INT-05 dan tautan harga resmi |
