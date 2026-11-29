@@ -1,5 +1,5 @@
 # Roadmap & Milestone: Klipin
-> Versi 1.1 · 2026-11-22 · Status: Draf · Dokumen terkait: 01-prd.md, 02-requirements.md, 04-arsitektur.md, 07-integrasi.md, 09-testing.md
+> Versi 1.2 · 2026-11-29 · Status: Draf · Dokumen terkait: 01-prd.md, 02-requirements.md, 04-arsitektur.md, 07-integrasi.md, 09-testing.md
 
 Ukuran relatif: **S** ≈ 1–3 hari kerja, **M** ≈ 1–2 minggu, **L** ≈ 3–4 minggu untuk satu pengembang solo. Tanggal tidak ditetapkan karena belum diberikan Pengguna.
 
@@ -69,6 +69,18 @@ Alasan urutan:
 - [ ] Diuji manual di laptop acuan (Windows dan/atau macOS) dengan alur yang terdampak.
 - [ ] Dokumentasi diperbarui: dokumen spesifikasi terdampak (versi naik + Riwayat Perubahan) dan README instalasi bila ada prasyarat baru.
 
+## 5. Backlog dari Evaluasi Kualitas
+Metrik `09-testing.md` §4.2 yang di bawah target dicatat di sini (`09-testing.md` §6), bukan penghalang rilis pribadi.
+
+**Putaran 1 (2026-11-28/29), Set Evaluasi stream #9–#13.** Penilainya Claude atas permintaan Pengguna, dari transkrip dan frame, tanpa menonton.
+
+| Metrik | Hasil | Target | Temuan | Arah perbaikan |
+|---|---|---|---|---|
+| Kandidat relevan | 36% (12/33) | ≥ 50% | Pembukaan siaran, cek mic, dan obrolan tanpa klimaks lolos karena Sinyal Audio keras walau Skor LLM rendah | Sudah ditangani `score_llm_min` (K-83): 92% pada data yang sama. Ukur ulang di stream baru pada putaran 2 |
+| Layout tepat | 71% (5/7, penilaian visual) | ≥ 80% | Crop IRL bergeser ke latar (#107); benda yang dipamerkan di luar frame (#108); saran preset otomatis salah di 3 dari 5 stream; teks bawaan video terpotong di preset `podcast` (#99) | Perbaiki saran preset per kategori stream dan pelacakan subjek IRL |
+| Akurasi subtitle | ±82,6% kata subtitle benar (6 Klip, perkiraan mesin terhadap acuan Gemini) | ≥ 90% | Lewat syarat rilis ≥ 80%. Masalah terbesar kata yang tidak tertangkap: 25,7% kata acuan tidak muncul di subtitle (sahutan pendek, omongan bertumpuk) | Coba opsi/model Deepgram lain atau AssemblyAI pada audio Klip; pertimbangkan menambah kata di editor subtitle |
+| Kerja manual, penanda live, keterbacaan HP | Belum diukur | lihat §4.2 | Butuh stopwatch dan layar HP Pengguna | Diukur Pengguna pada putaran 2 |
+
 ## Asumsi & Pertanyaan Terbuka
 - [ASUMSI] Satu pengembang solo; ukuran relatif dihitung untuk itu dan belum termasuk waktu belajar teknologi baru.
 - [ASUMSI] Urutan platform otomatis v1.1: TikTok → Instagram → Facebook → YouTube.
@@ -79,5 +91,6 @@ Alasan urutan:
 ## Riwayat Perubahan
 | Versi | Tanggal | Perubahan |
 |---|---|---|
+| 1.2 | 2026-11-29 | TAMBAH: §5 Backlog dari Evaluasi Kualitas (hasil putaran 1, T-062) |
 | 1.1 | 2026-11-22 | UBAH: pysubs2, Manifest Render, QA kontak sheet |
 | 1.0 | 2026-11-20 | Draf awal |

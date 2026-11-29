@@ -4,16 +4,22 @@ Dibaca agent sebelum melanjutkan task di device mana pun. Riwayat percakapan dan
 tidak ikut ter-clone, jadi semua yang penting dicatat di sini. Spesifikasi di `docs/spec/`
 tetap sumber kebenaran; file ini hanya mencatat hal yang belum (atau tidak) masuk ke sana.
 
-Terakhir diperbarui: 2026-11-28, setelah pemindahan folder ke `D:\web klipin`, `duration_ms` dialog unggah (#79), transkrip di Manifest Render (#80), dan alat evaluasi `klipin eval` (#81).
+Terakhir diperbarui: 2026-11-29, setelah evaluasi kualitas putaran 1 (T-062) dijalankan; metrik di bawah target masuk `10-roadmap.md v1.2` §5.
 
 ## Posisi kerja
 
 - Fase 0 (T-001–T-007), Fase 1 (T-008–T-020), Fase 2 MVP-1 (T-021–T-050, T-063), Fase 3 MVP-2 (T-051–T-056), serta T-057, T-058, T-059, dan T-060 (khusus Windows 11 + `README.md`; macOS ditunda atas persetujuan pemilik) selesai; Checkpoint 0, 1, 2, dan 3 lulus.
-- T-061 selesai 2026-11-28 (hanya Deepgram, acuan Gemini; hasil di `07-integrasi.md v2.9`). Sisa Fase 4: **T-062** (evaluasi kualitas 09-testing.md §4.2 & pengukuran area aman subtitle), menunggu pemilik menyetujui/menolak Kandidat Klip di stream Set Evaluasi #9–#13.
+- T-061 selesai 2026-11-28 (hanya Deepgram, acuan Gemini; hasil di `07-integrasi.md v2.9`). Sisa Fase 4: **T-062**, belum dicentang.
+- T-062 putaran 1 (2026-11-28/29). Penilainya Claude atas permintaan pemilik, dari transkrip dan frame, tanpa menonton. Laporan lengkap: `{KLIPIN_HOME}/eval/laporan-20261128-172931.md`.
+  - Kandidat relevan 36% (12/33), di bawah target 50%. Ditangani #83: 92% pada data yang sama, belum diuji di stream baru.
+  - Layout tepat 71% (5/7, penilaian visual), di bawah target 80%.
+  - Akurasi subtitle sekitar 82,6% (6 Klip). Ini perkiraan mesin terhadap transkrip Gemini audio Klip, bukan kata yang dibetulkan manusia. Lewat syarat rilis ≥ 80%, di bawah target 90%; 25,7% kata acuan tidak muncul di subtitle. Data per Klip: `{KLIPIN_HOME}/eval/subtitle/clip_{id}/`.
+  - Belum diukur, harus pemilik: kerja manual (stopwatch), penanda live (≤ 2 menit), keterbacaan HP dari `qa-sheet`, area aman subtitle terhadap overlay TikTok/Reels/Shorts.
+  - Metrik di bawah target dicatat di `10-roadmap.md` §5 sesuai `09-testing.md` §6.
 - Set Evaluasi (data asli, `D:\web klipin\data`): #9 gaming balap AndhikaTv (komentar Inggris, hanya 1 Kandidat), #10 gaming Roblox AUSTAR, #11 podcast Duo Bahlul, #12 IRL Niceguymo Blok M, #13 just chatting Jacksepticeye (Inggris). Potongan eval di `{KLIPIN_HOME}/eval/stream_{id}_1200000/`.
-- Alat bantu T-061/T-062 siap (keputusan #81). Urutan per potongan: `klipin eval transcribe <stream> --start-ms N --provider deepgram --ya` (ulang untuk `assemblyai`, `--key-env` bila key-nya berbeda), `klipin eval reference <stream> --start-ms N`, koreksi `reference.txt`, `klipin eval score <stream> --start-ms N`; lalu `klipin eval report <id...>`. Masih menunggu Set Evaluasi + izin API berbayar dari pemilik.
+- Alat bantu T-061/T-062 siap (keputusan #81). Urutan per potongan: `klipin eval transcribe <stream> --start-ms N --provider deepgram --ya` (ulang untuk `assemblyai`, `--key-env` bila key-nya berbeda), `klipin eval reference <stream> --start-ms N`, koreksi `reference.txt`, `klipin eval score <stream> --start-ms N`; lalu `klipin eval report <id...>`.
 - Satu commit per task, format `T-0xx: ringkasan`. CI GitHub Actions (ubuntu + windows) wajib hijau.
-- Tes: `KLIPIN_PROVIDERS=fake uv run pytest` (496 tes setelah T-059); frontend `pnpm lint && pnpm build && pnpm test:e2e`.
+- Tes: `KLIPIN_PROVIDERS=fake uv run pytest` (624 tes per 2026-11-29); frontend `pnpm lint && pnpm build && pnpm test:e2e`.
 
 ## Keputusan di luar spesifikasi
 
