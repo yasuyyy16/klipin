@@ -266,6 +266,53 @@ class ClipText(Base):
     text: Mapped[str] = mapped_column(Text, nullable=False)
 
 
+class SavedLayout(Base):
+    """Layout Tersimpan (FR-030): salinan susunan Klip, diterapkan dengan disalin lagi."""
+
+    __tablename__ = "saved_layouts"
+    __table_args__ = (
+        Index("ux_saved_layouts_name", text("lower(name)"), unique=True),
+        Index("ix_saved_layouts_preset", "layout_preset_id"),
+        Index("ix_saved_layouts_style", "subtitle_style_id"),
+    )
+    id: Mapped[int] = pk()
+    name: Mapped[str] = mapped_column(Text, nullable=False)
+    layout_preset_id: Mapped[int] = fk("layout_presets.id", "RESTRICT", nullable=False)
+    regions: Mapped[Any] = mapped_column(JsonText, nullable=False, server_default=text("'[]'"))
+    subtitle_style_id: Mapped[int | None] = fk("subtitle_styles.id", "SET NULL")
+    subtitle_placement: Mapped[Any] = mapped_column(JsonText, nullable=False,
+                                                    server_default=text("'{}'"))
+    source_volume_pct: Mapped[int] = mapped_column(Integer, nullable=False,
+                                                   server_default=text("100"))
+    texts: Mapped[Any] = mapped_column(JsonText, nullable=False, server_default=text("'[]'"))
+    created_at: Mapped[str] = created()
+    updated_at: Mapped[str] = updated()
+
+
+class SavedLayoutLayer(Base):
+    """Lapisan Layout Tersimpan; kolom sama dengan `clip_layers`."""
+
+    __tablename__ = "saved_layout_layers"
+    __table_args__ = (
+        Index("ix_saved_layers_layout", "saved_layout_id", "sort_order"),
+        Index("ix_saved_layers_asset", "asset_id"),
+    )
+    id: Mapped[int] = pk()
+    saved_layout_id: Mapped[int] = fk("saved_layouts.id", "CASCADE", nullable=False)
+    asset_id: Mapped[int] = fk("media_assets.id", "RESTRICT", nullable=False)
+    role: Mapped[str] = mapped_column(Text, nullable=False)
+    sort_order: Mapped[int] = mapped_column(Integer, nullable=False)
+    start_ms: Mapped[int] = mapped_column(Integer, nullable=False, server_default=text("0"))
+    duration_ms: Mapped[int | None] = mapped_column(Integer)
+    trim_start_ms: Mapped[int] = mapped_column(Integer, nullable=False, server_default=text("0"))
+    fit: Mapped[str] = mapped_column(Text, nullable=False, server_default=text("'box'"))
+    x_pct: Mapped[float] = mapped_column(REAL, nullable=False, server_default=text("50"))
+    y_pct: Mapped[float] = mapped_column(REAL, nullable=False, server_default=text("50"))
+    width_pct: Mapped[float] = mapped_column(REAL, nullable=False, server_default=text("40"))
+    volume_pct: Mapped[int] = mapped_column(Integer, nullable=False, server_default=text("100"))
+    loop: Mapped[int] = flag()
+
+
 class UploadAccount(Base):
     __tablename__ = "upload_accounts"
     __table_args__ = (

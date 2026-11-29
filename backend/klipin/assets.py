@@ -13,7 +13,7 @@ from sqlalchemy.orm import Session
 
 from klipin.api.errors import ApiError
 from klipin.config import get_config
-from klipin.db.models import Clip, ClipLayer, MediaAsset, utcnow
+from klipin.db.models import Clip, ClipLayer, MediaAsset, SavedLayoutLayer, utcnow
 from klipin.media import composite, probe
 
 MB = 1024 * 1024
@@ -105,12 +105,13 @@ def inspect_file(path: Path, ext: str) -> dict[str, Any]:
             "has_audio": int(info.has_audio)}
 
 
-def serialize(asset: MediaAsset, used_count: int = 0) -> dict[str, Any]:
+def serialize(asset: MediaAsset, used_count: int = 0, saved_layout_count: int = 0) -> dict[str, Any]:
     return {
         "id": asset.id, "kind": asset.kind, "name": asset.name, "size_bytes": asset.size_bytes,
         "duration_ms": asset.duration_ms, "width": asset.width, "height": asset.height,
         "has_audio": bool(asset.has_audio), "created_at": asset.created_at,
-        "used_count": used_count, "url": f"/api/v1/media/assets/{asset.id}",
+        "used_count": used_count, "saved_layout_count": saved_layout_count,
+        "url": f"/api/v1/media/assets/{asset.id}",
     }
 
 
@@ -131,8 +132,11 @@ def list_assets(session: Session) -> list[dict[str, Any]]:
     used = dict(session.execute(
         select(ClipLayer.asset_id, func.count(func.distinct(ClipLayer.clip_id)))
         .group_by(ClipLayer.asset_id)).all())
+    saved = dict(session.execute(
+        select(SavedLayoutLayer.asset_id, func.count(func.distinct(SavedLayoutLayer.saved_layout_id)))
+        .group_by(SavedLayoutLayer.asset_id)).all())
     rows = session.scalars(select(MediaAsset).order_by(MediaAsset.id.desc()))
-    return [serialize(a, used.get(a.id, 0)) for a in rows]
+    return [serialize(a, used.get(a.id, 0), saved.get(a.id, 0)) for a in rows]
 
 
 def get_asset(session: Session, asset_id: int) -> MediaAsset:
@@ -146,9 +150,15 @@ def delete_asset(session: Session, asset_id: int) -> None:
     asset = get_asset(session, asset_id)
     used = session.scalar(select(func.count(func.distinct(ClipLayer.clip_id)))
                           .where(ClipLayer.asset_id == asset.id))
-    if used:
-        raise ApiError(409, "INVALID_STATE",
-                       f"File masih dipakai di {used} klip. Lepas dari klip itu dulu.")
+    saved = session.scalar(select(func.count(func.distinct(SavedLayoutLayer.saved_layout_id)))
+                           .where(SavedLayoutLayer.asset_id == asset.id))
+    if used or saved:
+        where = [f"{n} {label}" for n, label in ((used, "klip"), (saved, "layout tersimpan")) if n]
+        todo = [step for n, step in ((used, "lepas dari klip itu"),
+                                     (saved, "hapus atau timpa layout itu")) if n]
+        action = " serta ".join(todo)
+        raise ApiError(409, "INVALID_STATE", f"File masih dipakai di {' dan '.join(where)}. "
+                       f"{action[0].upper()}{action[1:]} dulu.")
     path = file_path(asset.id, asset.ext)
     cache = cache_dir(asset.id)
     session.delete(asset)

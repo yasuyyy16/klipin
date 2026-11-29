@@ -38,6 +38,15 @@ function errorText(err: unknown): string {
 
 const seconds = (ms: number) => Math.round(ms / 100) / 10;
 
+/** " · dipakai 2 klip · 1 layout" (FR-030); kosong bila file belum dipakai */
+function usageText(asset: MediaAsset): string {
+  const parts = [
+    asset.used_count > 0 ? `${asset.used_count} klip` : "",
+    asset.saved_layout_count > 0 ? `${asset.saved_layout_count} layout` : "",
+  ].filter(Boolean);
+  return parts.length ? ` · dipakai ${parts.join(" · ")}` : "";
+}
+
 function choices(asset: MediaAsset): { role: LayerRole; label: string }[] {
   if (asset.kind === "audio") return [{ role: "audio", label: "+ Suara" }];
   const list: { role: LayerRole; label: string }[] = [
@@ -248,7 +257,7 @@ export function MediaPanel({
                   <p className="text-xs text-muted">
                     {KIND_LABEL[asset.kind]}
                     {asset.duration_ms !== null && ` · ${seconds(asset.duration_ms)} dtk`}
-                    {asset.used_count > 0 && ` · dipakai ${asset.used_count} klip`}
+                    {usageText(asset)}
                   </p>
                 </div>
                 <button

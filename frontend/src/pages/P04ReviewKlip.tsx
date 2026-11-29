@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { saveClipEdit } from "../api/assets";
+import { applySavedLayout, type SavedLayout } from "../api/savedLayouts";
 import { api, ApiError } from "../api/client";
 import {
   approveClip,
@@ -60,6 +61,7 @@ import { ClipTrimmer } from "../components/ClipTrimmer";
 import { inputClass } from "../components/Field";
 import { LayoutEditorPanel } from "../components/LayoutEditorPanel";
 import { MediaPanel } from "../components/MediaPanel";
+import { SavedLayoutPanel } from "../components/SavedLayoutPanel";
 import { PipelineProgress } from "../components/PipelineProgress";
 import { Player9x16, resolvePodcastSpeaker, type Player9x16Handle } from "../components/Player9x16";
 import { requiredRolesForPreset, seedRegionsForPreset } from "../components/RegionCamEditor";
@@ -493,7 +495,7 @@ export default function P04ReviewKlip({ params }: { params: Record<string, strin
     [detail],
   );
   const {
-    state: editState, update: updateEdit, cancelDrag: cancelEditDrag, flush: flushEdit,
+    state: editState, update: updateEdit, cancelDrag: cancelEditDrag, flush: flushEdit, reset: resetEdit,
     undo: undoEdit, redo: redoEdit, canUndo, canRedo,
   } = useClipEdit(serverEdit, saveEdit);
 
@@ -622,7 +624,9 @@ export default function P04ReviewKlip({ params }: { params: Record<string, strin
     ],
   );
 
-  const locked = detail?.status === "rendering";
+  // editor terkunci saat dirender atau selagi Layout Tersimpan diterapkan (FR-030)
+  const [applyingLayoutFor, setApplyingLayoutFor] = useState<number | null>(null);
+  const locked = detail?.status === "rendering" || (detail !== undefined && applyingLayoutFor === detail.id);
 
   const invalidateReviewQueries = useCallback(async () => {
     await Promise.all([
@@ -946,6 +950,36 @@ export default function P04ReviewKlip({ params }: { params: Record<string, strin
       }
     },
     [invalidateReviewQueries, toast],
+  );
+
+  /** FR-030: simpan draf dulu, lalu ganti isi Klip dengan Layout Tersimpan dari server. */
+  const handleApplyLayout = useCallback(
+    async (layout: SavedLayout, toStream: boolean) => {
+      if (!detail) return;
+      const clipId = detail.id;
+      setApplyingLayoutFor(clipId);
+      try {
+        await flushTitle();
+        if (!(await flushEdit())) return;
+        const res = await applySavedLayout(clipId, layout.id, toStream);
+        // draf lokal Klip ini sudah usang: data server jadi sumber kebenaran
+        resetEdit(clipId);
+        setPresetDraft(null);
+        setParamOverride(null);
+        setRegionsDraft(null);
+        setSubPosDraft(null);
+        qc.setQueryData(["clips", "detail", clipId], res.clip);
+        await Promise.all([invalidateReviewQueries(), qc.invalidateQueries({ queryKey: ["assets"] })]);
+        const count = 1 + res.affected_clip_ids.length;
+        toast(`Layout "${layout.name}" diterapkan ke ${count} klip.`, "success");
+        for (const warning of res.warnings) toast(warning, "warning");
+      } catch (err) {
+        toast(errorText(err), "error");
+      } finally {
+        setApplyingLayoutFor(null);
+      }
+    },
+    [detail, flushEdit, flushTitle, invalidateReviewQueries, qc, resetEdit, toast],
   );
 
   const handleRender = useCallback(
@@ -2161,7 +2195,17 @@ export default function P04ReviewKlip({ params }: { params: Record<string, strin
                 )}
 
                 {activeTab === "layout" && activePreset && (
-                  <div id="panel-layout" role="tabpanel" aria-labelledby="tab-layout">
+                  <div id="panel-layout" role="tabpanel" aria-labelledby="tab-layout" className="space-y-4">
+                    <SavedLayoutPanel
+                      clipId={detail.id}
+                      disabled={Boolean(locked)}
+                      hasEdits={draftLayers.length > 0 || (editState?.texts.length ?? 0) > 0}
+                      onApply={handleApplyLayout}
+                      onBeforeSave={async () => {
+                        await flushTitle();
+                        return flushEdit();
+                      }}
+                    />
                     <LayoutEditorPanel
                       streamId={detail.source_stream_id}
                       streamChannel={stream.channel}

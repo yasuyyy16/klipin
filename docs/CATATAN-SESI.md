@@ -4,11 +4,12 @@ Dibaca agent sebelum melanjutkan task di device mana pun. Riwayat percakapan dan
 tidak ikut ter-clone, jadi semua yang penting dicatat di sini. Spesifikasi di `docs/spec/`
 tetap sumber kebenaran; file ini hanya mencatat hal yang belum (atau tidak) masuk ke sana.
 
-Terakhir diperbarui: 2026-11-29, setelah evaluasi kualitas putaran 1 (T-062) dijalankan; metrik di bawah target masuk `10-roadmap.md v1.2` §5.
+Terakhir diperbarui: 2026-11-29, setelah fitur Layout Tersimpan (keputusan #84, F-20/FR-030) diimplementasikan; sebelumnya evaluasi kualitas putaran 1 (T-062), metrik di bawah target masuk `10-roadmap.md v1.2` §5.
 
 ## Posisi kerja
 
 - Fase 0 (T-001–T-007), Fase 1 (T-008–T-020), Fase 2 MVP-1 (T-021–T-050, T-063), Fase 3 MVP-2 (T-051–T-056), serta T-057, T-058, T-059, dan T-060 (khusus Windows 11 + `README.md`; macOS ditunda atas persetujuan pemilik) selesai; Checkpoint 0, 1, 2, dan 3 lulus.
+- Layout Tersimpan (keputusan #84, di luar `tasks.md`) selesai 2026-11-29: migrasi `0011`, `saved_layouts.py`, `SavedLayoutPanel.tsx`, tes `tests/integration/test_saved_layouts.py` & `frontend/e2e/f20_saved_layout.spec.ts`.
 - T-061 selesai 2026-11-28 (hanya Deepgram, acuan Gemini; hasil di `07-integrasi.md v2.9`). Sisa Fase 4: **T-062**, belum dicentang.
 - T-062 putaran 1 (2026-11-28/29). Penilainya Claude atas permintaan pemilik, dari transkrip dan frame, tanpa menonton. Laporan lengkap: `{KLIPIN_HOME}/eval/laporan-20261128-172931.md`.
   - Kandidat relevan 36% (12/33), di bawah target 50%. Ditangani #83: 92% pada data yang sama, belum diuji di stream baru.
@@ -19,14 +20,14 @@ Terakhir diperbarui: 2026-11-29, setelah evaluasi kualitas putaran 1 (T-062) dij
 - Set Evaluasi (data asli, `D:\web klipin\data`): #9 gaming balap AndhikaTv (komentar Inggris, hanya 1 Kandidat), #10 gaming Roblox AUSTAR, #11 podcast Duo Bahlul, #12 IRL Niceguymo Blok M, #13 just chatting Jacksepticeye (Inggris). Potongan eval di `{KLIPIN_HOME}/eval/stream_{id}_1200000/`.
 - Alat bantu T-061/T-062 siap (keputusan #81). Urutan per potongan: `klipin eval transcribe <stream> --start-ms N --provider deepgram --ya` (ulang untuk `assemblyai`, `--key-env` bila key-nya berbeda), `klipin eval reference <stream> --start-ms N`, koreksi `reference.txt`, `klipin eval score <stream> --start-ms N`; lalu `klipin eval report <id...>`.
 - Satu commit per task, format `T-0xx: ringkasan`. CI GitHub Actions (ubuntu + windows) wajib hijau.
-- Tes: `KLIPIN_PROVIDERS=fake uv run pytest` (624 tes per 2026-11-29); frontend `pnpm lint && pnpm build && pnpm test:e2e`.
+- Tes: `KLIPIN_PROVIDERS=fake uv run pytest` (638 tes per 2026-11-29); frontend `pnpm lint && pnpm build && pnpm test:e2e`.
 
 ## Keputusan di luar spesifikasi
 
 Keputusan baru dicatat di sini dengan status **Menunggu** (jangan diubah tanpa bertanya).
 Setelah pemilik menyetujui, isinya dipindah ke dokumen spesifikasi terkait (bagian
 "Keputusan implementasi", versi naik + baris Riwayat Perubahan) dan baris di sini tinggal
-indeks. Per 2026-11-28 keputusan #1–#83 sudah disetujui; nomor berikutnya: #84.
+indeks. Per 2026-11-29 keputusan #1–#84 sudah disetujui; nomor berikutnya: #85.
 
 | # | Ringkas | Status |
 |---|---|---|
@@ -113,6 +114,8 @@ indeks. Per 2026-11-28 keputusan #1–#83 sudah disetujui; nomor berikutnya: #84
 | 81 | Alat evaluasi T-061/T-062 `klipin eval` (transcribe, reference, score, report) | Disetujui pemilik 2026-11-28, isi di `09-testing.md v1.6` (K-81) |
 | 82 | Halaman Web UI dimuat per chunk (`React.lazy`), bundle awal 1,06 MB → 157 KB | Disetujui pemilik 2026-11-28, isi di `04-arsitektur.md v1.13` (K-82) |
 | 83 | Ambang Skor LLM Kandidat Klip `score_llm_min` (default 50, `null` = mati, migrasi `0010`) | Disetujui pemilik 2026-11-28, isi di `02-requirements.md v1.10` (K-83), `05-database.md v1.12`, `06-api.md v1.12` |
+| 84 | Layout Tersimpan (F-20/FR-030): susunan Klip disimpan dengan nama lalu diterapkan ke Klip lain atau semua Klip stream yang belum dirender (migrasi `0011`) | Disetujui pemilik 2026-11-29, isi di `02-requirements.md v1.11` (K-84), `01-prd.md v1.8`, `05-database.md v1.13`, `06-api.md v1.13`, `08-ui-ux.md v1.9` |
+
 
 ## Sengaja ditunda ke task tertentu
 

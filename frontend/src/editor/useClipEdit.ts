@@ -144,11 +144,27 @@ export function useClipEdit(
     [history, schedule, show],
   );
 
+  /** Data server diganti dari luar editor (mis. Layout Tersimpan): buang draf & riwayat Klip itu. */
+  const reset = useCallback((clipId: number) => {
+    // simpan otomatis yang tertunda membawa draf lama: jangan sampai menimpa data baru
+    if (pending.current?.clipId === clipId) {
+      window.clearTimeout(timer.current);
+      pending.current = null;
+    }
+    dragBase.current = null;
+    setDraft((latest) => (latest?.clipId === clipId ? null : latest));
+    setHistories((all) => {
+      const rest = { ...all };
+      delete rest[clipId];
+      return rest;
+    });
+  }, []);
+
   const undo = useCallback(() => step("undo"), [step]);
   const redo = useCallback(() => step("redo"), [step]);
 
   return {
-    state, update, cancelDrag, flush, undo, redo,
+    state, update, cancelDrag, flush, reset, undo, redo,
     canUndo: history.undo.length > 0,
     canRedo: history.redo.length > 0,
   };

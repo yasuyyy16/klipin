@@ -21,6 +21,8 @@ export interface MediaAsset extends LayerAsset {
   size_bytes: number;
   created_at: string;
   used_count: number;
+  /** jumlah Layout Tersimpan yang memakai file ini (FR-030) */
+  saved_layout_count: number;
 }
 
 export interface ClipLayerInput {
