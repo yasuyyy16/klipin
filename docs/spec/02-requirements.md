@@ -1,5 +1,5 @@
 # Spesifikasi Kebutuhan: Klipin
-> Versi 1.10 · 2026-11-28 · Status: Draf · Dokumen terkait: 01-prd.md, 07-integrasi.md
+> Versi 1.11 · 2026-11-29 · Status: Draf · Dokumen terkait: 01-prd.md, 07-integrasi.md
 
 ## 1. Kebutuhan Fungsional
 Semua FR dijalankan oleh peran **Pengguna** (satu-satunya peran). Istilah mengikuti Kamus Istilah di 01-prd.md.
@@ -293,6 +293,18 @@ Semua FR dijalankan oleh peran **Pengguna** (satu-satunya peran). Istilah mengik
 - **K-78** (disetujui pemilik 2026-11-27) Transisi `fade_black`/`fade_white` di ujung potongan (crossfade tidak dibuat karena mengubah durasi). Render `fade` + `afade` pada video utama sebelum lapisan; pratinjau memakai lapisan warna dengan rumus yang sama. Potongan terakhir tidak bisa diberi transisi.
 - **K-71** (disetujui pemilik 2026-11-27) BR-004 dilonggarkan. Pratinjau jalur wajah IRL/Podcast (`GET /clips/{id}/crop-path`) hanya dihitung bila rentang sumber ≤ 3 menit, karena berjalan di dalam request (±1/3 durasi video); selebihnya respons memuat `too_long: true` dan render tetap mengikuti wajah. Terjemahan dikirim per 20 baris. Rincian Klip memuat `untranscribed_ms` (bagian terpakai tanpa transkrip) dan editor menawarkan "Lengkapi transkrip"; menjadwalkan transkripsi mengembalikan Klip `rendered`/`render_failed` ke `approved`.
 
+### FR-030 Layout Tersimpan
+- **Fitur/Story:** F-20 (permintaan pemilik)
+- **Peran:** Pengguna
+- **Deskripsi:** Pengguna menyimpan susunan Klip yang sedang dibuka sebagai **Layout Tersimpan** dengan nama, lalu menerapkannya ke Klip lain dengan satu klik. Bila mau, layout juga bisa diterapkan ke semua Klip stream itu yang belum dirender (`candidate`/`approved`). Layout Tersimpan bisa diganti nama, ditimpa dari Klip yang dibuka, dan dihapus.
+- **Isi:** Preset Layout; Region Cam efektif Klip (override Klip → default Kanal → deteksi) untuk role preset itu; lapisan (FR-028) beserta urutan tumpukan dan volume suara asli; teks bebas (FR-029); Gaya Subtitle serta posisi X/Y dan aktif/Tanpa subtitle. Potongan, kecepatan, transisi, edit kata subtitle, terjemahan, judul, dan caption tidak ikut, karena terikat video sumber atau isi Klip.
+- **Aturan:** penerapan **mengganti** isi Klip tujuan secara atomik. Bila layout tanpa Region Cam, override Klip dihapus sehingga Klip kembali ke default Kanal/deteksi. Edit kata subtitle Klip tujuan tetap. Waktu lapisan & teks tetap relatif ke awal hasil Klip: yang mulai di atau setelah akhir Klip tujuan tidak dipasang, yang melewati akhir dipotong, sisa < 100 ms tidak dipasang, dan jumlah yang dibuang diberitahukan. Intro/outro dan lapisan "sampai akhir Klip" tidak terpengaruh. Isi layout disalin saat diterapkan; mengubah atau menghapus layout tidak mengubah Klip yang sudah memakainya. File pustaka yang dipakai Layout Tersimpan tidak bisa dihapus. Bila Gaya Subtitle yang dirujuk dihapus, layout tidak mengubah gaya Klip. Klip `rendering` terkunci; Klip `rendered`/`render_failed` yang diterapkan menjadi `approved`. Nama 1–60 karakter, unik tanpa beda huruf besar/kecil; maksimal 50 layout.
+- **Kriteria penerimaan:**
+  - [ ] Given Klip A `gaming` dengan Region Cam, logo, musik, dan teks judul, when disimpan sebagai "Gaming AUSTAR" lalu diterapkan ke Klip B, then preset, Region Cam, lapisan, teks, dan Gaya/posisi Subtitle B sama dengan A, sedangkan potongan dan edit kata subtitle B tidak berubah.
+  - [ ] Given Klip tujuan 20 detik dan layout berisi teks di 25–30 detik serta overlay 15–25 detik, when diterapkan, then teks tidak dipasang, overlay menjadi 15–20 detik, dan tampil peringatan jumlah yang dibuang.
+  - [ ] Given file pustaka dipakai satu Layout Tersimpan, when dihapus dari pustaka, then ditolak `409` dengan jumlah Klip dan layout yang memakainya.
+  - [ ] Given "Juga ke semua klip stream ini yang belum dirender" dicentang, when diterapkan, then hanya Klip `candidate`/`approved` lain di stream itu yang ikut berubah.
+
 ## 2. Aturan Bisnis
 | ID | Aturan | Berlaku di |
 |---|---|---|
@@ -328,6 +340,7 @@ Semua FR dijalankan oleh peran **Pengguna** (satu-satunya peran). Istilah mengik
 | Jeda Chat | 0–30 detik | "Jeda chat harus 0–30 detik." |
 | API key | Wajib sebelum Job terkait; tidak kosong; lolos "Tes koneksi" | "API key belum diisi atau tidak valid." |
 | Posisi subtitle | 5–95 (% dari atas) | "Posisi subtitle harus 5–95%." |
+| Nama Layout Tersimpan | 1–60 karakter setelah spasi di tepi dibuang; unik tanpa beda huruf besar/kecil; maksimal 50 layout | "Nama layout sudah dipakai." / "Maksimal 50 layout tersimpan." |
 
 ## 4. Kebutuhan Non-Fungsional
 | ID | Kategori | Kebutuhan terukur | Cara verifikasi |
@@ -364,11 +377,12 @@ Semua FR dijalankan oleh peran **Pengguna** (satu-satunya peran). Istilah mengik
 | F-17 Caption per platform | US-019 | FR-027 |
 | F-18 Edit berlapis | (permintaan pemilik) | FR-028 |
 | F-19 Editor timeline | (permintaan pemilik) | FR-029 |
+| F-20 Layout Tersimpan | (permintaan pemilik) | FR-030 |
 | F-13 Pengaturan & perkiraan pemakaian | US-014 | FR-021, FR-022 |
 | F-14 Manajemen penyimpanan | — | FR-024 |
 | F-15 Pemantauan Job | US-015 | FR-023 |
 
-## Keputusan implementasi (disetujui pemilik 2026-11-21 & 2026-11-28)
+## Keputusan implementasi (disetujui pemilik 2026-11-21, 2026-11-28 & 2026-11-29)
 Keputusan yang diambil saat implementasi karena spesifikasi belum merinci; nomor K-xx sama dengan riwayat di `docs/CATATAN-SESI.md`.
 
 - **K-30** (angka dikalibrasi ulang di T-062) Sinyal Audio: loudness = RMS dBFS per detik dari PCM mono 8 kHz (FFmpeg pipe, lantai −100 dB untuk hening digital; dipilih alih-alih `ebur128`/`astats` karena lebih sederhana & bisa dibatalkan). Satuan = simpangan baku loudness seluruh stream (min. 1 dB). Pemetaan kenaikan terhadap rata-rata 60 dtk sebelumnya: ≤ 1σ → 0, 2σ → 0,8, ≥ 2,25σ → 1 (tanpa ambang 1σ, fluktuasi wajar audio tenang sudah ±0,4 sehingga melanggar "jendela tenang < 0,3"). Sinyal jendela = maksimum per detik. Video tanpa audio → array kosong (sinyal 0) _(kode: `highlight/audio_signal.py`)_
@@ -378,6 +392,7 @@ Keputusan yang diambil saat implementasi karena spesifikasi belum merinci; nomor
 
 - **K-68** (disetujui pemilik 2026-11-27) `score_highlights` pada mode transkripsi kandidat dulu (checkpoint Job `transcribe` seluruh stream terakhir berisi `ranges`, keputusan #60): Kandidat Klip `auto` hanya dipilih dari jendela dengan `llm_status = done`, agar skor parsial jendela yang tidak dinilai tidak mengungguli jendela yang dinilai LLM. Jumlah kandidat boleh lebih sedikit dari batas BR-006. Bila tidak ada satu pun jendela yang berhasil dinilai, semua jendela dipakai dengan skor parsial (BR-002). Mode `full` tidak berubah. _(kode: `worker/handlers/score_highlights.py`)_
 - **K-83** (disetujui pemilik 2026-11-28, kalibrasi T-062) Ambang Skor LLM: jendela yang sudah dinilai LLM (`llm_status = done`) hanya boleh menjadi Kandidat Klip bila Skor LLM ≥ pengaturan `score_llm_min` (default 50, 0–100, JSON `null` = aturan mati), sehingga Sinyal Audio yang keras tidak meloloskan momen yang dinilai LLM tidak layak. Jendela tanpa nilai LLM (LLM gagal, skor parsial) tidak terkena aturan ini. Bila semua jendela berskor LLM di bawah ambang, stream bisa tanpa Kandidat. Data kalibrasi (review Set Evaluasi #9–#13, penilai Claude atas permintaan pemilik): 33 Kandidat → 12, presisi 36% → 92% (11/12), 1 Klip layak terbuang (Skor LLM 48); ambang dikalibrasi pada data yang sama dengan penilaiannya _(kode: `highlight/candidates.py`, `worker/handlers/score_highlights.py`; migrasi `0010`)_
+- **K-84** (disetujui pemilik 2026-11-29) Layout Tersimpan (FR-030). Pendekatan yang dipilih adalah tabel induk `saved_layouts` + `saved_layout_layers`: FK `asset_id ON DELETE RESTRICT` menjaga aturan file pustaka di database. Region Cam dan teks disimpan sebagai JSON yang divalidasi skema server yang sama dengan `PUT /clips/{id}/regions` & `/edit`. Opsi yang ditolak: satu tabel JSON (cek file dipakai hanya di kode) dan tabel cermin penuh (kolom duplikat, CHECK pemilik `cam_regions` harus diubah). Penerapan tidak masuk riwayat Urungkan editor: riwayat Klip itu dikosongkan, dan UI meminta konfirmasi bila Klip sudah punya lapisan/teks _(kode: `saved_layouts.py`, `api/routes/saved_layouts.py`; migrasi `0011`)_
 
 ## Asumsi & Pertanyaan Terbuka
 - [ASUMSI] Bobot skor default (30/20/50), ambang skor 40, dan rumus jumlah kandidat (BR-006) adalah titik awal; dikalibrasi setelah uji dengan 3–5 stream nyata.
@@ -392,6 +407,7 @@ Keputusan yang diambil saat implementasi karena spesifikasi belum merinci; nomor
 ## Riwayat Perubahan
 | Versi | Tanggal | Perubahan |
 |---|---|---|
+| 1.11 | 2026-11-29 | Tambah FR-030 Layout Tersimpan, validasi nama layout, dan K-84 (keputusan #84) |
 | 1.10 | 2026-11-28 | BR-006: ambang Skor LLM `score_llm_min` (default 50) untuk jendela yang dinilai LLM (keputusan #83, K-83) |
 | 1.9 | 2026-11-27 | FR-029: susun ulang potongan, kecepatan, transisi fade, teks bebas; BR-004 dari durasi hasil & batas sumber; tambah K-74–K-78 (keputusan #74–#78) |
 | 1.8 | 2026-11-27 | BR-004 dilonggarkan: hasil Klip 15 detik–3 menit, bahan ≤ 10 menit (keputusan #71); tambah K-71 |

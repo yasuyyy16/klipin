@@ -1,5 +1,5 @@
 # Product Requirements Document: Klipin
-> Versi 1.7 · 2026-11-27 · Status: Draf · Dokumen terkait: semua
+> Versi 1.8 · 2026-11-29 · Status: Draf · Dokumen terkait: semua
 
 ## 1. Ringkasan
 Klipin adalah aplikasi web lokal (berjalan di komputer sendiri, dibuka lewat browser di `localhost`) yang mengubah rekaman livestream YouTube dan Kick menjadi klip vertikal 9:16 siap upload. Klipin mengunduh VOD atau merekam live yang sedang berjalan. Setelah itu, Klipin mentranskripsi audio, mendeteksi posisi kamera/wajah untuk menyusun layout sesuai jenis stream (gaming, podcast, IRL, dll.), dan meranking momen yang berpotensi jadi klip berdasarkan gabungan sinyal audio, chat, dan analisis AI atas transkrip. Klip yang disetujui diberi subtitle otomatis (Indonesia/Inggris) dan dirender menjadi MP4 + .srt. Untuk tiap Klip, Pengguna memilih Mode Unggah: **manual** (Paket Unggah berisi file + caption siap salin) atau **otomatis** lewat API YouTube, TikTok, Instagram, dan Facebook. Pengguna MVP adalah satu orang: pemilik aplikasi yang membuat klip untuk dirinya sendiri.
@@ -38,6 +38,7 @@ Klipin adalah aplikasi web lokal (berjalan di komputer sendiri, dibuka lewat bro
 - Render MP4 9:16 dengan subtitle ter-burn, plus file .srt.
 - Editor timeline per Klip (F-19): potong, hapus, lebarkan, dan susun ulang potongan video utama; kecepatan 0,5x–2x dan transisi fade hitam/putih per potongan; teks bebas; geser dan ubah panjang lapisan di beberapa jalur.
 - Edit berlapis per Klip (F-18): gambar & video di atas Klip, musik/efek suara, intro & outro dari file milik Pengguna.
+- Layout Tersimpan (F-20): susunan Klip (Preset Layout, Region Cam, lapisan, teks, posisi & Gaya Subtitle) disimpan dengan nama lalu diterapkan ke Klip lain dengan satu klik.
 - Unggah manual: Paket Unggah per platform (MP4, .srt, judul/caption/hashtag siap salin), lalu catat URL postingan secara manual.
 - Struktur data Unggahan sudah mendukung Mode Unggah `manual` dan `auto` per platform sejak MVP (05-database.md), tetapi di MVP hanya mode `manual` yang aktif.
 - Halaman Pengaturan: API key, bobot skor, folder penyimpanan, dan perkiraan durasi audio yang akan dikirim ke API sebelum Job jalan.
@@ -72,6 +73,7 @@ Klipin adalah aplikasi web lokal (berjalan di komputer sendiri, dibuka lewat bro
 | F-17 | Caption per platform | LLM membuat draf judul/caption/hashtag per platform dari transkrip Klip (mis. judul YouTube ≤ 100 karakter, caption TikTok/IG dengan hashtag); bisa diedit | Should | Pengguna |
 | F-18 | Edit berlapis | Unggah gambar, audio, atau video sendiri lalu pasang ke Klip sebagai overlay, musik/efek suara, intro, atau outro | Should | Pengguna |
 | F-19 | Editor timeline | Timeline multi-jalur ala editor video untuk Klip terpilih: potong, hapus, geser, lebarkan, susun ulang, kecepatan, transisi fade, teks bebas, urungkan | Should | Pengguna |
+| F-20 | Layout Tersimpan | Simpan susunan Klip dengan nama lalu terapkan ke Klip lain (atau semua Klip stream yang belum dirender) dengan satu klik | Should | Pengguna |
 | F-13 | Pengaturan & perkiraan pemakaian | Kelola API key, bobot Skor Highlight, folder penyimpanan; tampilkan durasi audio yang akan diproses API | Must | Pengguna |
 | F-14 | Manajemen penyimpanan | Lihat ukuran file per Stream Sumber; hapus video sumber setelah selesai tanpa menghapus Klip | Should | Pengguna |
 | F-15 | Pemantauan Job | Lihat progres, log singkat, coba ulang, atau batalkan Job | Must | Pengguna |
@@ -120,6 +122,7 @@ Sumber kebenaran untuk nama entitas, peran, dan status. Semua dokumen lain WAJIB
 | Penanda Live | Entitas | Titik/rentang yang ditandai Pengguna saat merekam live | `live_markers` |
 | Preset Layout | Entitas | Aturan menyusun frame 9:16: `gaming`, `podcast`, `irl`, `split_two`, `center_crop`, `custom` | `layout_presets` |
 | Region Cam | Entitas | Kotak koordinat (x, y, lebar, tinggi, relatif 0–1) area kamera/wajah atau area konten (gameplay) di frame sumber | `cam_regions` |
+| Layout Tersimpan | Entitas | Susunan Klip bernama yang bisa diterapkan ke Klip lain: Preset Layout, Region Cam, lapisan, teks bebas, Gaya Subtitle beserta posisi & aktif/mati. Isinya disalin saat diterapkan | `saved_layouts`, `saved_layout_layers` |
 | Gaya Subtitle | Entitas | Template tampilan subtitle: font, ukuran, warna, posisi, mode (`sentence` / `word_highlight`) | `subtitle_styles` |
 | Bahasa Tampil | Konsep | Bahasa subtitle yang ditampilkan di Klip: `source` (asli) atau `id` (terjemahan Indonesia) | `clips.subtitle_language` |
 | Platform Tujuan | Konsep | Platform tempat Klip diposting: `youtube`, `tiktok`, `instagram`, `facebook` | `upload_accounts.platform`, `uploads.platform` |
@@ -164,6 +167,7 @@ Sumber kebenaran untuk nama entitas, peran, dan status. Semua dokumen lain WAJIB
 ## Riwayat Perubahan
 | Versi | Tanggal | Perubahan |
 |---|---|---|
+| 1.8 | 2026-11-29 | Tambah F-20 Layout Tersimpan dan istilah Layout Tersimpan (keputusan #84) |
 | 1.7 | 2026-11-27 | F-19 diperluas: susun ulang potongan, kecepatan, transisi fade, teks bebas; di luar lingkup tinggal crossfade, keyframe, filter (keputusan #75–#78) |
 | 1.6 | 2026-11-27 | BR-004 dilonggarkan: hasil Klip 15 detik–3 menit, bahan ≤ 10 menit (keputusan #71) |
 | 1.5 | 2026-11-27 | Tambah F-19 Editor timeline; timeline multi-jalur keluar dari daftar di luar lingkup (keputusan #70) |

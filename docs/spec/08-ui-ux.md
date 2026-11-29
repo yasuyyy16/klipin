@@ -1,5 +1,5 @@
 # UI/UX & Daftar Halaman: Klipin
-> Versi 1.8 · 2026-11-27 · Status: Draf · Dokumen terkait: 01-prd.md, 02-requirements.md, 03-user-flow.md, 06-api.md, 07-integrasi.md
+> Versi 1.9 · 2026-11-29 · Status: Draf · Dokumen terkait: 01-prd.md, 02-requirements.md, 03-user-flow.md, 06-api.md, 07-integrasi.md
 
 ## 1. Prinsip Desain
 1. **Review cepat adalah inti.** Pengguna menilai puluhan Kandidat Klip per stream. Setujui/Tolak/putar harus bisa dikerjakan dengan keyboard tanpa membuka halaman lain (target: ≤ 10 detik keputusan per klip).
@@ -123,6 +123,15 @@ Setiap FR di 02-requirements.md punya minimal satu halaman. FR-005, FR-006, FR-0
   - Klip `rendered` diedit: banner "Perlu render ulang".
 - **Aksi & validasi:** Region Cam di luar frame atau terlalu kecil → kotak merah + pesan validasi; "Simpan default Kanal" pada stream tanpa Kanal → minta pilih/buat Kanal (dropdown + "Kanal baru").
 
+### Layout Tersimpan di tab Layout (FR-030)
+Bagian **Layout tersimpan** di atas kartu Preset Layout:
+- Pemilih layout (nama + ringkasan "Gaming · 2 lapisan · 1 teks"), tombol **Terapkan**, dan centang "Juga ke semua klip stream ini yang belum dirender".
+- Bila Klip sudah punya lapisan atau teks, muncul konfirmasi sebelum menerapkan: "Lapisan, teks, Region Cam, dan gaya subtitle klip ini akan diganti dengan layout \"{nama}\"." Setelah berhasil tampil toast "Layout \"{nama}\" diterapkan ke {n} klip." beserta `warnings` dari server.
+- Tombol **Simpan layout ini…** membuka modal dengan pilihan **Layout baru** (isi nama) atau **Timpa** (pilih layout yang ada).
+- Aksi **Ganti nama** dan **Hapus**. Hapus memakai konfirmasi dua langkah: "Hapus layout \"{nama}\"? Klip yang sudah memakainya tidak berubah."
+- Penerapan tidak bisa di-Urungkan dari editor timeline: riwayat Urungkan Klip itu dikosongkan, dan perubahan yang tertunda disimpan dulu sebelum layout diterapkan.
+- Pustaka di tab Media menampilkan "dipakai N klip · M layout".
+
 ### Tab Media pada editor Klip (FR-028)
 Tab kelima di panel kanan editor (setelah Subtitle). Bagian **File kamu**: tombol pilih file + seret-lepas, daftar pustaka dengan tombol `+ Overlay`, `+ Intro`, `+ Outro`, `+ Suara`, dan Hapus. Bagian **Dipakai di klip ini**: volume suara asli, lalu per lapisan waktu muncul, lama, potong awal file, ukuran/penuhi layar, volume, ulangi, urutan tumpukan, dan Lepas. Lapisan baru mulai di posisi pratinjau saat itu. Di pratinjau 9:16, gambar/video kotak bisa diseret atau digeser dengan tombol panah (Shift = 5%). Intro & outro hanya terlihat di Hasil Ekspor. Perubahan tersimpan otomatis.
 
@@ -241,9 +250,11 @@ Warna platform hanya dipakai pada ikon platform (logo resmi tidak diubah). Font 
 | Token kedaluwarsa | "Koneksi {Platform} kedaluwarsa. Hubungkan ulang di Pengaturan." |
 | Sukses unggah otomatis | "Terposting di {Platform}. Lihat postingan" |
 | yt-dlp gagal | "Gagal membaca video. Situs mungkin berubah, coba Perbarui yt-dlp di Pengaturan." |
+| Layout: nama ganda | "Nama layout sudah dipakai." |
+| File dipakai layout | "File masih dipakai di {n} klip dan {m} layout tersimpan. Lepas dari klip itu serta hapus atau timpa layout itu dulu." |
 | Pengingat izin konten | "Pastikan kamu punya izin untuk mengklip dan memposting ulang stream ini." |
 
-## Keputusan implementasi (disetujui pemilik 2026-11-21, 2026-11-22 & 2026-11-27)
+## Keputusan implementasi (disetujui pemilik 2026-11-21, 2026-11-22, 2026-11-27 & 2026-11-29)
 Keputusan yang diambil saat implementasi karena spesifikasi belum merinci; nomor K-xx sama dengan riwayat di `docs/CATATAN-SESI.md`.
 
 - **K-19** P-01: tanpa thumbnail (inspect tidak mengembalikan frame); badge hanya "Kanal dikenal" (nama preset default menunggu `GET /channels`, T-034); tombol "Mulai Rekam Live" & "Pilih file dari komputer" belum ditampilkan (tanpa kontrol palsu) — URL live memberi teks penjelasan; banner izin yang ditutup diingat di `localStorage`. P-04 sementara berisi header stream + progres pipeline (`components/PipelineProgress.tsx`) sampai T-041 _(kode: `frontend/src/pages/P01Beranda.tsx`, `P04ReviewKlip.tsx`)_
@@ -255,6 +266,7 @@ Keputusan yang diambil saat implementasi karena spesifikasi belum merinci; nomor
 - **K-49** P-03 Monitor Live & Rekam Live di P-01: menambahkan `hls.js` (`^1.7.4`) untuk player 16:9 near-live (`liveSyncDurationCount: 1`, fallback native Safari HLS, tombol "Ke ujung live", dan pemulihan otomatis saat network/media error selama `recording`); tombol CTA live memakai pasangan warna `bg-live` (`#FF3B5C`) dengan teks `text-bg` (`#0F1115`) demi kontras WCAG AA 5,43:1 (`#FFFFFF` di `#FF3B5C` hanya 3,48:1); checkbox "Analisis selama live" di P-01 mengirim `live_analysis_enabled` ke backend disertai catatan jujur bahwa analisis otomatis per blok hadir di v1.1; pilihan durasi `15/30/60/90` detik disimpan di `localStorage` (`klipin.live-last-n-s`); event SSE `live.position` memperbarui cache React Query `["livePosition", id]` dan `duration_ms` stream, serta mutasi penanda langsung menyisipkan `marker`/`clip` ke cache agar kartu tampil seketika di panel kanan; tautan stream berstatus `recording` di P-01 & P-02 diarahkan ke `#/streams/:id/live` _(kode: `LivePlayer.tsx`, `P03MonitorLive.tsx`, `P01Beranda.tsx`, `P02DaftarStream.tsx`, `api/markers.ts`, `api/events.ts`, `api/streams.ts`, `Toast.tsx`)_
 - **K-73** Pratinjau subtitle disamakan dengan render libass (`04-arsitektur.md` K-73): `fonts/Montserrat.ttf` dimuat lewat `@font-face` (`vite.config.ts` mengizinkan `../fonts`); ukuran huruf = `font_size` / 1920 x tinggi pratinjau / tinggi win font (Montserrat 1,562; font lain memakai metrik hhea dari canvas sebagai perkiraan); tinggi baris = tinggi win; outline = cincin `text-shadow` 16 arah setebal `outline_width` / 1920 x tinggi pratinjau, tanpa bayangan jatuh; lebar bungkus 908/1080 dengan `text-wrap: balance`. Berlaku di `Player9x16` dan pratinjau 9:16 Gaya Subtitle P-07 (gambar kecil di daftar diberi ukuran minimum 9 px agar terbaca). Diukur di Chrome: titik potong baris sama dengan libass, selisih posisi ≤ 5 px di kanvas 1080 _(kode: `frontend/src/editor/subtitleLook.ts`; tes: `frontend/tests/subtitleLook.test.mjs`)_
 - **K-54** Token kontras WCAG AA: memisahkan `--color-primary-fill` (`#6642eb`, rasio `5,93:1` dengan teks putih) dan `--color-primary-ink` (`#a890ff`, `>= 5,83:1` pada latar permukaan gelap) karena `--color-primary` awal (`#7c5cff`) hanya `4,35:1`; tombol bahaya (`variant="danger"`) memakai teks gelap `text-bg` (`5,58:1` pada `#f25555`); diukur 0 pelanggaran kontras AA pada audit DOM 1.798 node teks di `tests/integration/test_nfr.py` & `frontend/e2e/nfr_review_200_keyboard.spec.ts` _(kode: `frontend/src/styles/index.css`, `frontend/src/components/Button.tsx`, dan teks/CTA `primary`)_
+- **K-84** Layout Tersimpan di tab Layout (FR-030): konfirmasi sebelum mengganti isi Klip menggantikan Urungkan, karena penerapan juga mengubah preset, Region Cam, dan subtitle yang berada di luar riwayat editor timeline. Disetujui pemilik 2026-11-29 _(kode: `SavedLayoutPanel.tsx`, `P04ReviewKlip.tsx`, `editor/useClipEdit.ts`)_
 
 ## Asumsi & Pertanyaan Terbuka
 - [ASUMSI] Tema gelap saja untuk MVP; tema terang bisa ditambah lewat token yang sama.
@@ -267,6 +279,7 @@ Keputusan yang diambil saat implementasi karena spesifikasi belum merinci; nomor
 ## Riwayat Perubahan
 | Versi | Tanggal | Perubahan |
 |---|---|---|
+| 1.9 | 2026-11-29 | Bagian Layout tersimpan di tab Layout, teks error layout (keputusan #84) |
 | 1.8 | 2026-11-27 | Editor timeline: seret potongan, Kecepatan & Transisi, jalur Teks (teks bebas) & Subtitle, gambar mini file, panel Teks, pintasan `T` (keputusan #74–#78) |
 | 1.7 | 2026-11-27 | Pratinjau subtitle disamakan dengan render libass: font, ukuran, outline, bungkus baris (keputusan #73, K-73) |
 | 1.6 | 2026-11-27 | BR-004 dilonggarkan: hasil Klip 15 detik–3 menit, bahan ≤ 10 menit (keputusan #71) |

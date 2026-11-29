@@ -1,5 +1,5 @@
 # Skema Database: Klipin
-> Versi 1.12 · 2026-11-28 · Status: Draf · Dokumen terkait: 01-prd.md, 02-requirements.md, 03-user-flow.md, 04-arsitektur.md
+> Versi 1.13 · 2026-11-29 · Status: Draf · Dokumen terkait: 01-prd.md, 02-requirements.md, 03-user-flow.md, 04-arsitektur.md
 
 Database: **SQLite 3.35+** (butuh `RETURNING`), mode WAL, `PRAGMA foreign_keys = ON`, `PRAGMA busy_timeout = 5000`. Dikelola dengan SQLAlchemy 2 + Alembic. File: `{KLIPIN_HOME}/klipin.db`.
 
@@ -389,6 +389,46 @@ CREATE TABLE clip_texts (
 CREATE INDEX ix_texts_clip ON clip_texts(clip_id, sort_order);
 ```
 
+### `saved_layouts` & `saved_layout_layers`: Layout Tersimpan (FR-030, migrasi `0011`, K-84)
+Isi disalin dari Klip saat disimpan dan disalin ke Klip saat diterapkan. Klip tidak merujuk ke layout, jadi menghapus layout tidak mengubah Klip. `regions` = `[{role,x,y,w,h}]` (aturan `cam_regions`); `texts` = daftar teks berbentuk kolom `clip_texts` tanpa `id`/`clip_id`/`sort_order` (urutan daftar = tumpukan); `subtitle_placement` = `{"position_x_pct","position_y_pct","enabled"}` dari `clips.subtitle_overrides` (kunci boleh tidak ada). Lapisan memakai kolom & CHECK yang sama dengan `clip_layers`; file yang dipakai layout tidak bisa dihapus (RESTRICT).
+
+```sql
+CREATE TABLE saved_layouts (
+  id                 INTEGER PRIMARY KEY,
+  name               TEXT NOT NULL CHECK (length(name) BETWEEN 1 AND 60),
+  layout_preset_id   INTEGER NOT NULL REFERENCES layout_presets(id) ON DELETE RESTRICT,
+  regions            TEXT NOT NULL DEFAULT '[]' CHECK (json_valid(regions)),
+  subtitle_style_id  INTEGER REFERENCES subtitle_styles(id) ON DELETE SET NULL,
+  subtitle_placement TEXT NOT NULL DEFAULT '{}' CHECK (json_valid(subtitle_placement)),
+  source_volume_pct  INTEGER NOT NULL DEFAULT 100 CHECK (source_volume_pct BETWEEN 0 AND 200),
+  texts              TEXT NOT NULL DEFAULT '[]' CHECK (json_valid(texts)),
+  created_at         TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%SZ','now')),
+  updated_at         TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%SZ','now'))
+);
+CREATE UNIQUE INDEX ux_saved_layouts_name ON saved_layouts(lower(name));
+CREATE INDEX ix_saved_layouts_preset ON saved_layouts(layout_preset_id);
+CREATE INDEX ix_saved_layouts_style ON saved_layouts(subtitle_style_id);
+
+CREATE TABLE saved_layout_layers (
+  id              INTEGER PRIMARY KEY,
+  saved_layout_id INTEGER NOT NULL REFERENCES saved_layouts(id) ON DELETE CASCADE,
+  asset_id        INTEGER NOT NULL REFERENCES media_assets(id) ON DELETE RESTRICT,
+  role            TEXT NOT NULL CHECK (role IN ('overlay','audio','intro','outro')),
+  sort_order      INTEGER NOT NULL CHECK (sort_order >= 0),
+  start_ms        INTEGER NOT NULL DEFAULT 0 CHECK (start_ms >= 0),
+  duration_ms     INTEGER CHECK (duration_ms BETWEEN 100 AND 600000),
+  trim_start_ms   INTEGER NOT NULL DEFAULT 0 CHECK (trim_start_ms >= 0),
+  fit             TEXT NOT NULL DEFAULT 'box' CHECK (fit IN ('box','full')),
+  x_pct           REAL NOT NULL DEFAULT 50 CHECK (x_pct BETWEEN 0 AND 100),
+  y_pct           REAL NOT NULL DEFAULT 50 CHECK (y_pct BETWEEN 0 AND 100),
+  width_pct       REAL NOT NULL DEFAULT 40 CHECK (width_pct BETWEEN 5 AND 100),
+  volume_pct      INTEGER NOT NULL DEFAULT 100 CHECK (volume_pct BETWEEN 0 AND 200),
+  loop            INTEGER NOT NULL DEFAULT 0 CHECK (loop IN (0,1))
+);
+CREATE INDEX ix_saved_layers_layout ON saved_layout_layers(saved_layout_id, sort_order);
+CREATE INDEX ix_saved_layers_asset ON saved_layout_layers(asset_id);
+```
+
 ## 3. Relasi & Aturan Hapus
 | Relasi | Kardinalitas | ON DELETE | Alasan |
 |---|---|---|---|
@@ -406,6 +446,10 @@ CREATE INDEX ix_texts_clip ON clip_texts(clip_id, sort_order);
 | clips.layout_preset_id → layout_presets | N:1 | RESTRICT | Preset yang masih dipakai Klip tidak boleh dihapus |
 | clips.subtitle_style_id → subtitle_styles | N:1 | RESTRICT | Sama seperti di atas |
 | cam_regions.channel_id / source_stream_id / clip_id | N:1 | CASCADE | Region ikut pemiliknya |
+| saved_layouts.layout_preset_id → layout_presets | N:1 | RESTRICT | Preset yang dipakai Layout Tersimpan tidak boleh dihapus |
+| saved_layouts.subtitle_style_id → subtitle_styles | N:1 (opsional) | SET NULL | Gaya dihapus → layout tidak lagi mengubah Gaya Subtitle Klip |
+| saved_layout_layers.saved_layout_id → saved_layouts | N:1 | CASCADE | Lapisan ikut layout-nya |
+| saved_layout_layers.asset_id → media_assets | N:1 | RESTRICT | File yang dipakai Layout Tersimpan tidak bisa dihapus (FR-030) |
 | uploads.clip_id → clips | N:1 | CASCADE | File render di folder output tidak dihapus (FR-024) |
 | uploads.upload_account_id → upload_accounts | N:1 (opsional) | RESTRICT | Putuskan akun hanya menghapus token dan mengubah `account_status = disconnected`; record akun dipertahankan selama ada Unggahan (riwayat URL) |
 
@@ -919,11 +963,12 @@ Saat Unggahan dibuat, nilai draf platform disalin ke `uploads.title/caption/hash
 
 Backup: SQLite online backup harian ke `backups/klipin-YYYYMMDD.db`, simpan 7 terakhir (NFR-010); backup juga dibuat sebelum setiap migrasi Alembic. File video tidak dicadangkan.
 
-## Keputusan implementasi (disetujui pemilik 2026-11-21 & 2026-11-28)
+## Keputusan implementasi (disetujui pemilik 2026-11-21, 2026-11-28 & 2026-11-29)
 Keputusan yang diambil saat implementasi karena spesifikasi belum merinci; nomor K-xx sama dengan riwayat di `docs/CATATAN-SESI.md`.
 
 - **K-16** Jenis Pesan Chat: `liveChatTextMessageRenderer` → `text`; Paid Message/Sticker → `donation`; Membership + hadiah membership → `membership`; pesan sistem YouTube & ticker diabaikan (tidak disimpan). Chat tidak ada / gagal / VOD Kick → Pesan Chat lama dihapus dan `has_chat = 0` _(kode: `media/chat_replay.py`, `worker/handlers/download.py`)_
 - **K-80** Transkrip di Manifest Render: `inputs.transcript_sha256` mencatat Kata Transkrip di rentang Klip agar perubahan transkrip setelah render (mis. "Lengkapi transkrip") terdeteksi sebagai perlu render ulang (FR-018). Untuk Manifest Render yang ditulis sebelum kunci ini ada, pembandingan hash dilakukan tanpa `transcript_sha256`, jadi Klip lama tidak mendadak ditandai render ulang. Disetujui pemilik 2026-11-28 _(kode: `render_manifest.py`; tes: `test_render_manifest_tracks_transcript_words`)_
+- **K-84** Layout Tersimpan: tabel induk + tabel lapisan (bukan satu tabel JSON atau tabel cermin penuh) agar FK `asset_id RESTRICT` menjaga file pustaka. Region Cam & teks disimpan JSON karena CHECK pemilik `cam_regions` tidak bisa ditambah pemilik baru tanpa membangun ulang tabel; validasinya memakai skema server yang sama. Disetujui pemilik 2026-11-29 _(kode: `saved_layouts.py`; migrasi `0011`)_
 
 ## Asumsi & Pertanyaan Terbuka
 - [ASUMSI] SQLite bawaan Python 3.11 di Windows/macOS sudah ≥ 3.35 dengan JSON1 (diperiksa `klipin doctor`).
@@ -935,6 +980,7 @@ Keputusan yang diambil saat implementasi karena spesifikasi belum merinci; nomor
 ## Riwayat Perubahan
 | Versi | Tanggal | Perubahan |
 |---|---|---|
+| 1.13 | 2026-11-29 | Tambah tabel `saved_layouts` & `saved_layout_layers` (migrasi `0011`, keputusan #84, K-84) |
 | 1.12 | 2026-11-28 | Tambah kunci pengaturan `score_llm_min` (migrasi `0010`, K-83) di §6.2 |
 | 1.11 | 2026-11-28 | Manifest Render memuat `inputs.transcript_sha256` (keputusan #80) |
 | 1.10 | 2026-11-27 | `clips.segments` dalam urutan tampil + kecepatan & transisi; `cut_ms` boleh negatif dan BR-004 dari durasi hasil (migrasi `0009`); tabel `clip_texts` (migrasi `0008`) (keputusan #75–#78) |

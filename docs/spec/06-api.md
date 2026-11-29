@@ -1,5 +1,5 @@
 # Spesifikasi API: Klipin
-> Versi 1.12 · 2026-11-28 · Status: Draf · Dokumen terkait: 02-requirements.md, 03-user-flow.md, 04-arsitektur.md, 05-database.md, 07-integrasi.md
+> Versi 1.13 · 2026-11-29 · Status: Draf · Dokumen terkait: 02-requirements.md, 03-user-flow.md, 04-arsitektur.md, 05-database.md, 07-integrasi.md
 
 API ini hanya dipakai oleh Web UI Klipin sendiri (React SPA) di komputer yang sama. API tidak dirancang untuk publik.
 
@@ -77,6 +77,11 @@ Semua dipakai peran **Pengguna**.
 | POST | `/channels` | Buat Kanal manual (untuk file lokal) | FR-008 |
 | PATCH | `/streams/{id}/channel` | Kaitkan Stream Sumber ke Kanal | FR-008 |
 | GET | `/layout-presets` | Daftar Preset Layout | FR-007 |
+| GET | `/saved-layouts` | Daftar Layout Tersimpan | FR-030 |
+| POST | `/saved-layouts` | Simpan layout dari Klip | FR-030 |
+| PATCH | `/saved-layouts/{id}` | Ganti nama / timpa dari Klip | FR-030 |
+| DELETE | `/saved-layouts/{id}` | Hapus Layout Tersimpan | FR-030 |
+| POST | `/clips/{id}/apply-layout` | Terapkan Layout Tersimpan ke Klip (+ opsi semua Klip stream) | FR-030 |
 | GET | `/subtitle-styles` | Daftar Gaya Subtitle | FR-017 |
 | POST | `/subtitle-styles` | Buat/gandakan Gaya Subtitle | FR-017 |
 | PATCH | `/subtitle-styles/{id}` | Ubah Gaya Subtitle (non-bawaan) | FR-017 |
@@ -516,6 +521,14 @@ Untuk `language = id` (`mode = sentence`), `words` kosong dan setiap baris punya
 - `GET /api/v1/media/assets/{id}?t=` → isi file (Range, `nosniff`).
 - Rincian Klip memuat `untranscribed_ms`; `GET /clips/{id}/crop-path` memuat `too_long: true` (tanpa titik) bila rentang sumber > 3 menit; `POST /clips/{id}/transcribe` yang membuat Job mengembalikan Klip `rendered`/`render_failed` ke `approved` (K-71).
 
+### Layout Tersimpan (FR-030, K-84)
+- `GET /api/v1/saved-layouts` → `{ "items": [{ "id", "name", "layout_preset": { "id", "code", "name" }, "subtitle_style_id", "region_count", "layer_count", "text_count", "created_at", "updated_at" }] }`, urut nama (tanpa beda huruf besar/kecil).
+- `POST /api/v1/saved-layouts` body `{ "name", "clip_id" }` → 201 objek seperti item di atas. Isi disalin dari Klip: preset, Region Cam efektif untuk role preset itu (override Klip → default Kanal → deteksi), lapisan, `source_volume_pct`, teks, `subtitle_style_id`, dan `position_x_pct`/`position_y_pct`/`enabled` dari `subtitle_overrides`. `409 INVALID_STATE` "Nama layout sudah dipakai." dengan `fields.existing_saved_layout_id`; `409` "Maksimal 50 layout tersimpan."; `404` bila Klip tidak ada; `400` bila nama kosong/> 60 karakter.
+- `PATCH /api/v1/saved-layouts/{id}` body `{ "name"?, "clip_id"? }` → objek layout. `name` mengganti nama (aturan unik sama); `clip_id` menimpa seluruh isi dari Klip itu. Body kosong → `400`.
+- `DELETE /api/v1/saved-layouts/{id}` → `{ "deleted": true }`. Klip yang pernah memakai layout ini tidak berubah.
+- `POST /api/v1/clips/{id}/apply-layout` body `{ "saved_layout_id", "apply_to_stream_clips": false }` → `{ "clip": rincian Klip, "affected_clip_ids": [56, 58], "warnings": ["2 lapisan di luar durasi klip tidak dipasang."] }`. Disimpan atomik untuk semua Klip. Mengganti preset; override Region Cam (layout tanpa region → override dihapus); lapisan; teks; `source_volume_pct`; `subtitle_style_id` (bila layout punya); serta posisi & aktif subtitle di `subtitle_overrides` (kunci `words`/`line_breaks_after_word_ids` tetap). Lapisan & teks dipasang relatif awal hasil Klip; yang mulai di/sesudah durasi hasil dibuang, yang melewatinya dipotong, sisa < 100 ms dibuang; intro/outro dan lapisan `duration_ms = null` tidak dipotong. `apply_to_stream_clips` → juga Klip lain di stream yang sama berstatus `candidate`/`approved` (`affected_clip_ids`). Klip yang dibuka `rendering` → `409 INVALID_STATE`; `rendered`/`render_failed` → `approved`. `404` bila layout/Klip tidak ada.
+- `DELETE /api/v1/assets/{id}` juga ditolak `409 INVALID_STATE` bila file dipakai Layout Tersimpan: "File masih dipakai di {n} klip dan {m} layout tersimpan. Lepas dari klip itu serta hapus atau timpa layout itu dulu." (bagian yang nol tidak disebut; hanya layout → "Hapus atau timpa layout itu dulu."). `GET /assets` menambah `saved_layout_count`.
+
 ## 4. Webhook
 Tidak berlaku: tidak ada layanan luar yang memanggil Klipin selain redirect OAuth (`/oauth/callback/{platform}`). Status publikasi asinkron TikTok/Instagram/Facebook diperiksa dengan polling dari Worker, bukan webhook. Penyedia transkripsi dipanggil secara sinkron per potongan, bukan dengan callback, karena Klipin tidak punya URL publik.
 
@@ -531,7 +544,7 @@ Tidak berlaku: tidak ada layanan luar yang memanggil Klipin selain redirect OAut
 | Koneksi SSE | Maks. 5 per server | Hanya tab lokal Pengguna |
 | Rate limit umum | Tidak berlaku | Hanya satu Pengguna lokal; perlindungan biaya API ada di FR-022 & BR-003 |
 
-## Keputusan implementasi (disetujui pemilik 2026-11-21, 2026-11-22 & 2026-11-28)
+## Keputusan implementasi (disetujui pemilik 2026-11-21, 2026-11-22, 2026-11-28 & 2026-11-29)
 Keputusan yang diambil saat implementasi karena spesifikasi belum merinci; nomor K-xx sama dengan riwayat di `docs/CATATAN-SESI.md`.
 
 - **K-3** Koneksi SSE ke-6 ditolak `429` dengan kode baru `TOO_MANY_CONNECTIONS` (belum ada di tabel error 06-api.md §1) _(kode: `api/routes/events.py`)_
@@ -548,6 +561,7 @@ Keputusan yang diambil saat implementasi karena spesifikasi belum merinci; nomor
 - **K-50** Impor file lokal & P-09 Penjelajah File: `GET /api/v1/fs/list` menyertakan field `path` pada tiap item agar navigasi lintas OS (Windows drive + POSIX root) akurat tanpa merangkai separator manual di frontend, melewati semua entri symlink via `os.scandir`/`os.lstat` (`follow_symlinks=False`), dan hanya menampilkan folder serta file video `.mp4`/`.mkv`/`.mov`/`.webm` (tidak pernah membaca isi file); batas ukuran memakai 20 GB desimal (`20_000_000_000` byte, selaras format ukuran UI); `probe_video` diperluas membaca trek video dan audio (`has_video`, `has_audio`) dalam satu panggilan FFprobe; `POST /api/v1/streams/local` mendukung `copy_to_workdir` (salin atomik `.tmp` -> `source.<ext>` dengan cek ruang disk `1.1x`) dan opsional `channel_id`; P-09 menyediakan navigasi klik dua kali, tombol `Buka`, keyboard Enter/Spasi, dan opsi pilih Kanal _(kode: `fs.py`, `api/routes/fs.py`, `media/probe.py`, `streams.py`, `api/schemas/streams.py`, `api/routes/streams.py`, `api/fs.ts`, `FileExplorerModal.tsx`, `Modal.tsx`, `P01Beranda.tsx`)_
 - **K-57** Mode Ringan (analisis audio saja & unduh potongan video per klip): `POST /api/v1/streams` menerima opsional `light_mode` (disimpan ke `jobs.checkpoint` tanpa migrasi skema DB), `POST /streams/inspect` mempertahankan bentuk JSON sebelumnya sambil menghitung `estimated_audio_bytes` secara internal; stream `audio_only` dideteksi via `slices.is_audio_only_source(video_path)` (`source_audio.<ext>`); `detect_layout` mengambil maks. 10 frame JPEG jarak jauh dengan fallback ke `center_crop` jika gagal; `slices.ensure_clip_slice` mengunduh serta men-cache potongan 15-90 dtk (`streams/{id}/slices/slice_{s}_{e}.mp4`, bantalan `SLICE_PAD_MS = 3000`) untuk `POST /clips/{id}/prepare-preview`, `GET /media/clips/{id}/source`, dan Job `render` (offset `-ss` dan `crop_path.sample_faces` disesuaikan relatif awal potongan); `storage.source_bytes` ikut menghitung folder `slices/` dan `DELETE /streams/{id}/source-video` membersihkan folder tersebut; Beranda P-01 menampilkan tombol `"Analisis Cepat (Tanpa Unduh Video)"` di samping `"Impor VOD"` serta `Player9x16` memakai frame JPEG jarak jauh saat mengunduh potongan dan `sliceOffsetMs` saat seek video _(kode: `media/ytdlp.py`, `media/fake.py`, `media/slices.py`, `storage.py`, `streams.py`, `worker/handlers/download.py`, `worker/handlers/detect_layout.py`, `worker/handlers/render.py`, `api/routes/clips.py`, `api/routes/media.py`, `api/schemas/streams.py`, `api/schemas/clips.py`, `api/streams.ts`, `api/clips.ts`, `P01Beranda.tsx`, `Player9x16.tsx`, `P04ReviewKlip.tsx`, `P05EditorKlip.tsx`)_
 - **K-79** Durasi di dialog unggah: `GET /api/v1/clips/{id}/upload-dialog` mengisi `clip.duration_ms` dari `render_manifest.output.duration_ms`, yaitu durasi file yang benar-benar diunggah (sudah termasuk intro/outro, FR-028); fallback `end_ms - start_ms - cut_ms` bila Klip belum punya Manifest Render. Disetujui pemilik 2026-11-28 _(kode: `publishing/manual.py`; tes: `test_render_with_all_layer_roles`)_
+- **K-84** Layout Tersimpan: endpoint `saved-layouts` & `POST /clips/{id}/apply-layout` (FR-030). Penerapan menyalin isi layout, bukan merujuknya, sehingga tidak ada perhitungan `needs_rerender` baru; validasi lapisan/teks/region memakai fungsi yang sama dengan `PUT /clips/{id}/edit` & `/regions`. Disetujui pemilik 2026-11-29 _(kode: `saved_layouts.py`, `api/routes/saved_layouts.py`)_
 
 ## Asumsi & Pertanyaan Terbuka
 - [ASUMSI] Pemilihan file lokal memakai penjelajah folder bawaan Klipin (`/fs/list`) karena browser tidak memberi path asli dari `<input type=file>`, dan menyalin file berukuran GB lewat HTTP tidak efisien.
@@ -559,6 +573,7 @@ Keputusan yang diambil saat implementasi karena spesifikasi belum merinci; nomor
 ## Riwayat Perubahan
 | Versi | Tanggal | Perubahan |
 |---|---|---|
+| 1.13 | 2026-11-29 | Endpoint Layout Tersimpan (`saved-layouts`, `apply-layout`) dan hapus file pustaka yang dipakai layout (keputusan #84) |
 | 1.12 | 2026-11-28 | Pengaturan `score_llm_min` di GET/PATCH /settings (keputusan #83) |
 | 1.11 | 2026-11-28 | `upload-dialog`: `clip.duration_ms` dari Manifest Render, termasuk intro/outro (keputusan #79) |
 | 1.10 | 2026-11-27 | `PUT /clips/{id}/edit` menerima `speed`/`transition` per potongan dan `texts`; rincian Klip memuat `texts`; endpoint gambar mini `GET /media/assets/{id}/frame` & `GET /assets/{id}/waveform` (keputusan #74–#78) |
