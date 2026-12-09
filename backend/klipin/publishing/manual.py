@@ -5,7 +5,7 @@ from pathlib import Path
 from typing import Any
 from urllib.parse import urlparse
 
-from sqlalchemy import select
+from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
 from klipin import app_settings
@@ -466,6 +466,38 @@ def list_clip_uploads(session: Session, clip_id: int) -> dict[str, Any]:
             _upload_dict(u, settings_map=settings_map, home=cfg.klipin_home, channel_name=channel_name)
             for u in rows
         ]
+    }
+
+
+def list_all_uploads(session: Session, statuses: list[str] | None, limit: int) -> dict[str, Any]:
+    """Riwayat Unggahan lintas Klip, terbaru dulu, untuk Ringkasan (keputusan #85). Baca saja."""
+    query = (
+        select(Upload, Clip.title, Clip.source_stream_id, SourceStream.title)
+        .join(Clip, Clip.id == Upload.clip_id)
+        .join(SourceStream, SourceStream.id == Clip.source_stream_id)
+    )
+    if statuses:
+        query = query.where(Upload.status.in_(statuses))
+    total = session.scalar(select(func.count()).select_from(query.subquery()))
+    rows = session.execute(query.order_by(Upload.id.desc()).limit(limit)).all()
+    return {
+        "items": [
+            {
+                "id": u.id,
+                "clip_id": u.clip_id,
+                "clip_title": clip_title,
+                "source_stream_id": stream_id,
+                "stream_title": stream_title,
+                "platform": u.platform,
+                "mode": u.mode,
+                "status": u.status,
+                "external_url": u.external_url,
+                "uploaded_at": u.uploaded_at,
+                "created_at": u.created_at,
+            }
+            for u, clip_title, stream_id, stream_title in rows
+        ],
+        "total": total,
     }
 
 

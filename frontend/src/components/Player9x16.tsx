@@ -753,7 +753,7 @@ export const Player9x16 = forwardRef<Player9x16Handle, Player9x16Props>(function
                 className="absolute inset-0 h-full w-full object-cover opacity-65"
               />
             )}
-            <p className="relative rounded-input bg-black/75 px-3 py-1.5 text-xs text-text">
+            <p className="relative rounded-input bg-black/75 px-3 py-1.5 text-xs text-white">
               {sliceBusy ? "Mengunduh potongan video klip…" : "Menyiapkan pratinjau potongan klip…"}
             </p>
           </div>

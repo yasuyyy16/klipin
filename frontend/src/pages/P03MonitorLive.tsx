@@ -27,6 +27,7 @@ import {
   useStream,
   useStreamJobs,
 } from "../api/streams";
+import { buttonVariants } from "@/components/ui/button";
 import { Button } from "../components/Button";
 import { LivePlayer } from "../components/LivePlayer";
 import { Modal } from "../components/Modal";
@@ -133,12 +134,12 @@ function LiveClipCard({
           {CLIP_ORIGIN_LABEL[clip.origin]}
         </span>
         {transcribing && (
-          <span className="rounded-chip border border-primary/50 bg-primary/10 px-2 py-0.5 text-primary-ink">
+          <span className="rounded-full bg-secondary px-2 py-0.5 text-neutral-fg">
             ◐ Mentranskripsi…
           </span>
         )}
         {!validDuration && (
-          <span className="rounded-chip border border-warning/50 bg-warning/10 px-2 py-0.5 text-warning">
+          <span className="rounded-full bg-warning-bg px-2 py-0.5 text-warning-fg">
             ⚠ Perlu di-trim
           </span>
         )}
@@ -426,7 +427,7 @@ export default function P03MonitorLive({ params }: { params: Record<string, stri
       <section className="mx-auto max-w-4xl px-6 py-8">
         <h1 className="text-2xl font-semibold">Monitor Live</h1>
         <p className="mt-2 text-danger">ID stream tidak valid.</p>
-        <p className="mt-4"><a href="#/streams" className="underline">Kembali ke Daftar Stream</a></p>
+        <p className="mt-4"><a href="#/streams" className="underline">Kembali ke Stream</a></p>
       </section>
     );
   }
@@ -446,7 +447,7 @@ export default function P03MonitorLive({ params }: { params: Record<string, stri
         <p role="alert" className="text-danger">Data stream live tidak bisa dimuat.</p>
         <div className="flex gap-3">
           <Button onClick={() => refetch()}>Coba lagi</Button>
-          <a href="#/streams" className="inline-flex min-h-8 items-center underline">Daftar Stream</a>
+          <a href="#/streams" className="inline-flex min-h-8 items-center underline">Stream</a>
         </div>
       </section>
     );
@@ -463,12 +464,12 @@ export default function P03MonitorLive({ params }: { params: Record<string, stri
     );
 
   return (
-    <section aria-labelledby="live-page-title" className="mx-auto max-w-[1440px] space-y-5 px-4 py-5 sm:px-6">
+    <section aria-labelledby="live-page-title" className="space-y-5 px-8 pt-6 pb-10 max-sm:px-4">
       {/* Header stream */}
       <header className="flex flex-wrap items-start justify-between gap-4 border-b border-border pb-4">
         <div className="min-w-0 flex-1 space-y-1">
           <div className="flex flex-wrap items-center gap-2 text-xs text-muted">
-            <a href="#/streams" className="hover:text-text hover:underline">Daftar Stream</a>
+            <a href="#/streams" className="hover:text-text hover:underline">Stream</a>
             <span aria-hidden="true">/</span>
             <span>{PLATFORM_LABEL[stream.platform]}</span>
             {stream.channel?.name && (
@@ -478,7 +479,7 @@ export default function P03MonitorLive({ params }: { params: Record<string, stri
               </>
             )}
           </div>
-          <h1 id="live-page-title" className="truncate text-2xl font-semibold">
+          <h1 id="live-page-title" className="truncate text-[24px] font-semibold tracking-tight">
             {stream.title}
           </h1>
           <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-sm">
@@ -507,19 +508,19 @@ export default function P03MonitorLive({ params }: { params: Record<string, stri
         <div className="flex flex-wrap items-center gap-2">
           <a
             href={`#/streams/${streamId}`}
-            className="inline-flex min-h-9 items-center rounded-input border border-border bg-surface-2 px-3 py-1.5 text-sm font-medium text-text hover:border-muted"
+            className={buttonVariants({ variant: "outline" })}
           >
-            Buka Review Klip
+            Buka Pilih klip
           </a>
         </div>
       </header>
 
       {/* Banner status khusus */}
       {isNotLiveType && (
-        <div role="status" className="flex flex-wrap items-center justify-between gap-3 rounded-card border border-warning/40 bg-warning/10 px-4 py-3">
-          <p className="text-sm">Stream tidak sedang live. Buka halaman Review Klip untuk mengelola klip stream ini.</p>
+        <div role="status" className="flex flex-wrap items-center justify-between gap-3 rounded-card border border-warning-border bg-warning-box px-4 py-3 text-warning-fg">
+          <p className="text-sm">Stream tidak sedang live. Buka Pilih klip untuk mengelola klip stream ini.</p>
           <a href={`#/streams/${streamId}`} className="text-sm font-medium text-text underline">
-            Buka Review Klip
+            Buka Pilih klip
           </a>
         </div>
       )}
@@ -527,7 +528,7 @@ export default function P03MonitorLive({ params }: { params: Record<string, stri
       {isFinished && (
         <div
           role="status"
-          className="flex flex-wrap items-center justify-between gap-3 rounded-card border border-success/40 bg-success/10 px-4 py-3"
+          className="flex flex-wrap items-center justify-between gap-3 rounded-card border border-success-bg bg-success-bg px-4 py-3 text-success-fg"
         >
           <p className="text-sm font-medium">
             {stream.status === "ready"
@@ -536,7 +537,7 @@ export default function P03MonitorLive({ params }: { params: Record<string, stri
           </p>
           <a
             href={`#/streams/${streamId}`}
-            className="inline-flex min-h-8 items-center rounded-input bg-primary-fill px-3 py-1.5 text-sm font-medium text-white hover:brightness-110"
+            className={buttonVariants()}
           >
             Lihat hasil
           </a>
@@ -546,14 +547,14 @@ export default function P03MonitorLive({ params }: { params: Record<string, stri
       {stream.status === "failed" && (
         <div
           role="alert"
-          className="flex flex-wrap items-center justify-between gap-3 rounded-card border border-danger/50 bg-danger/10 px-4 py-3"
+          className="flex flex-wrap items-center justify-between gap-3 rounded-card border border-danger-bg bg-danger-bg px-4 py-3"
         >
           <p className="text-sm text-danger">
             {stream.error_message ?? "Rekaman live terhenti karena error."}
           </p>
           <div className="flex gap-3 text-sm">
             <a href={`#/streams/${streamId}`} className="underline">Lihat hasil</a>
-            <a href="#/jobs" className="underline">Antrean Job</a>
+            <a href="#/jobs" className="underline">Antrean &amp; render</a>
           </div>
         </div>
       )}
@@ -561,7 +562,7 @@ export default function P03MonitorLive({ params }: { params: Record<string, stri
       {isReconnecting && (
         <div
           role="status"
-          className="flex items-center gap-2 rounded-card border border-warning/50 bg-warning/10 px-4 py-2.5 text-sm text-warning"
+          className="flex items-center gap-2 rounded-card border border-warning-border bg-warning-box px-4 py-2.5 text-sm text-warning-fg"
         >
           <span aria-hidden="true">⚠</span>
           <span className="font-mono tabular-nums">
@@ -573,7 +574,7 @@ export default function P03MonitorLive({ params }: { params: Record<string, stri
       {!isReconnecting && isRecording && livePos?.gap && (
         <div
           role="status"
-          className="flex items-center gap-2 rounded-card border border-warning/40 bg-warning/10 px-4 py-2 text-xs text-warning"
+          className="flex items-center gap-2 rounded-card border border-warning-border bg-warning-box px-4 py-2 text-xs text-warning-fg"
         >
           <span aria-hidden="true">⚠</span>
           <span>Celah koneksi sempat terjadi; rekaman dilanjutkan.</span>

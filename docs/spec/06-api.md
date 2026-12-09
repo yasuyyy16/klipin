@@ -1,5 +1,5 @@
 # Spesifikasi API: Klipin
-> Versi 1.13 · 2026-11-29 · Status: Draf · Dokumen terkait: 02-requirements.md, 03-user-flow.md, 04-arsitektur.md, 05-database.md, 07-integrasi.md
+> Versi 1.14 · 2026-12-09 · Status: Draf · Dokumen terkait: 02-requirements.md, 03-user-flow.md, 04-arsitektur.md, 05-database.md, 07-integrasi.md
 
 API ini hanya dipakai oleh Web UI Klipin sendiri (React SPA) di komputer yang sama. API tidak dirancang untuk publik.
 
@@ -109,6 +109,7 @@ Semua dipakai peran **Pengguna**.
 | PATCH | `/clips/{id}/captions` | Simpan edit draf caption | FR-027 |
 | POST | `/clips/{id}/uploads` | Buat Unggahan manual/otomatis untuk beberapa platform | FR-020, FR-025 |
 | GET | `/clips/{id}/uploads` | Riwayat Unggahan Klip | FR-020, FR-025 |
+| GET | `/uploads` | Riwayat Unggahan lintas Klip, baca saja (Ringkasan) | keputusan #85 |
 | POST | `/uploads/{id}/mark-posted` | Tandai Unggahan manual sudah diposting | FR-026 |
 | DELETE | `/uploads/{id}` | Batalkan manual `pending` / hapus dari riwayat | FR-026 |
 | POST | `/uploads/{id}/retry` | Coba ulang Unggahan otomatis yang gagal | FR-020 |
@@ -377,7 +378,7 @@ Untuk `language = id` (`mode = sentence`), `words` kosong dan setiap baris punya
   "max_heavy_jobs": 1, "confirm_usage_over_min": 30, "max_audio_minutes_per_job": 600,
   "transcriber_provider": "deepgram", "llm_provider": "anthropic",
   "llm_models": { "judge_highlight": null, "translate_lines": null, "write_captions": null },
-  "kick_live_chat_enabled": false,
+  "kick_live_chat_enabled": false, "queue_paused": false,
   "upload_default_mode": "manual", "upload_platforms_enabled": ["youtube", "tiktok", "instagram", "facebook"],
   "caption_templates": { "youtube": "", "tiktok": "", "instagram": "", "facebook": "" },
   "manual_upload_urls": { "youtube": "https://studio.youtube.com", "tiktok": "https://www.tiktok.com/upload", "instagram": "https://www.instagram.com", "facebook": "https://business.facebook.com" },
@@ -387,6 +388,18 @@ Untuk `language = id` (`mode = sentence`), `words` kosong dan setiap baris punya
 }
 ```
 - **PATCH request:** subset field di atas (kecuali `secrets`, `storage`). Validasi sesuai 02-requirements.md bagian 3; total bobot ≠ 1,00 → 400 `VALIDATION_ERROR`.
+- `queue_paused` (boolean, keputusan #85): `true` = Worker tidak mengambil Job baru; Job yang sedang berjalan tetap diselesaikan. Tombol Jeda/Lanjutkan antrean di Web UI.
+
+### `GET /api/v1/uploads`
+- **Keputusan #85** · baca saja, untuk Ringkasan (kartu "Terbit minggu ini", kolom Terjadwal & Terbit).
+- **Query:** `status` (daftar dipisah koma dari `pending`, `uploading`, `uploaded`, `failed`; nilai lain → 400 `VALIDATION_ERROR`), `limit` 1–200 (default 50). Urut terbaru dulu (`id` menurun).
+- **Response 200:**
+```json
+{ "items": [ { "id": 7, "clip_id": 12, "clip_title": "Jumpscare Brutal", "source_stream_id": 3,
+  "stream_title": "Stream Horor", "platform": "tiktok", "mode": "manual", "status": "uploaded",
+  "external_url": "https://www.tiktok.com/@akun/video/7311111111111111111",
+  "uploaded_at": "2026-12-09T08:10:00Z", "created_at": "2026-12-09T08:00:00Z" } ], "total": 1 }
+```
 
 ### `PUT /api/v1/secrets/{name}` · `DELETE` · `POST /test`
 - `name`: `transcriber_api_key`, `llm_api_key`.
@@ -573,6 +586,7 @@ Keputusan yang diambil saat implementasi karena spesifikasi belum merinci; nomor
 ## Riwayat Perubahan
 | Versi | Tanggal | Perubahan |
 |---|---|---|
+| 1.14 | 2026-12-09 | `GET /uploads` lintas Klip (baca saja) dan pengaturan `queue_paused` (keputusan #85) |
 | 1.13 | 2026-11-29 | Endpoint Layout Tersimpan (`saved-layouts`, `apply-layout`) dan hapus file pustaka yang dipakai layout (keputusan #84) |
 | 1.12 | 2026-11-28 | Pengaturan `score_llm_min` di GET/PATCH /settings (keputusan #83) |
 | 1.11 | 2026-11-28 | `upload-dialog`: `clip.duration_ms` dari Manifest Render, termasuk intro/outro (keputusan #79) |

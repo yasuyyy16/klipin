@@ -1,4 +1,9 @@
 @import "tailwindcss";
+@import "@fontsource-variable/inter";
+@import "@fontsource-variable/jetbrains-mono";
+
+/* Mockup referensi desain bukan kode produksi: jangan dipindai Tailwind. */
+@source not "../../../../Mockup";
 
 /* Font subtitle bawaan, file yang sama dengan yang dipakai libass saat render (fonts/README.md).
    Berkasnya ExtraBold (usWeightClass 800), jadi tidak ada tebal tiruan di pratinjau maupun render. */
@@ -9,27 +14,71 @@
   font-display: block;
 }
 
-/* Obsidian dark NLE palette with WCAG AA contrast. */
+/* Tema terang shadcn/ui "zinc" (acuan Mockup/design-reference/README.md §4, keputusan #85).
+   Nama token lama (bg, surface, text, muted, ...) dipertahankan supaya halaman yang belum
+   dipindah tetap terbaca; nama shadcn (background, card, primary, ...) dipakai komponen ui/. */
 @theme {
-  --color-bg: #0a0b0e;
-  --color-surface: #121419;
-  --color-surface-2: #191c24;
-  --color-border: #262a34;
-  --color-text: #f1f3f7;
-  --color-muted: #9aa2b2;
-  --color-primary: #818cf8;
-  --color-primary-fill: #4f46e5;
-  --color-primary-ink: #a5b4fc;
-  --color-success: #2fbf71;
-  --color-warning: #f2b233;
-  --color-danger: #f25555;
-  --color-live: #ff3b5c;
-  --color-signal-audio: #4fc3f7;
-  --color-signal-chat: #ffb74d;
-  --color-signal-llm: #ba68c8;
+  /* nama lama, nilai baru */
+  --color-bg: #fafafa;
+  --color-surface: #ffffff;
+  --color-surface-2: #f4f4f5;
+  --color-border: #e4e4e7;
+  --color-text: #09090b;
+  /* #71717a dari README hanya 4.4:1 di atas #f4f4f5; digelapkan sedikit agar lolos AA di semua latar */
+  --color-muted: #6b6b73;
+  --color-primary: #18181b;
+  --color-primary-fill: #18181b;
+  --color-primary-ink: #18181b;
+  --color-success: #15803d;
+  --color-warning: #b45309;
+  --color-danger: #b91c1c;
+  --color-live: #b91c1c;
+  /* bar sinyal di mockup hitam semua; label teks Audio/Chat/LLM yang membedakannya */
+  --color-signal-audio: #18181b;
+  --color-signal-chat: #18181b;
+  --color-signal-llm: #18181b;
 
-  --font-sans: Inter, system-ui, sans-serif;
-  --font-mono: "JetBrains Mono", ui-monospace, monospace;
+  /* nama shadcn */
+  --color-background: #fafafa;
+  --color-foreground: #09090b;
+  --color-card: #ffffff;
+  --color-card-foreground: #09090b;
+  --color-popover: #ffffff;
+  --color-popover-foreground: #09090b;
+  --color-primary-foreground: #fafafa;
+  --color-secondary: #f4f4f5;
+  --color-muted-foreground: #6b6b73;
+  --color-text-2: #52525b;
+  --color-destructive: #b91c1c;
+  --color-input: #e4e4e7;
+  --color-kbd-border: #d4d4d8;
+
+  /* sumber konten: selalu dipasangkan dengan teks, tidak pernah warna saja */
+  --color-source-faceless: #7c3aed;
+  --color-source-faceless-bg: #ede9fe;
+  --color-source-faceless-fg: #5b21b6;
+  --color-source-klip: #0284c7;
+  --color-source-klip-bg: #e0f2fe;
+  --color-source-klip-fg: #075985;
+
+  /* status */
+  --color-success-bg: #dcfce7;
+  --color-success-fg: #166534;
+  --color-success-bar: #16a34a;
+  --color-info-bg: #dbeafe;
+  --color-info-fg: #1e40af;
+  --color-warning-bg: #fef3c7;
+  --color-warning-fg: #92400e;
+  --color-warning-box: #fffbeb;
+  --color-warning-border: #fde68a;
+  --color-danger-bg: #fee2e2;
+  --color-danger-fg: #991b1b;
+  --color-neutral-bg: #f4f4f5;
+  --color-neutral-fg: #3f3f46;
+
+  /* Inter untuk teks, JetBrains Mono untuk angka, waktu, path, dan key (README §4) */
+  --font-sans: "Inter Variable", Inter, system-ui, sans-serif;
+  --font-mono: "JetBrains Mono Variable", "JetBrains Mono", ui-monospace, monospace;
 
   --text-xs: 12px;
   --text-sm: 14px;
@@ -37,8 +86,11 @@
   --text-xl: 20px;
   --text-2xl: 28px;
 
-  --radius-input: 6px;
-  --radius-card: 8px;
+  --radius-input: 8px;
+  --radius-card: 12px;
+  --radius-chip: 999px;
+
+  --shadow-card: 0 1px 2px rgb(0 0 0 / 0.04);
 
   --default-transition-duration: 150ms;
   --default-transition-timing-function: ease-out;
@@ -46,16 +98,16 @@
 
 @layer base {
   html {
-    color-scheme: dark;
+    color-scheme: light;
     scrollbar-width: thin;
-    scrollbar-color: #262a34 transparent;
+    scrollbar-color: #d4d4d8 transparent;
   }
   body {
     @apply bg-bg text-text font-sans text-sm antialiased;
   }
   * {
     scrollbar-width: thin;
-    scrollbar-color: #262a34 transparent;
+    scrollbar-color: #d4d4d8 transparent;
   }
   :focus-visible {
     outline: 2px solid var(--color-text);
@@ -74,6 +126,12 @@
     }
   }
   dialog::backdrop {
-    background: rgb(0 0 0 / 0.6);
+    background: rgb(9 9 11 / 0.4);
   }
+}
+
+/* Angka, waktu, dan path rata lebar supaya kolom tidak bergoyang saat nilai berubah. */
+@utility num {
+  font-family: var(--font-mono);
+  font-variant-numeric: tabular-nums;
 }

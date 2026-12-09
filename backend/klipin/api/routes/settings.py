@@ -23,6 +23,7 @@ def get_settings(db: DbSession) -> dict:
     data.setdefault("llm_base_url", None)
     data.setdefault("transcribe_mode", "candidates")
     data.setdefault("score_llm_min", 50)
+    data.setdefault("queue_paused", False)
     data["output_dir"] = str(app_settings.output_dir(get_config().klipin_home, data["output_dir"]))
     data["secrets"] = secrets.summary()
     data["storage"] = {"keyring_available": secrets.keyring_available()}

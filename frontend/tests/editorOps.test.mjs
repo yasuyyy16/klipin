@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 
 import {
-  lanes, layerSpan, moveLayer, refit, remove, resizeLayer, snap, split, toOutput, toSource,
+  duplicate, lanes, layerSpan, moveLayer, refit, remove, resizeLayer, snap, split, toOutput, toSource,
   totalMs, trimMain,
 } from "../src/editor/ops.ts";
 
@@ -202,4 +202,22 @@ test("kecepatan & transisi: panjang hasil, pemetaan waktu, potong, fade pratinja
   assert.equal(slow.state.segments[1].speed, 0.5);
   assert.ok("error" in ops.setSpeed({ ...state, segments: [seg(0, 16_000)] }, 0, 2));
   assert.ok("error" in ops.setTransition(state, 1, "fade_white")); // potongan terakhir
+});
+
+test("gandakan potongan, lapisan, dan teks diletakkan di belakang aslinya", () => {
+  const main = ok(duplicate(state([seg(0, 20000)]), { kind: "main", index: 0 }));
+  assert.deepEqual(main.state.segments, [seg(0, 20000), seg(0, 20000)]);
+  assert.deepEqual(main.selection, { kind: "main", index: 1 });
+
+  const withLayer = state([seg(0, 30000)], [image({ start_ms: 2000, duration_ms: 3000 })]);
+  const lay = ok(duplicate(withLayer, { kind: "layer", index: 0 }));
+  assert.equal(lay.state.layers[1].start_ms, 5000);
+  assert.equal(lay.state.layers[1].duration_ms, 3000);
+
+  const withText = { ...state([seg(0, 30000)]), texts: [{ text: "A", start_ms: 0, duration_ms: 4000 }] };
+  const txt = ok(duplicate(withText, { kind: "text", index: 0 }));
+  assert.equal(txt.state.texts[1].start_ms, 4000);
+
+  assert.ok(duplicate(state([seg(0, 100000)]), { kind: "main", index: 0 }).error, "melewati 3 menit ditolak");
+  assert.ok(duplicate(state([seg(0, 20000)]), null).error);
 });

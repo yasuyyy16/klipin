@@ -22,4 +22,4 @@ export function Field({ label, hint, error, children }: {
 }
 
 export const inputClass =
-  "min-h-8 w-full rounded-input border border-border bg-surface-2 px-2 py-1 aria-[invalid=true]:border-danger";
+  "min-h-9 w-full rounded-input border border-input bg-card px-3 py-1.5 aria-[invalid=true]:border-danger";

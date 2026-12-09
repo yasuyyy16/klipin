@@ -1,5 +1,5 @@
 # Skema Database: Klipin
-> Versi 1.13 · 2026-11-29 · Status: Draf · Dokumen terkait: 01-prd.md, 02-requirements.md, 03-user-flow.md, 04-arsitektur.md
+> Versi 1.14 · 2026-12-09 · Status: Draf · Dokumen terkait: 01-prd.md, 02-requirements.md, 03-user-flow.md, 04-arsitektur.md
 
 Database: **SQLite 3.35+** (butuh `RETURNING`), mode WAL, `PRAGMA foreign_keys = ON`, `PRAGMA busy_timeout = 5000`. Dikelola dengan SQLAlchemy 2 + Alembic. File: `{KLIPIN_HOME}/klipin.db`.
 
@@ -852,6 +852,7 @@ INSERT INTO settings (key, value) VALUES
  ('score_weights',            '{"audio":0.30,"chat":0.20,"llm":0.50}'),   -- BR-001
  ('score_min_threshold',      '40'),                                      -- BR-006
  ('score_llm_min',            '50'),                                      -- BR-006; ditambah di migrasi 0010 (K-83), null = mati
+ ('queue_paused',             'false'),                                   -- ditambah di migrasi 0012 (keputusan #85): true = Worker tidak mengambil Job baru
  ('chat_delay_ms',            '8000'),                                    -- FR-010
  ('chat_reaction_words',      '["wkwk","wkwkwk","awokawok","anjir","anjay","gg","kekw","lol","lmao","pog","omegalul","😂","🤣"]'),
  ('live_segment_seconds',     '10'),
@@ -980,6 +981,7 @@ Keputusan yang diambil saat implementasi karena spesifikasi belum merinci; nomor
 ## Riwayat Perubahan
 | Versi | Tanggal | Perubahan |
 |---|---|---|
+| 1.14 | 2026-12-09 | Tambah kunci pengaturan `queue_paused` (migrasi `0012`, keputusan #85) di §6.2 |
 | 1.13 | 2026-11-29 | Tambah tabel `saved_layouts` & `saved_layout_layers` (migrasi `0011`, keputusan #84, K-84) |
 | 1.12 | 2026-11-28 | Tambah kunci pengaturan `score_llm_min` (migrasi `0010`, K-83) di §6.2 |
 | 1.11 | 2026-11-28 | Manifest Render memuat `inputs.transcript_sha256` (keputusan #80) |

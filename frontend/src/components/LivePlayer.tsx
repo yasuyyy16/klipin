@@ -2,6 +2,7 @@ import { useEffect, useRef, useState, type RefObject } from "react";
 import Hls from "hls.js";
 import { streamLivePlaylistUrl } from "../api/streams";
 import { Button } from "./Button";
+import { buttonVariants } from "@/components/ui/button";
 
 interface LivePlayerProps {
   streamId: number;
@@ -123,9 +124,9 @@ export function LivePlayer({
         </p>
         <a
           href={`#/streams/${streamId}`}
-          className="inline-flex min-h-9 items-center rounded-input bg-primary-fill px-4 py-2 text-sm font-medium text-white hover:brightness-110"
+          className={buttonVariants()}
         >
-          Lihat hasil di Review Klip
+          Lihat hasil di Pilih klip
         </a>
       </div>
     );

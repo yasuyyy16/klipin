@@ -86,6 +86,13 @@ def max_heavy_jobs(engine: Engine) -> int:
     return max(1, int(setting or get_config().klipin_max_heavy_jobs))
 
 
+def queue_paused(engine: Engine) -> bool:
+    """Pengaturan `queue_paused` (keputusan #85): true = jangan ambil Job baru."""
+    with engine.connect() as conn:
+        value = conn.execute(text("SELECT value FROM settings WHERE key = 'queue_paused'")).scalar()
+    return value is not None and _json.process_result_value(value, None) is True
+
+
 def _finish(engine: Engine, ctx: JobContext, status: str, error: str | None = None) -> None:
     now = utcnow()
     with engine.begin() as conn:
@@ -179,6 +186,8 @@ class Worker:
         mark_interrupted(self.engine, exclude=set(self.active))
 
     def _claim_free_slots(self) -> None:
+        if queue_paused(self.engine):
+            return  # Job berjalan tetap selesai; yang antre menunggu sampai antrean dilanjutkan
         heavy_free = max_heavy_jobs(self.engine) - sum(a.heavy for a in self.active.values())
         while heavy_free > 0 and (ctx := claim(self.engine, heavy=True)):
             self._start(ctx, heavy=True)

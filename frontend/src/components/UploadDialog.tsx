@@ -544,6 +544,7 @@ function UploadDialogContent({
   const refreshUploads = async () => {
     await Promise.all([
       qc.invalidateQueries({ queryKey: ["clips"] }),
+      qc.invalidateQueries({ queryKey: ["uploads"] }),
       qc.invalidateQueries({ queryKey: ["clips", "upload-dialog", clipId] }),
     ]);
   };

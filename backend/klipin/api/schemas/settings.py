@@ -59,6 +59,7 @@ class SettingsPatchRequest(BaseModel):
     ] | None = None
     llm_models: LlmModels | None = None
     kick_live_chat_enabled: bool | None = None
+    queue_paused: bool | None = None
     default_subtitle_style: str | None = None
     output_dir: Annotated[str, StringConstraints(strip_whitespace=True, min_length=1)] | None = None
     download_max_height: int | None = Field(None, ge=1)

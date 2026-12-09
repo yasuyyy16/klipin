@@ -229,3 +229,31 @@ def test_tc046_kill_worker_then_restart(db, home):
     retry = add_job(db, retry_of_job_id=job_id, checkpoint=row["checkpoint"])
     drive(Worker(db), lambda: job(db, retry)["status"] == "succeeded")
     assert f"lanjut dari langkah {done + 1}/{fake.STEPS}" in job(db, retry)["log_tail"]
+
+
+def test_queue_paused_stops_claiming_new_jobs(db, monkeypatch):
+    """Keputusan #85: antrean dijeda = Job baru tidak diambil; dilanjutkan = diambil lagi."""
+    monkeypatch.setattr(fake, "STEP_S", 0.2)
+    first = add_job(db)
+    with db.begin() as conn:
+        conn.exec_driver_sql("UPDATE settings SET value = 'true' WHERE key = 'queue_paused'")
+    worker = Worker(db)
+    worker.tick()
+    assert worker.active == {}
+    assert job(db, first)["status"] == "queued"
+
+    with db.begin() as conn:
+        conn.exec_driver_sql("UPDATE settings SET value = 'false' WHERE key = 'queue_paused'")
+    worker.tick()
+    assert set(worker.active) == {first}
+    worker.shutdown()
+
+
+def test_queue_paused_keeps_running_job(db, monkeypatch):
+    job_id = add_job(db)
+    worker = Worker(db)
+    worker.tick()
+    assert set(worker.active) == {job_id}
+    with db.begin() as conn:
+        conn.exec_driver_sql("UPDATE settings SET value = 'true' WHERE key = 'queue_paused'")
+    drive(worker, lambda: job(db, job_id)["status"] == "succeeded")

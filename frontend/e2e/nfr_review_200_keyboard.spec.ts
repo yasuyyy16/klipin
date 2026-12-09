@@ -152,7 +152,7 @@ test("NFR-003 (200 Klip <= 2 dtk) & NFR-009 (keyboard + WCAG AA audit)", async (
   const t0 = Date.now();
   await page.goto(`/#/streams/${streamId}`);
   await expect(page.getByText("Klip #").or(page.locator("[data-clip-card], button")).first()).toBeVisible();
-  await expect(page.getByRole("button", { name: "Setujui (A)" })).toBeVisible();
+  await expect(page.getByRole("button", { name: /^Setujui/ })).toBeVisible();
   await expect(page.locator("video").first()).toBeVisible();
   const uiLoadMs = Date.now() - t0;
   console.log(`[NFR-003 UI] P-04 with 200 clips loaded in ${uiLoadMs} ms`);
@@ -167,19 +167,23 @@ test("NFR-003 (200 Klip <= 2 dtk) & NFR-009 (keyboard + WCAG AA audit)", async (
   await expect(shortcutDialog).not.toBeVisible();
 
   await page.keyboard.press("j");
-  await expect(page.getByRole("button", { name: "Setujui (A)" })).toBeEnabled();
+  await expect(page.getByRole("button", { name: /^Setujui/ })).toBeEnabled();
   await page.keyboard.press("a");
-  await expect(page.getByRole("button", { name: "Render (R)" })).toBeEnabled();
   await expect(page.getByText(/Klip disetujui/i).first()).toBeVisible();
+  // kandidat berikutnya yang belum diputuskan terbuka otomatis
+  await expect(page.getByRole("button", { name: /^Setujui/ })).toBeEnabled();
   await page.keyboard.press("k");
-  await expect(page.getByRole("button", { name: "Setujui (A)" })).toBeEnabled();
+  await expect(page.getByRole("button", { name: /^Render/ })).toBeEnabled();
   await page.keyboard.press("x");
   await expect(page.getByText(/Klip ditolak/i).first()).toBeVisible();
 
   // ── NFR-009 (Audit kontras WCAG AA di halaman kunci) ──
-  for (const route of [`/#/streams/${streamId}`, "/#/", "/#/streams", "/#/jobs", "/#/settings"]) {
+  for (const route of [`/#/streams/${streamId}`, `/#/streams/${streamId}/editor`, "/#/", "/#/streams", "/#/jobs", "/#/settings", "/#/settings?tab=ai", "/#/settings?tab=klip", "/#/settings?tab=subtitle", "/#/settings?tab=sistem", "/#/ide", "/#/naskah"]) {
     await page.goto(route);
     await page.waitForLoadState("networkidle");
+    // ganti hash tidak memuat ulang halaman: tunggu judul halaman dan semua teks "Memuat…" hilang
+    await expect(page.locator("main h1").first()).toBeVisible();
+    await expect(page.getByText(/^Memuat/)).toHaveCount(0);
     const audit = await auditContrastOnCurrentPage(page);
     console.log(`[NFR-009 WCAG AA] ${route}: checked=${audit.checked}, violations=${audit.violations.length}`);
     expect(audit.checked).toBeGreaterThan(0);

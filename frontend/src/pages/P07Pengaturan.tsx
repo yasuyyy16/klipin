@@ -1,4 +1,4 @@
-import { useRef, useState, type ChangeEvent, type FormEvent } from "react";
+import { useRef, useState, type ChangeEvent, type ReactNode } from "react";
 import { useQueryClient } from "@tanstack/react-query";
 import { ApiError } from "../api/client";
 import {
@@ -12,19 +12,30 @@ import { ConfirmDialog } from "../components/ConfirmDialog";
 import { Field, inputClass } from "../components/Field";
 import { TabGayaSubtitle } from "../components/TabGayaSubtitle";
 import { useToast } from "../components/Toast";
+import { SourceDot } from "@/components/app/SourceBadge";
+import { QueuePauseButton } from "@/components/queue/QueuePauseButton";
+import { Badge } from "@/components/ui/badge";
+import { Button as UiButton } from "@/components/ui/button";
+import { Card } from "@/components/ui/card";
 import { formatBytes } from "../format";
+import { FACELESS_ENABLED } from "@/lib/flags";
+import { cn } from "@/lib/utils";
 import { useLocation } from "../router";
 
-const TABS = [
+const SECTIONS = [
   { id: "umum", label: "Umum" },
-  { id: "api", label: "API & Penyedia" },
-  { id: "skor", label: "Skor Highlight" },
-  { id: "caption", label: "Caption" },
-  { id: "gaya-subtitle", label: "Gaya Subtitle" },
+  { id: "ai", label: "AI & 9Router" },
+  { id: "klip", label: "Klip dari stream", source: "klip" as const },
+  ...(FACELESS_ENABLED ? [{ id: "faceless", label: "Video faceless", source: "faceless" as const }] : []),
+  { id: "subtitle", label: "Subtitle & caption" },
   { id: "sistem", label: "Sistem" },
-] as const;
+];
+type SectionId = "umum" | "ai" | "klip" | "faceless" | "subtitle" | "sistem";
+// tautan lama (?tab=api, skor, caption, gaya-subtitle) tetap mendarat di bagian barunya
+const ALIAS: Record<string, SectionId> = { api: "ai", skor: "klip", caption: "subtitle", "gaya-subtitle": "subtitle" };
 
 type Errors = Record<string, string>;
+const same = (a: unknown, b: unknown) => JSON.stringify(a) === JSON.stringify(b);
 
 function useSave() {
   const qc = useQueryClient();
@@ -46,91 +57,100 @@ function useSave() {
       setSaving(false);
     }
   }
-  return { save, errors, saving };
+  return { save, errors, setErrors, saving };
 }
 
-function SaveBar({ saving }: { saving: boolean }) {
+/** Form satu bagian dengan bar simpan sticky di bawah (mockup 06). */
+function SettingsForm({ title, badge, dirty, saving, onSubmit, onReset, children }: {
+  title: string;
+  badge?: ReactNode;
+  dirty: boolean;
+  saving: boolean;
+  onSubmit: () => void;
+  onReset: () => void;
+  children: ReactNode;
+}) {
   return (
-    <div className="flex justify-end border-t border-border pt-4">
-      <Button type="submit" variant="primary" disabled={saving}>{saving ? "Menyimpan…" : "Simpan"}</Button>
-    </div>
+    <Card className="pb-0">
+      <form
+        onSubmit={(e) => {
+          e.preventDefault();
+          onSubmit();
+        }}
+        className="flex flex-col gap-5"
+      >
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <h2 className="text-base font-semibold">{title}</h2>
+          {badge}
+        </div>
+        {children}
+        <div className="sticky bottom-0 z-10 -mx-5 flex flex-wrap items-center justify-between gap-3 rounded-b-card border-t border-border bg-card px-5 py-3">
+          <p role="status" className={cn("text-[13px]", dirty ? "font-medium text-warning-fg" : "text-muted-foreground")}>
+            {saving ? "Menyimpan…" : dirty ? "Ada perubahan yang belum disimpan" : "Semua perubahan tersimpan"}
+          </p>
+          <div className="flex gap-2">
+            <UiButton variant="outline" disabled={!dirty || saving} onClick={onReset}>Batal</UiButton>
+            <UiButton type="submit" disabled={!dirty || saving}>{saving ? "Menyimpan…" : "Simpan"}</UiButton>
+          </div>
+        </div>
+      </form>
+    </Card>
   );
 }
 
 function TabUmum({ s }: { s: Settings }) {
-  const { save, errors, saving } = useSave();
-  const initial = {
-    output_dir: s.output_dir,
-    max_heavy_jobs: s.max_heavy_jobs,
-    transcribe_mode: s.transcribe_mode ?? "candidates",
-    live_last_n_default_s: s.live_last_n_default_s,
-    live_segment_seconds: s.live_segment_seconds,
-    live_block_minutes: s.live_block_minutes,
-  };
+  const { save, errors, setErrors, saving } = useSave();
+  const initial = { output_dir: s.output_dir, max_heavy_jobs: s.max_heavy_jobs };
   const [form, setForm] = useState(initial);
-  const set = (k: keyof typeof form) => (v: string) =>
-    setForm((f) => ({
-      ...f,
-      [k]: k === "output_dir" || k === "transcribe_mode" ? v : Number(v),
-    }));
-  const submit = (e: FormEvent) => {
-    e.preventDefault();
-    // Kirim hanya yang diubah: output_dir tampil sebagai path absolut, tetapi nilai
-    // tersimpannya bisa relatif terhadap folder kerja dan tidak boleh ikut berubah.
-    const changes = Object.fromEntries(
-      Object.entries(form).filter(([k, v]) => v !== initial[k as keyof typeof initial]),
-    );
-    save(changes);
-  };
   return (
-    <form onSubmit={submit} className="space-y-5">
-      <Field label="Folder output" hint="Tempat MP4 & .srt hasil render disimpan." error={errors.output_dir}>
-        {(p) => <input {...p} className={inputClass} value={form.output_dir} onChange={(e) => set("output_dir")(e.target.value)} />}
-      </Field>
-      <Field
-        label="Mode transkripsi"
-        hint="Kandidat dulu memilih momen dari Audio & Chat sebelum transkripsi agar lebih cepat dan hemat API."
-        error={errors.transcribe_mode}
+    <div className="flex flex-col gap-4">
+      <SettingsForm
+        title="Umum"
+        dirty={!same(form, initial)}
+        saving={saving}
+        onReset={() => {
+          setForm(initial);
+          setErrors({});
+        }}
+        // Kirim hanya yang diubah: output_dir tampil sebagai path absolut, tetapi nilai
+        // tersimpannya bisa relatif terhadap folder kerja dan tidak boleh ikut berubah.
+        onSubmit={() =>
+          save(Object.fromEntries(
+            Object.entries(form).filter(([k, v]) => v !== initial[k as keyof typeof initial]),
+          ))}
       >
-        {(p) => (
-          <select
-            {...p}
-            className={inputClass}
-            value={form.transcribe_mode}
-            onChange={(e) => set("transcribe_mode")(e.target.value)}
-          >
-            <option value="candidates">Kandidat dulu (pilih momen lalu transkrip klipnya)</option>
-            <option value="full">Seluruh stream (transkripsi penuh sebelum skor)</option>
-          </select>
-        )}
-      </Field>
-      <Field label="Mode unggah default" hint="Unggah otomatis ke platform tersedia di versi berikutnya.">
-        {(p) => (
-          <select {...p} className={inputClass} value="manual" disabled>
-            <option value="manual">Manual (Paket Unggah)</option>
-          </select>
-        )}
-      </Field>
-      <div className="grid gap-5 sm:grid-cols-2">
-        <Field label="Job berat paralel" hint="Unduh, transkripsi, dan render yang boleh jalan bersamaan." error={errors.max_heavy_jobs}>
-          {(p) => <input {...p} type="number" min={1} className={inputClass} value={form.max_heavy_jobs} onChange={(e) => set("max_heavy_jobs")(e.target.value)} />}
-        </Field>
-        <Field label='Durasi default "Klip N detik terakhir"' error={errors.live_last_n_default_s}>
+        <Field label="Folder output" hint="Tempat MP4 & .srt hasil render disimpan." error={errors.output_dir}>
           {(p) => (
-            <select {...p} className={inputClass} value={form.live_last_n_default_s} onChange={(e) => set("live_last_n_default_s")(e.target.value)}>
-              {[15, 30, 60, 90, 180].map((n) => <option key={n} value={n}>{n} detik</option>)}
-            </select>
+            <input {...p} className={cn(inputClass, "num")} value={form.output_dir}
+              onChange={(e) => setForm((f) => ({ ...f, output_dir: e.target.value }))} />
           )}
         </Field>
-        <Field label="Ukuran segmen live (detik)" error={errors.live_segment_seconds}>
-          {(p) => <input {...p} type="number" min={1} className={inputClass} value={form.live_segment_seconds} onChange={(e) => set("live_segment_seconds")(e.target.value)} />}
-        </Field>
-        <Field label="Ukuran blok analisis live (menit)" error={errors.live_block_minutes}>
-          {(p) => <input {...p} type="number" min={1} className={inputClass} value={form.live_block_minutes} onChange={(e) => set("live_block_minutes")(e.target.value)} />}
-        </Field>
-      </div>
-      <SaveBar saving={saving} />
-    </form>
+        <div className="grid gap-5 sm:grid-cols-2">
+          <Field label="Mode unggah default" hint="Unggah otomatis ke platform tersedia di versi berikutnya.">
+            {(p) => (
+              <select {...p} className={inputClass} value="manual" disabled>
+                <option value="manual">Manual (Paket Unggah)</option>
+              </select>
+            )}
+          </Field>
+          <Field label="Job berat paralel" hint="Unduh, transkripsi, dan render yang boleh jalan bersamaan." error={errors.max_heavy_jobs}>
+            {(p) => (
+              <input {...p} type="number" min={1} className={inputClass} value={form.max_heavy_jobs}
+                onChange={(e) => setForm((f) => ({ ...f, max_heavy_jobs: Number(e.target.value) }))} />
+            )}
+          </Field>
+        </div>
+      </SettingsForm>
+      <Card className="flex flex-wrap items-center justify-between gap-3">
+        <div className="flex flex-col gap-0.5">
+          <h2 className="text-base font-semibold">Antrean</h2>
+          <p className="text-[13px] text-muted-foreground">
+            Jeda menghentikan pengambilan Job baru; Job yang sedang berjalan tetap diselesaikan. Langsung tersimpan.
+          </p>
+        </div>
+        <QueuePauseButton />
+      </Card>
+    </div>
   );
 }
 
@@ -168,7 +188,7 @@ function SecretCard({ name, state }: { name: SecretName; state: Settings["secret
   }
 
   return (
-    <div className="space-y-3 rounded-card border border-border p-4">
+    <div className="space-y-3 rounded-card border border-border bg-card p-4 shadow-card">
       <div className="flex flex-wrap items-center justify-between gap-2">
         <h3 className="font-medium">{SECRET_LABEL[name]}</h3>
         <span className={state.set ? "text-text" : "text-muted"}>
@@ -228,16 +248,21 @@ function SecretCard({ name, state }: { name: SecretName; state: Settings["secret
   );
 }
 
-function TabApi({ s }: { s: Settings }) {
-  const { save, errors, saving } = useSave();
-  const [form, setForm] = useState({
+function aiInitial(s: Settings) {
+  return {
     transcriber_provider: s.transcriber_provider,
     llm_provider: s.llm_provider,
     llm_base_url: s.llm_base_url,
     llm_models: s.llm_models,
     confirm_usage_over_min: s.confirm_usage_over_min,
     max_audio_minutes_per_job: s.max_audio_minutes_per_job,
-  });
+  };
+}
+
+function TabAi({ s }: { s: Settings }) {
+  const { save, errors, setErrors, saving } = useSave();
+  const initial = aiInitial(s);
+  const [form, setForm] = useState(initial);
   const [lastThreshold, setLastThreshold] = useState(s.confirm_usage_over_min ?? 30);
   const [manualModelInput, setManualModelInput] = useState(false);
   const setModel = (k: keyof Settings["llm_models"], v: string) =>
@@ -247,18 +272,32 @@ function TabApi({ s }: { s: Settings }) {
     s.secrets.llm_api_key.set || (form.llm_provider === "openai_compat" && Boolean(effectiveBaseUrl?.trim()));
   const modelsQuery = useLlmModels(form.llm_provider, effectiveBaseUrl, canFetchModels);
   const fetchedModels = modelsQuery.data?.ok ? modelsQuery.data.models : [];
+  const connected = modelsQuery.data?.ok
+    ? <Badge tone="success">Terhubung · <span className="num">{fetchedModels.length}</span> model</Badge>
+    : modelsQuery.data && !modelsQuery.data.ok ? <Badge tone="danger">Tidak terhubung</Badge> : undefined;
+
   return (
-    <div className="space-y-6">
+    <div className="flex flex-col gap-4">
       {!s.storage.keyring_available && (
-        <p role="alert" className="rounded-card border border-warning/50 bg-warning/10 px-4 py-3">
-          Keyring OS tidak tersedia. API key disimpan di file <code className="font-mono">.env</code> lokal sebagai teks biasa.
+        <p role="alert" className="rounded-card border border-warning-border bg-warning-box px-4 py-3 text-[13px] text-warning-fg">
+          Keyring OS tidak tersedia. API key disimpan di file <code className="num">.env</code> lokal sebagai teks biasa.
         </p>
       )}
       <div className="grid gap-4 lg:grid-cols-2">
         <SecretCard name="transcriber_api_key" state={s.secrets.transcriber_api_key} />
         <SecretCard name="llm_api_key" state={s.secrets.llm_api_key} />
       </div>
-      <form onSubmit={(e) => { e.preventDefault(); save({ ...form, llm_base_url: form.llm_base_url?.trim() || null }); }} className="space-y-5">
+      <SettingsForm
+        title="Penyedia, model, dan batas pemakaian"
+        badge={connected}
+        dirty={!same(form, initial)}
+        saving={saving}
+        onReset={() => {
+          setForm(initial);
+          setErrors({});
+        }}
+        onSubmit={() => save({ ...form, llm_base_url: form.llm_base_url?.trim() || null })}
+      >
         <div className="grid gap-5 sm:grid-cols-2">
           <Field label="Penyedia transkripsi" error={errors.transcriber_provider}>
             {(p) => (
@@ -283,41 +322,29 @@ function TabApi({ s }: { s: Settings }) {
         {form.llm_provider === "openai_compat" && (
           <Field
             label="Endpoint LLM (Base URL)"
-            hint="Contoh: http://localhost:20128/v1 (9Router Proxy). Klik Simpan sebelum Tes koneksi."
+            hint="Contoh: http://localhost:20128/v1 (9Router Proxy). Simpan dulu sebelum Tes koneksi."
             error={errors.llm_base_url}
           >
             {(p) => (
-              <input
-                {...p}
-                type="url"
-                className={inputClass}
-                placeholder="http://localhost:20128/v1"
+              <input {...p} type="url" className={cn(inputClass, "num")} placeholder="http://localhost:20128/v1"
                 value={form.llm_base_url ?? ""}
-                onChange={(e) => setForm((f) => ({ ...f, llm_base_url: e.target.value || null }))}
-              />
+                onChange={(e) => setForm((f) => ({ ...f, llm_base_url: e.target.value || null }))} />
             )}
           </Field>
         )}
         <fieldset className="space-y-3">
           <div className="flex flex-wrap items-center justify-between gap-2">
-            <legend className="font-medium">Model LLM per tugas</legend>
+            <legend className="text-[13px] font-semibold">Model LLM per tugas</legend>
             <div className="flex flex-wrap items-center gap-2">
-              <Button
-                className="min-h-8 text-xs"
-                disabled={modelsQuery.isFetching || !canFetchModels}
-                onClick={() => void modelsQuery.refetch()}
-              >
+              <UiButton variant="outline" disabled={modelsQuery.isFetching || !canFetchModels} onClick={() => void modelsQuery.refetch()}>
                 {modelsQuery.isFetching ? "Memuat model…" : "Muat ulang model"}
-              </Button>
-              <Button
-                className="min-h-8 text-xs"
-                onClick={() => setManualModelInput((v) => !v)}
-              >
+              </UiButton>
+              <UiButton variant="outline" onClick={() => setManualModelInput((v) => !v)}>
                 {manualModelInput ? "Pilih dari dropdown" : "Ketik manual"}
-              </Button>
+              </UiButton>
             </div>
           </div>
-          <p role="status" className={`text-xs ${modelsQuery.data && !modelsQuery.data.ok ? "text-danger" : "text-muted"}`}>
+          <p role="status" className={cn("text-xs", modelsQuery.data && !modelsQuery.data.ok ? "text-destructive" : "text-muted-foreground")}>
             {!canFetchModels
               ? "Isi API key LLM (dan Base URL untuk OpenAI-Compatible) agar daftar model terbaca otomatis."
               : modelsQuery.isLoading || modelsQuery.isFetching
@@ -327,7 +354,7 @@ function TabApi({ s }: { s: Settings }) {
                   : modelsQuery.data && !modelsQuery.data.ok
                     ? (modelsQuery.data.error ?? "Gagal membaca daftar model dari endpoint.")
                     : fetchedModels.length > 0
-                      ? `${fetchedModels.length} model terbaca dari endpoint. Pilih model lalu klik Simpan.`
+                      ? `${fetchedModels.length} model terbaca dari endpoint. Pilih model lalu Simpan.`
                       : "Endpoint tidak mengembalikan daftar model. Kamu bisa klik Ketik manual."}
           </p>
           <div className="grid gap-5 sm:grid-cols-3">
@@ -342,23 +369,11 @@ function TabApi({ s }: { s: Settings }) {
                 <Field key={k} label={label} error={errors[`llm_models.${k}`]}>
                   {(p) =>
                     manualModelInput ? (
-                      <input
-                        {...p}
-                        className={inputClass}
-                        value={cur}
-                        onChange={(e) => setModel(k, e.target.value)}
-                      />
+                      <input {...p} className={inputClass} value={cur} onChange={(e) => setModel(k, e.target.value)} />
                     ) : (
-                      <select
-                        {...p}
-                        className={inputClass}
-                        value={cur}
-                        onChange={(e) => setModel(k, e.target.value)}
-                      >
+                      <select {...p} className={inputClass} value={cur} onChange={(e) => setModel(k, e.target.value)}>
                         <option value="">Belum dipilih</option>
-                        {cur !== "" && !hasCurInList && (
-                          <option value={cur}>{cur} (tersimpan)</option>
-                        )}
+                        {cur !== "" && !hasCurInList && <option value={cur}>{cur} (tersimpan)</option>}
                         {fetchedModels.map((m) => (
                           <option key={m.id} value={m.id}>
                             {m.label && m.label !== m.id ? `${m.label} (${m.id})` : m.id}
@@ -372,127 +387,192 @@ function TabApi({ s }: { s: Settings }) {
             })}
           </div>
         </fieldset>
-        <div className="grid gap-5 sm:grid-cols-2">
+        <div className="grid gap-5 border-t border-border pt-4 sm:grid-cols-2">
           <div className="space-y-2">
-            <label className="flex items-center gap-2 font-medium">
-              <input type="checkbox" checked={form.confirm_usage_over_min !== null}
+            <label className="flex min-h-9 items-center gap-2 text-[13px] font-medium">
+              <input type="checkbox" className="size-4 accent-primary" checked={form.confirm_usage_over_min !== null}
                 onChange={(e) => setForm((f) => ({ ...f, confirm_usage_over_min: e.target.checked ? lastThreshold : null }))} />
               Minta konfirmasi sebelum transkripsi
             </label>
             <Field label="Untuk stream lebih dari (menit)" hint="0 = selalu minta konfirmasi." error={errors.confirm_usage_over_min}>
-              {(p) => <input {...p} type="number" min={0} className={inputClass} disabled={form.confirm_usage_over_min === null}
-                value={form.confirm_usage_over_min ?? lastThreshold}
-                onChange={(e) => {
-                  setLastThreshold(Number(e.target.value));
-                  setForm((f) => ({ ...f, confirm_usage_over_min: Number(e.target.value) }));
-                }} />}
+              {(p) => (
+                <input {...p} type="number" min={0} className={inputClass} disabled={form.confirm_usage_over_min === null}
+                  value={form.confirm_usage_over_min ?? lastThreshold}
+                  onChange={(e) => {
+                    setLastThreshold(Number(e.target.value));
+                    setForm((f) => ({ ...f, confirm_usage_over_min: Number(e.target.value) }));
+                  }} />
+              )}
             </Field>
           </div>
           <Field label="Batas durasi audio per Job (menit)" error={errors.max_audio_minutes_per_job}>
-            {(p) => <input {...p} type="number" min={1} className={inputClass} value={form.max_audio_minutes_per_job}
-              onChange={(e) => setForm((f) => ({ ...f, max_audio_minutes_per_job: Number(e.target.value) }))} />}
+            {(p) => (
+              <input {...p} type="number" min={1} className={inputClass} value={form.max_audio_minutes_per_job}
+                onChange={(e) => setForm((f) => ({ ...f, max_audio_minutes_per_job: Number(e.target.value) }))} />
+            )}
           </Field>
         </div>
-        <p className="text-xs text-muted">
-          Batas durasi tetap berlaku walau konfirmasi dimatikan. Klipin tidak menampilkan harga;{" "}
-          cek halaman harga:{" "}
+        <p className="text-xs text-muted-foreground">
+          Batas durasi tetap berlaku walau konfirmasi dimatikan. Klipin tidak menampilkan harga; cek halaman harga:{" "}
           {[["Deepgram", "deepgram"], ["AssemblyAI", "assemblyai"], ["Anthropic", "anthropic"], ["Google Gemini", "gemini"]].map(([label, k], i) => (
             <span key={k}>
               {i > 0 && " · "}
-              <a href={s.pricing_links[k]} target="_blank" rel="noreferrer" className="text-text underline">{label}</a>
+              <a href={s.pricing_links[k]} target="_blank" rel="noreferrer" className="text-foreground underline">{label}</a>
             </span>
           ))}
         </p>
-        <SaveBar saving={saving} />
-      </form>
+      </SettingsForm>
     </div>
   );
 }
 
-const WEIGHT_LABEL = { audio: "Audio", chat: "Chat", llm: "LLM" } as const;
+const WEIGHTS = [
+  { key: "audio", label: "Audio", hint: "Teriakan, tawa, lonjakan suara" },
+  { key: "chat", label: "Chat", hint: "Lonjakan pesan dan kata reaksi" },
+  { key: "llm", label: "LLM", hint: "Penilaian isi dari transkrip" },
+] as const;
 
-function TabSkor({ s }: { s: Settings }) {
-  // Pesan bobot tidak diambil dari error server: keterangan total di bawah slider sudah
-  // menampilkannya dan selalu sesuai nilai terkini.
-  const { save, errors, saving } = useSave();
-  const [weights, setWeights] = useState({
-    audio: Math.round(s.score_weights.audio * 100),
-    chat: Math.round(s.score_weights.chat * 100),
-    llm: Math.round(s.score_weights.llm * 100),
-  });
-  const [threshold, setThreshold] = useState(s.score_min_threshold);
-  const [llmMin, setLlmMin] = useState<number | null>(s.score_llm_min);
+function klipInitial(s: Settings) {
+  return {
+    weights: {
+      audio: Math.round(s.score_weights.audio * 100),
+      chat: Math.round(s.score_weights.chat * 100),
+      llm: Math.round(s.score_weights.llm * 100),
+    },
+    threshold: s.score_min_threshold,
+    llmMin: s.score_llm_min,
+    delayS: s.chat_delay_ms / 1000,
+    words: s.chat_reaction_words,
+    kick: s.kick_live_chat_enabled,
+    transcribe_mode: s.transcribe_mode ?? "candidates",
+    live_last_n_default_s: s.live_last_n_default_s,
+    live_segment_seconds: s.live_segment_seconds,
+    live_block_minutes: s.live_block_minutes,
+  };
+}
+
+function TabKlip({ s }: { s: Settings }) {
+  // Pesan bobot tidak diambil dari error server: badge total sudah menampilkannya.
+  const { save, errors, setErrors, saving } = useSave();
+  const initial = klipInitial(s);
+  const [form, setForm] = useState(initial);
   const [lastLlmMin, setLastLlmMin] = useState(s.score_llm_min ?? 50);
-  const [delayS, setDelayS] = useState(s.chat_delay_ms / 1000);
-  const [words, setWords] = useState(s.chat_reaction_words);
   const [newWord, setNewWord] = useState("");
-  const [kick, setKick] = useState(s.kick_live_chat_enabled);
-  const total = weights.audio + weights.chat + weights.llm;
+  const total = form.weights.audio + form.weights.chat + form.weights.llm;
+  const set = <K extends keyof typeof form>(k: K, v: (typeof form)[K]) => setForm((f) => ({ ...f, [k]: v }));
 
   const addWord = () => {
     const w = newWord.trim();
-    if (w && !words.includes(w)) setWords([...words, w]);
+    if (w && !form.words.includes(w)) set("words", [...form.words, w]);
     setNewWord("");
   };
 
   return (
-    <form
-      className="space-y-6"
-      onSubmit={(e) => {
-        e.preventDefault();
-        save({
-          score_weights: { audio: weights.audio / 100, chat: weights.chat / 100, llm: weights.llm / 100 },
-          score_min_threshold: threshold,
-          score_llm_min: llmMin,
-          chat_delay_ms: Math.round(delayS * 1000),
-          chat_reaction_words: words,
-          kick_live_chat_enabled: kick,
-        });
+    <SettingsForm
+      title="Klip dari stream"
+      badge={<Badge tone={total === 100 ? "neutral" : "warning"}>Total bobot <span className="num">{total}%</span></Badge>}
+      dirty={!same(form, initial)}
+      saving={saving}
+      onReset={() => {
+        setForm(initial);
+        setErrors({});
       }}
+      onSubmit={() =>
+        save({
+          score_weights: { audio: form.weights.audio / 100, chat: form.weights.chat / 100, llm: form.weights.llm / 100 },
+          score_min_threshold: form.threshold,
+          score_llm_min: form.llmMin,
+          chat_delay_ms: Math.round(form.delayS * 1000),
+          chat_reaction_words: form.words,
+          kick_live_chat_enabled: form.kick,
+          transcribe_mode: form.transcribe_mode,
+          live_last_n_default_s: form.live_last_n_default_s,
+          live_segment_seconds: form.live_segment_seconds,
+          live_block_minutes: form.live_block_minutes,
+        })}
     >
-      <fieldset className="space-y-4">
-        <legend className="font-medium">Bobot Sinyal</legend>
-        {(Object.keys(WEIGHT_LABEL) as (keyof typeof WEIGHT_LABEL)[]).map((k) => (
-          <div key={k} className="grid grid-cols-[6rem_1fr_5rem] items-center gap-3">
-            <label htmlFor={`w-${k}`}>{WEIGHT_LABEL[k]}</label>
-            <input id={`w-${k}`} type="range" min={0} max={100} value={weights[k]}
-              onChange={(e) => setWeights((w) => ({ ...w, [k]: Number(e.target.value) }))}
+      <fieldset className="space-y-3">
+        <legend className="text-[13px] font-semibold">Bobot sinyal skor highlight</legend>
+        {WEIGHTS.map((w) => (
+          <div key={w.key} className="grid grid-cols-[minmax(0,140px)_1fr_3.5rem] items-center gap-3">
+            <label htmlFor={`w-${w.key}`} className="flex flex-col text-[13px]">
+              <span className="font-medium">{w.label}</span>
+              <span className="text-xs text-muted-foreground">{w.hint}</span>
+            </label>
+            <input id={`w-${w.key}`} type="range" min={0} max={100} value={form.weights[w.key]}
+              onChange={(e) => set("weights", { ...form.weights, [w.key]: Number(e.target.value) })}
               className="accent-primary" />
-            <span className="text-right tabular-nums">{weights[k]}%</span>
+            <span className="num text-right text-[13px]">{form.weights[w.key]}%</span>
           </div>
         ))}
-        <p className={total === 100 ? "text-muted" : "text-danger"} aria-live="polite">
-          Total {total}%{total === 100 ? "" : ". Total bobot harus 100%."}
+        <p className={cn("text-xs", total === 100 ? "text-muted-foreground" : "font-medium text-warning-fg")} aria-live="polite">
+          Total {total}%{total === 100 ? "" : ". Total bobot harus 100% sebelum disimpan."}
         </p>
       </fieldset>
-      <div className="grid gap-5 sm:grid-cols-2">
-        <Field label="Ambang skor minimum" hint="Kandidat dengan skor di bawah ini tidak dibuat (0–100)." error={errors.score_min_threshold}>
-          {(p) => <input {...p} type="number" min={0} max={100} className={inputClass} value={threshold} onChange={(e) => setThreshold(Number(e.target.value))} />}
+      <div className="grid gap-5 sm:grid-cols-3">
+        <Field label="Ambang skor minimum" hint="Kandidat di bawah ini tidak dibuat (0–100)." error={errors.score_min_threshold}>
+          {(p) => <input {...p} type="number" min={0} max={100} className={inputClass} value={form.threshold}
+            onChange={(e) => set("threshold", Number(e.target.value))} />}
         </Field>
         <div className="space-y-2">
-          <label className="flex items-center gap-2 font-medium">
-            <input type="checkbox" checked={llmMin !== null}
-              onChange={(e) => setLlmMin(e.target.checked ? lastLlmMin : null)} />
+          <label className="flex min-h-9 items-center gap-2 text-[13px] font-medium">
+            <input type="checkbox" className="size-4 accent-primary" checked={form.llmMin !== null}
+              onChange={(e) => set("llmMin", e.target.checked ? lastLlmMin : null)} />
             Wajibkan Skor LLM minimum
           </label>
-          <Field label="Skor LLM minimum" hint="Momen yang dinilai LLM di bawah ini tidak dijadikan kandidat, walau suaranya keras (0–100)." error={errors.score_llm_min}>
-            {(p) => <input {...p} type="number" min={0} max={100} className={inputClass} disabled={llmMin === null}
-              value={llmMin ?? lastLlmMin}
-              onChange={(e) => { setLastLlmMin(Number(e.target.value)); setLlmMin(Number(e.target.value)); }} />}
+          <Field label="Skor LLM minimum" hint="Momen yang dinilai LLM di bawah ini tidak dijadikan kandidat (0–100)." error={errors.score_llm_min}>
+            {(p) => <input {...p} type="number" min={0} max={100} className={inputClass} disabled={form.llmMin === null}
+              value={form.llmMin ?? lastLlmMin}
+              onChange={(e) => {
+                setLastLlmMin(Number(e.target.value));
+                set("llmMin", Number(e.target.value));
+              }} />}
           </Field>
         </div>
-        <Field label="Jeda Chat (detik)" hint="Chat biasanya bereaksi beberapa detik setelah momen (0–30)." error={errors.chat_delay_ms}>
-          {(p) => <input {...p} type="number" min={0} max={30} step={0.5} className={inputClass} value={delayS} onChange={(e) => setDelayS(Number(e.target.value))} />}
+        <Field label="Jeda chat (detik)" hint="Chat biasanya bereaksi beberapa detik setelah momen (0–30)." error={errors.chat_delay_ms}>
+          {(p) => <input {...p} type="number" min={0} max={30} step={0.5} className={inputClass} value={form.delayS}
+            onChange={(e) => set("delayS", Number(e.target.value))} />}
         </Field>
       </div>
-      <fieldset className="space-y-2">
-        <legend className="font-medium">Kata reaksi chat</legend>
+      <div className="grid gap-5 border-t border-border pt-4 sm:grid-cols-2">
+        <Field
+          label="Mode transkripsi"
+          hint="Kandidat dulu memilih momen dari Audio & Chat sebelum transkripsi agar lebih cepat dan hemat API."
+          error={errors.transcribe_mode}
+        >
+          {(p) => (
+            <select {...p} className={inputClass} value={form.transcribe_mode}
+              onChange={(e) => set("transcribe_mode", e.target.value as Settings["transcribe_mode"])}>
+              <option value="candidates">Kandidat dulu (pilih momen lalu transkrip klipnya)</option>
+              <option value="full">Seluruh stream (transkripsi penuh sebelum skor)</option>
+            </select>
+          )}
+        </Field>
+        <Field label='Durasi default "Klip N detik terakhir"' error={errors.live_last_n_default_s}>
+          {(p) => (
+            <select {...p} className={inputClass} value={form.live_last_n_default_s}
+              onChange={(e) => set("live_last_n_default_s", Number(e.target.value))}>
+              {[15, 30, 60, 90, 180].map((n) => <option key={n} value={n}>{n} detik</option>)}
+            </select>
+          )}
+        </Field>
+        <Field label="Ukuran segmen live (detik)" error={errors.live_segment_seconds}>
+          {(p) => <input {...p} type="number" min={1} className={inputClass} value={form.live_segment_seconds}
+            onChange={(e) => set("live_segment_seconds", Number(e.target.value))} />}
+        </Field>
+        <Field label="Ukuran blok analisis live (menit)" error={errors.live_block_minutes}>
+          {(p) => <input {...p} type="number" min={1} className={inputClass} value={form.live_block_minutes}
+            onChange={(e) => set("live_block_minutes", Number(e.target.value))} />}
+        </Field>
+      </div>
+      <fieldset className="space-y-2 border-t border-border pt-4">
+        <legend className="text-[13px] font-semibold">Kata reaksi chat</legend>
         <ul className="flex flex-wrap gap-2" aria-label="Kata reaksi">
-          {words.map((w) => (
-            <li key={w} className="flex items-center gap-1 rounded-full bg-surface-2 py-0.5 pr-1 pl-3">
+          {form.words.map((w) => (
+            <li key={w} className="flex items-center gap-1 rounded-full bg-secondary py-0.5 pr-1 pl-3 text-[13px]">
               {w}
-              <button type="button" aria-label={`Hapus kata ${w}`} onClick={() => setWords(words.filter((x) => x !== w))}
-                className="flex h-6 w-6 items-center justify-center rounded-full text-muted hover:bg-border hover:text-text">
+              <button type="button" aria-label={`Hapus kata ${w}`} onClick={() => set("words", form.words.filter((x) => x !== w))}
+                className="flex size-7 items-center justify-center rounded-full text-text-2 hover:bg-border hover:text-foreground">
                 <span aria-hidden="true">✕</span>
               </button>
             </li>
@@ -502,80 +582,99 @@ function TabSkor({ s }: { s: Settings }) {
           <label htmlFor="new-word" className="sr-only">Kata reaksi baru</label>
           <input id="new-word" className={inputClass} placeholder="mis. wkwk" value={newWord}
             onChange={(e) => setNewWord(e.target.value)}
-            onKeyDown={(e) => { if (e.key === "Enter") { e.preventDefault(); addWord(); } }} />
-          <Button onClick={addWord} disabled={!newWord.trim()}>Tambah</Button>
+            onKeyDown={(e) => {
+              if (e.key === "Enter") {
+                e.preventDefault();
+                addWord();
+              }
+            }} />
+          <UiButton variant="outline" onClick={addWord} disabled={!newWord.trim()}>Tambah</UiButton>
         </div>
-        {errors.chat_reaction_words && <p className="text-xs text-danger">{errors.chat_reaction_words}</p>}
+        {errors.chat_reaction_words && <p className="text-xs text-destructive">{errors.chat_reaction_words}</p>}
       </fieldset>
-      <label className="flex items-center gap-2">
-        <input type="checkbox" checked={kick} onChange={(e) => setKick(e.target.checked)} className="h-4 w-4 accent-primary" />
-        Ambil chat live Kick (eksperimental)
+      <label className="flex min-h-9 items-center gap-2 text-[13px]">
+        <input type="checkbox" checked={form.kick} onChange={(e) => set("kick", e.target.checked)} className="size-4 accent-primary" />
+        Ambil chat live Kick <Badge tone="warning">Eksperimental</Badge>
       </label>
-      <SaveBar saving={saving} />
-    </form>
+    </SettingsForm>
   );
 }
 
 function TabCaption({ s }: { s: Settings }) {
-  const { save, errors, saving } = useSave();
-  const [templates, setTemplates] = useState<Record<SettingsPlatform, string>>(s.caption_templates);
-  const [urls, setUrls] = useState<Record<SettingsPlatform, string>>(s.manual_upload_urls);
-
+  const { save, errors, setErrors, saving } = useSave();
+  const initial = { templates: s.caption_templates, urls: s.manual_upload_urls };
+  const [form, setForm] = useState(initial);
   return (
-    <form
-      className="space-y-5"
-      onSubmit={(e) => {
-        e.preventDefault();
-        void save({ caption_templates: templates, manual_upload_urls: urls });
+    <SettingsForm
+      title="Caption dan halaman unggah"
+      dirty={!same(form, initial)}
+      saving={saving}
+      onReset={() => {
+        setForm(initial);
+        setErrors({});
       }}
+      onSubmit={() => save({ caption_templates: form.templates, manual_upload_urls: form.urls })}
     >
-      <p className="text-sm text-muted">
-        Atur teks tetap yang ditambahkan di akhir caption dan halaman upload resmi yang dibuka pada mode manual.
+      <p className="text-[13px] text-muted-foreground">
+        Teks tetap yang ditambahkan di akhir caption dan halaman upload resmi yang dibuka pada mode manual.
       </p>
-      <div className="space-y-4">
-        {UPLOAD_PLATFORMS.map((platform) => (
+      <div className="grid gap-4 lg:grid-cols-2">
+        {UPLOAD_PLATFORMS.map((platform: SettingsPlatform) => (
           <fieldset key={platform} className="space-y-3 rounded-card border border-border p-4">
-            <legend className="px-1 font-medium text-text">{PLATFORM_FULL_LABEL[platform]}</legend>
+            <legend className="px-1 text-[13px] font-semibold">{PLATFORM_FULL_LABEL[platform]}</legend>
             <Field
               label="Template tetap"
-              hint="Ditambahkan otomatis di akhir caption. Gunakan {kanal} untuk menyisipkan nama Kanal."
+              hint="Ditambahkan otomatis di akhir caption. Gunakan {kanal} untuk nama Kanal."
               error={errors[`caption_templates.${platform}`]}
             >
               {(p) => (
-                <textarea
-                  {...p}
-                  rows={2}
-                  maxLength={2000}
-                  className={inputClass}
-                  placeholder="mis. Klip dari {kanal}"
-                  value={templates[platform] ?? ""}
-                  onChange={(e) =>
-                    setTemplates((prev) => ({ ...prev, [platform]: e.target.value }))
-                  }
-                />
+                <textarea {...p} rows={2} maxLength={2000} className={inputClass} placeholder="mis. Klip dari {kanal}"
+                  value={form.templates[platform] ?? ""}
+                  onChange={(e) => setForm((f) => ({ ...f, templates: { ...f.templates, [platform]: e.target.value } }))} />
               )}
             </Field>
-            <Field
-              label="URL halaman upload manual"
-              hint="Harus diawali https://."
-              error={errors[`manual_upload_urls.${platform}`]}
-            >
+            <Field label="URL halaman upload manual" hint="Harus diawali https://." error={errors[`manual_upload_urls.${platform}`]}>
               {(p) => (
-                <input
-                  {...p}
-                  type="url"
-                  required
-                  className={inputClass}
-                  value={urls[platform] ?? ""}
-                  onChange={(e) => setUrls((prev) => ({ ...prev, [platform]: e.target.value }))}
-                />
+                <input {...p} type="url" required className={cn(inputClass, "num")} value={form.urls[platform] ?? ""}
+                  onChange={(e) => setForm((f) => ({ ...f, urls: { ...f.urls, [platform]: e.target.value } }))} />
               )}
             </Field>
           </fieldset>
         ))}
       </div>
-      <SaveBar saving={saving} />
-    </form>
+    </SettingsForm>
+  );
+}
+
+function TabSubtitle({ s }: { s: Settings }) {
+  return (
+    <div className="flex flex-col gap-4">
+      <Card className="flex flex-col gap-4">
+        <div className="flex flex-col gap-0.5">
+          <h2 className="text-base font-semibold">Gaya subtitle</h2>
+          <p className="text-[13px] text-muted-foreground">
+            Gaya bawaan tidak bisa diubah; gandakan untuk membuat versi sendiri. Perubahan gaya tersimpan langsung.
+          </p>
+        </div>
+        <TabGayaSubtitle s={s} />
+      </Card>
+      <TabCaption s={s} />
+    </div>
+  );
+}
+
+function TabFaceless() {
+  return (
+    <Card className="flex flex-col gap-3">
+      <div className="flex items-center gap-2">
+        <h2 className="text-base font-semibold">Video faceless</h2>
+        <Badge>Segera hadir</Badge>
+      </div>
+      <p className="rounded-input border border-dashed border-border px-4 py-5 text-[13px] text-text-2">
+        Durasi default, gaya visual, suara narator, target per minggu, dan cek fakta wajib akan diatur di sini
+        setelah backend faceless tersedia.
+      </p>
+    </Card>
   );
 }
 
@@ -702,7 +801,8 @@ function TabSistem() {
   const [updating, setUpdating] = useState(false);
   const [updateMsg, setUpdateMsg] = useState<string | null>(null);
   return (
-    <div className="space-y-6">
+    <Card className="space-y-6">
+      <h2 className="text-base font-semibold">Sistem</h2>
       <div className="flex flex-wrap items-center gap-2">
         <Button onClick={() => refetch()} disabled={isFetching}>{isFetching ? "Memeriksa…" : "Periksa ulang"}</Button>
         <Button
@@ -759,45 +859,62 @@ function TabSistem() {
           </dl>
         </>
       )}
-    </div>
+    </Card>
   );
 }
 
 export default function P07Pengaturan() {
   const { query } = useLocation();
-  const tab = TABS.find((t) => t.id === query.get("tab"))?.id ?? "umum";
+  const raw = query.get("tab") ?? "umum";
+  const tab = (SECTIONS.find((t) => t.id === (ALIAS[raw] ?? raw))?.id ?? "umum") as SectionId;
   const { data, isLoading, isError, refetch } = useSettings();
 
   return (
-    <section aria-labelledby="page-title" className="mx-auto max-w-4xl px-6 py-8">
-      <h1 id="page-title" className="text-2xl font-semibold">Pengaturan</h1>
-      <nav aria-label="Bagian pengaturan" className="mt-6 flex flex-wrap gap-1 border-b border-border">
-        {TABS.map((t) => (
-          <a key={t.id} href={`#/settings?tab=${t.id}`} aria-current={tab === t.id ? "page" : undefined}
-            className={`-mb-px flex min-h-10 items-center border-b-2 px-3 whitespace-nowrap ${tab === t.id
-              ? "border-primary text-text" : "border-transparent text-muted hover:text-text"}`}>
-            {t.label}
-          </a>
-        ))}
-      </nav>
-      <div className="mt-6">
-        {tab === "sistem" ? <TabSistem /> : (
-          <>
-            {isLoading && <p className="text-muted">Memuat pengaturan…</p>}
-            {isError && (
-              <div className="flex items-center gap-3">
-                <p className="text-danger">Pengaturan tidak bisa dimuat. Pastikan Klipin masih berjalan.</p>
-                <Button onClick={() => refetch()}>Muat ulang</Button>
-              </div>
-            )}
-            {data && tab === "umum" && <TabUmum s={data} />}
-            {data && tab === "api" && <TabApi s={data} />}
-            {data && tab === "skor" && <TabSkor s={data} />}
-            {data && tab === "caption" && <TabCaption s={data} />}
-            {data && tab === "gaya-subtitle" && <TabGayaSubtitle s={data} />}
-          </>
-        )}
+    <div className="flex flex-col gap-6 px-8 pt-6 pb-10 max-sm:px-4">
+      <header className="flex flex-col gap-1">
+        <h1 className="text-[24px] font-semibold tracking-tight max-sm:text-xl">Pengaturan</h1>
+        <p className="text-sm text-muted-foreground">Berlaku untuk semua stream. Titik warna menandai bagian khusus satu sumber.</p>
+      </header>
+      <div className="flex flex-wrap items-start gap-6">
+        <nav aria-label="Bagian pengaturan" className="flex max-w-[210px] flex-[1_1_190px] flex-col gap-0.5 max-[760px]:max-w-none">
+          {SECTIONS.map((t) => (
+            <a
+              key={t.id}
+              href={`#/settings?tab=${t.id}`}
+              aria-current={tab === t.id ? "page" : undefined}
+              className={cn(
+                "flex min-h-9 items-center gap-2 rounded-input px-3 py-2 text-sm",
+                tab === t.id ? "bg-secondary font-medium text-foreground" : "text-text-2 hover:bg-secondary hover:text-foreground",
+              )}
+            >
+              {t.label}
+              {"source" in t && t.source && (
+                <>
+                  <SourceDot source={t.source} />
+                  <span className="sr-only">({t.source === "klip" ? "Klip" : "Faceless"})</span>
+                </>
+              )}
+            </a>
+          ))}
+        </nav>
+        <div className="min-w-0 flex-[999_1_520px]">
+          {tab === "sistem" ? <TabSistem /> : tab === "faceless" ? <TabFaceless /> : (
+            <>
+              {isLoading && <p role="status" className="text-[13px] text-muted-foreground">Memuat pengaturan…</p>}
+              {isError && (
+                <div role="alert" className="flex flex-wrap items-center gap-3">
+                  <p className="text-[13px] text-destructive">Pengaturan tidak bisa dimuat. Pastikan Klipin masih berjalan.</p>
+                  <UiButton variant="outline" onClick={() => refetch()}>Muat ulang</UiButton>
+                </div>
+              )}
+              {data && tab === "umum" && <TabUmum s={data} />}
+              {data && tab === "ai" && <TabAi s={data} />}
+              {data && tab === "klip" && <TabKlip s={data} />}
+              {data && tab === "subtitle" && <TabSubtitle s={data} />}
+            </>
+          )}
+        </div>
       </div>
-    </section>
+    </div>
   );
 }

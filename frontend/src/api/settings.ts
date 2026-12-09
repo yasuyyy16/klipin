@@ -25,6 +25,8 @@ export interface Settings {
   llm_base_url: string | null;
   llm_models: { judge_highlight: string | null; translate_lines: string | null; write_captions: string | null };
   kick_live_chat_enabled: boolean;
+  /** keputusan #85: true = Worker tidak mengambil Job baru */
+  queue_paused: boolean;
   default_subtitle_style: string;
   upload_default_mode: "manual" | "auto";
   upload_platforms_enabled: SettingsPlatform[];

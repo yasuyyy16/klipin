@@ -284,6 +284,44 @@ export function remove(state: EditState, selection: Selection): OpResult {
   };
 }
 
+/** Gandakan balok terpilih; salinannya diletakkan tepat di belakang aslinya. */
+export function duplicate(state: EditState, selection: Selection): OpResult {
+  if (!selection) return { error: "Pilih dulu balok yang mau digandakan." };
+  const total = totalMs(state.segments);
+  if (selection.kind === "layer") {
+    const layer = state.layers[selection.index];
+    if (!layer) return { error: "Pilih balok yang mau digandakan." };
+    if (!isTimed(layer)) return { error: "Intro dan outro tidak bisa digandakan." };
+    if (state.layers.length >= LAYER_LIMIT) return { error: `Maksimal ${LAYER_LIMIT} file per klip.` };
+    const [from, to] = layerSpan(layer, total);
+    if (to > total - MIN_PIECE_MS) return { error: "Tidak ada ruang di belakang balok ini." };
+    const copy: ClipLayer = { ...layer, start_ms: to, duration_ms: Math.min(to - from, total - to) };
+    const layers = [...state.layers];
+    layers.splice(selection.index + 1, 0, copy);
+    return { state: { ...state, layers }, selection: { kind: "layer", index: selection.index + 1 } };
+  }
+  if (selection.kind === "text") {
+    const item = state.texts[selection.index];
+    if (!item) return { error: "Pilih teks yang mau digandakan." };
+    if (state.texts.length >= TEXT_LIMIT) return { error: `Maksimal ${TEXT_LIMIT} teks per klip.` };
+    const [from, to] = textSpan(item, total);
+    if (to > total - MIN_PIECE_MS) return { error: "Tidak ada ruang di belakang teks ini." };
+    const texts = [...state.texts];
+    texts.splice(selection.index + 1, 0, { ...item, start_ms: to, duration_ms: Math.min(to - from, total - to) });
+    return { state: { ...state, texts }, selection: { kind: "text", index: selection.index + 1 } };
+  }
+  const segment = state.segments[selection.index];
+  if (!segment) return { error: "Pilih potongan video yang mau digandakan." };
+  if (state.segments.length >= MAX_SEGMENTS) return { error: "Potongan video sudah terlalu banyak." };
+  const segments = [...state.segments];
+  segments.splice(selection.index + 1, 0, { ...segment });
+  if (totalMs(segments) > MAX_RESULT_MS) return { error: "Tidak bisa digandakan: hasil klip maksimal 3 menit." };
+  return {
+    state: { ...state, segments, layers: relink(state.layers, state.segments, segments) },
+    selection: { kind: "main", index: selection.index + 1 },
+  };
+}
+
 /**
  * Pindahkan potongan video utama ke urutan lain (seret di jalur Video). `to` = indeks tujuan
  * setelah potongan diangkat. Lapisan tetap di waktu hasilnya, seperti aplikasi editing umumnya.

@@ -1,6 +1,7 @@
 import { useEffect } from "react";
 import { useClipDetail } from "../api/clips";
 import { navigate } from "../router";
+import { LAST_CLIP_KEY } from "./Pintasan";
 
 export default function P05EditorKlip({ params }: { params: Record<string, string> }) {
   const clipId = Number(params.id);
@@ -10,7 +11,8 @@ export default function P05EditorKlip({ params }: { params: Record<string, strin
   useEffect(() => {
     const clip = clipQuery.data;
     if (clip) {
-      navigate(`/streams/${clip.source_stream_id}?clip=${clip.id}&tab=layout`);
+      localStorage.setItem(LAST_CLIP_KEY, String(clip.id));
+      navigate(`/streams/${clip.source_stream_id}/editor?clip=${clip.id}&tab=layout`);
     }
   }, [clipQuery.data]);
 
@@ -22,7 +24,7 @@ export default function P05EditorKlip({ params }: { params: Record<string, strin
       <div className="mx-auto max-w-7xl space-y-3 px-6 py-10">
         <p className="text-danger">Klip tidak ditemukan atau gagal dimuat.</p>
         <a href="#/streams" className="text-text underline">
-          Kembali ke Daftar Stream
+          Kembali ke Stream
         </a>
       </div>
     );

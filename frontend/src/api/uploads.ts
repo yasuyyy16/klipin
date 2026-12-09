@@ -149,3 +149,25 @@ export const patchClipCaptions = (
     Record<UploadPlatform, { title?: string; caption?: string; hashtags?: string[] }>
   >,
 ) => patch<CaptionDraftsResponse>(`/clips/${clipId}/captions`, updates);
+
+/** Riwayat Unggahan lintas Klip (GET /uploads, keputusan #85). */
+export interface UploadListItem {
+  id: number;
+  clip_id: number;
+  clip_title: string | null;
+  source_stream_id: number;
+  stream_title: string;
+  platform: UploadPlatform;
+  mode: "manual" | "auto";
+  status: "pending" | "uploading" | "uploaded" | "failed";
+  external_url: string | null;
+  uploaded_at: string | null;
+  created_at: string;
+}
+
+export function useAllUploads() {
+  return useQuery({
+    queryKey: ["uploads", "all"],
+    queryFn: () => api<{ items: UploadListItem[]; total: number }>("/uploads?limit=200"),
+  });
+}

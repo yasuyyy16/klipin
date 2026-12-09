@@ -1,8 +1,11 @@
 """Endpoint dialog unggah, Paket Unggah manual, mark-posted, & riwayat unggahan (FR-025, FR-026)."""
 
-from fastapi import APIRouter
+from typing import Annotated
+
+from fastapi import APIRouter, Query
 
 from klipin.api.deps import DbSession
+from klipin.api.errors import ApiError
 from klipin.api.schemas.uploads import (
     CreateUploadsRequest,
     GenerateCaptionsRequest,
@@ -51,6 +54,19 @@ def patch_clip_captions(
 @router.post("/clips/{clip_id}/uploads", status_code=201)
 def create_uploads(clip_id: int, body: CreateUploadsRequest, db: DbSession) -> dict:
     return manual.create_uploads(db, clip_id, [item.model_dump() for item in body.items])
+
+
+UPLOAD_STATUSES = {"pending", "uploading", "uploaded", "failed"}
+
+
+@router.get("/uploads")
+def list_uploads(db: DbSession, status: str | None = None,
+                 limit: Annotated[int, Query(ge=1, le=200)] = 50) -> dict:
+    """Riwayat Unggahan lintas Klip (baca saja, keputusan #85)."""
+    statuses = [s.strip() for s in status.split(",") if s.strip()] if status else None
+    if statuses and not set(statuses) <= UPLOAD_STATUSES:
+        raise ApiError(400, "VALIDATION_ERROR", "Input tidak valid.", {"status": "Nilai tidak valid."})
+    return manual.list_all_uploads(db, statuses, limit)
 
 
 @router.get("/clips/{clip_id}/uploads")

@@ -9,6 +9,7 @@ EXPECTED_KEYS = {
     "llm_provider", "llm_base_url", "llm_models", "kick_live_chat_enabled", "upload_default_mode",
     "upload_platforms_enabled", "caption_templates", "manual_upload_urls",
     "default_subtitle_style", "output_dir", "download_max_height", "secrets", "storage", "pricing_links",
+    "queue_paused",
 }
 
 
@@ -23,6 +24,7 @@ def test_get_has_every_key_like_api_example(api):
     assert body["score_weights"] == {"audio": 0.3, "chat": 0.2, "llm": 0.5}
     assert body["kick_live_chat_enabled"] is False
     assert body["max_heavy_jobs"] == 1
+    assert body["queue_paused"] is False
 
 
 def test_tc041_weights_total_must_be_100(api):
@@ -165,3 +167,12 @@ def test_score_llm_min_default_null_and_value(api):
     assert api.get("/api/v1/settings").json()["score_llm_min"] == 50
     assert api.patch("/api/v1/settings", json={"score_llm_min": None}).json()["score_llm_min"] is None
     assert api.patch("/api/v1/settings", json={"score_llm_min": 60}).json()["score_llm_min"] == 60
+
+
+def test_queue_paused_toggle(api):
+    """Keputusan #85: tombol Jeda/Lanjutkan antrean menyimpan queue_paused."""
+    assert api.patch("/api/v1/settings", json={"queue_paused": True}).json()["queue_paused"] is True
+    assert api.get("/api/v1/settings").json()["queue_paused"] is True
+    assert api.patch("/api/v1/settings", json={"queue_paused": False}).json()["queue_paused"] is False
+    assert error(api.patch("/api/v1/settings", json={"queue_paused": None}))["fields"] == {
+        "queue_paused": "Wajib diisi."}

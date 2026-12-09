@@ -283,3 +283,27 @@ def test_tc055_delete_pending_manual_upload_and_delete_uploaded_history_with_con
         )
     auto_del = api.delete("/api/v1/uploads/99")
     assert auto_del.status_code == 409 and auto_del.json()["error"]["code"] == "INVALID_STATE"
+
+
+def test_list_all_uploads_read_only_newest_first(api, setup_rendered):
+    """Keputusan #85: GET /uploads untuk Ringkasan; filter status, validasi, tanpa menulis."""
+    assert api.get("/api/v1/uploads").json() == {"items": [], "total": 0}
+    created = api.post("/api/v1/clips/1/uploads", json={"items": [
+        {"platform": "tiktok", "mode": "manual", "caption": "a", "hashtags": []},
+        {"platform": "youtube", "mode": "manual", "caption": "b", "hashtags": []},
+    ]}).json()["uploads"]
+    url = "https://www.tiktok.com/@akun/video/7311111111111111111"
+    api.post(f"/api/v1/uploads/{created[0]['id']}/mark-posted", json={"external_url": url})
+
+    body = api.get("/api/v1/uploads").json()
+    assert body["total"] == 2
+    assert [u["platform"] for u in body["items"]] == ["youtube", "tiktok"]
+    first = body["items"][1]
+    assert first["clip_title"] == "Jumpscare Brutal" and first["stream_title"] == "Stream Horor"
+    assert first["source_stream_id"] == 1 and first["external_url"] == url
+    assert first["uploaded_at"] is not None
+
+    posted = api.get("/api/v1/uploads?status=uploaded").json()
+    assert posted["total"] == 1 and posted["items"][0]["status"] == "uploaded"
+    assert api.get("/api/v1/uploads?status=posted").status_code == 400
+    assert api.get("/api/v1/uploads?limit=0").status_code in (400, 422)

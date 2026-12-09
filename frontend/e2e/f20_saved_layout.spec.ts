@@ -22,11 +22,11 @@ test("FR-030: simpan layout dari satu klip lalu terapkan ke klip lain", async ({
   const pageErrors: string[] = [];
   page.on("pageerror", (err) => pageErrors.push(String(err)));
 
-  await page.goto("/");
-  await page.getByLabel("Tempel link VOD atau live YouTube/Kick").fill("https://www.youtube.com/watch?v=e2eLayout01");
+  await page.goto("/#/streams");
+  await page.getByLabel("Impor stream baru").fill("https://www.youtube.com/watch?v=e2eLayout01");
   await page.getByRole("button", { name: "Impor VOD" }).click();
   await expect(page).toHaveURL(/#\/streams\/\d+$/);
-  await expect(page.getByText("Siap direview")).toBeVisible({ timeout: 45_000 });
+  await expect(page.getByText("Skor ✓")).toBeVisible({ timeout: 45_000 });
   const streamId = Number(/#\/streams\/(\d+)/.exec(page.url())![1]);
 
   // Klip A: preset Gaming + teks bebas; Klip B: klip manual baru tanpa susunan.
@@ -46,7 +46,7 @@ test("FR-030: simpan layout dari satu klip lalu terapkan ke klip lain", async ({
   });
 
   // Simpan dari tab Layout Klip A.
-  await page.goto(`/#/streams/${streamId}?clip=${clipA.id}&tab=layout`);
+  await page.goto(`/#/streams/${streamId}/editor?clip=${clipA.id}&tab=layout`);
   await page.reload(); // `clip` & `tab` dibaca saat halaman dimuat
   await expect(page.getByText("Belum ada layout tersimpan.", { exact: false })).toBeVisible();
   await page.getByRole("button", { name: "Simpan layout ini…" }).click();
@@ -64,7 +64,7 @@ test("FR-030: simpan layout dari satu klip lalu terapkan ke klip lain", async ({
   await saveDialog.getByRole("button", { name: "Batal" }).click();
 
   // Terapkan ke Klip B (belum punya lapisan/teks: tanpa konfirmasi).
-  await page.goto(`/#/streams/${streamId}?clip=${clipB.id}&tab=layout`);
+  await page.goto(`/#/streams/${streamId}/editor?clip=${clipB.id}&tab=layout`);
   await page.reload(); // `clip` & `tab` dibaca saat halaman dimuat
   await expect(page.getByLabel("Pilih layout")).toBeVisible();
   await page.getByRole("button", { name: "Terapkan", exact: true }).click();

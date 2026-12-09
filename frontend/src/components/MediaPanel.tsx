@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { useQueryClient } from "@tanstack/react-query";
 import {
-  ACCEPTED_FILES, ASSET_DRAG_TYPE, assetsQueryKey, deleteAsset, MAX_LAYERS, newLayer, uploadAsset, useAssets,
+  ACCEPTED_FILES, ASSET_DRAG_TYPE, assetsQueryKey, deleteAsset, MAX_LAYERS, newLayer, uploadAsset, useAssets, type AssetKind,
   type ClipLayer, type LayerRole, type MediaAsset,
 } from "../api/assets";
 import { ApiError } from "../api/client";
@@ -21,6 +21,10 @@ interface MediaPanelProps {
   selectedIndex?: number | null;
   onChange: (layers: ClipLayer[], sourceVolumePct: number) => void;
   onSeek: (relativeMs: number) => void;
+  /** bagian yang ditampilkan: pustaka file (panel Aset) atau lapisan klip (panel Properti) */
+  part?: "all" | "library" | "layers";
+  /** jenis file yang tampil di pustaka */
+  kinds?: AssetKind[];
 }
 
 const ROLE_LABEL: Record<LayerRole, string> = {
@@ -132,7 +136,7 @@ function SliderField({
 
 export function MediaPanel({
   layers, sourceVolumePct, clipMs, playheadMs, disabled = false, selectedIndex = null, onChange,
-  onSeek,
+  onSeek, part = "all", kinds,
 }: MediaPanelProps) {
   const cardRefs = useRef(new Map<number, HTMLLIElement>());
   useEffect(() => {
@@ -145,7 +149,7 @@ export function MediaPanel({
   const fileRef = useRef<HTMLInputElement>(null);
   const [uploading, setUploading] = useState<string | null>(null);
   const [dragOver, setDragOver] = useState(false);
-  const assets = assetsQuery.data?.items ?? [];
+  const assets = (assetsQuery.data?.items ?? []).filter((a) => !kinds || kinds.includes(a.kind));
   const full = layers.length >= MAX_LAYERS;
 
   const upload = async (files: FileList | null) => {
@@ -194,6 +198,7 @@ export function MediaPanel({
 
   return (
     <div className="space-y-4">
+      {part !== "layers" && (
       <section className="space-y-2" aria-labelledby="media-library-title">
         <h3 id="media-library-title" className="text-xs font-semibold text-text">File kamu</h3>
         <div
@@ -285,7 +290,9 @@ export function MediaPanel({
           ))}
         </ul>
       </section>
+      )}
 
+      {part !== "library" && (
       <section className="space-y-2" aria-labelledby="media-layers-title">
         <h3 id="media-layers-title" className="text-xs font-semibold text-text">
           Dipakai di klip ini ({layers.length})
@@ -445,6 +452,7 @@ export function MediaPanel({
           Ekspor.
         </p>
       </section>
+      )}
     </div>
   );
 }

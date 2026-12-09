@@ -6,7 +6,7 @@ import { useStreamWaveform } from "../api/clips";
 import { streamFrameUrl } from "../api/streams";
 import {
   bounds, bumperMs, dropIndex, lanes, layerSpan, MAX_RESULT_MS, MAX_SPAN_MS, MIN_PIECE_MS, MIN_RESULT_MS, moveLayer,
-  moveSegment, moveText, offsets, outputSpans, remove, resizeText, segLen, setSpeed, setTransition, textSpan,
+  duplicate, moveSegment, moveText, offsets, outputSpans, remove, resizeText, segLen, setSpeed, setTransition, textSpan,
   type Transition,
   resizeLayer, snap, split,
   toOutput, toSource, totalMs, trimMain,
@@ -358,6 +358,7 @@ export function ClipEditorTimeline({
   );
   const doSplit = useCallback(() => run(split(state, selection, playOut)), [playOut, run, selection, state]);
   const doRemove = useCallback(() => run(remove(state, selection)), [run, selection, state]);
+  const doDuplicate = useCallback(() => run(duplicate(state, selection)), [run, selection, state]);
   const addText = useCallback(() => {
     if (state.texts.length >= MAX_TEXTS) {
       onMessage(`Maksimal ${MAX_TEXTS} teks per klip.`);
@@ -478,7 +479,7 @@ export function ClipEditorTimeline({
             widthPx={Math.max(8, px(item.to - item.from))}
             heightPx={LANE_H - 4}
           />
-          <span className={`relative rounded bg-black/70 px-1 text-white ${selected ? "ml-2" : ""}`}>
+          <span className={`relative rounded bg-primary px-1 text-primary-foreground ${selected ? "ml-2" : ""}`}>
             {item.layer.asset.name}
           </span>
         </button>
@@ -510,7 +511,7 @@ export function ClipEditorTimeline({
           }`}
         >
           <LayerFill layer={layer} lengthMs={ms} widthPx={Math.max(8, px(ms) - 2)} heightPx={VIDEO_H - 4} />
-          <span className={`relative rounded bg-black/70 px-1 text-white ${selected ? "ml-2" : ""}`}>
+          <span className={`relative rounded bg-primary px-1 text-primary-foreground ${selected ? "ml-2" : ""}`}>
             {name} · {timecode(ms)}
           </span>
         </button>
@@ -608,6 +609,9 @@ export function ClipEditorTimeline({
         </Button>
         <Button className={SMALL} disabled={disabled || !selection} onClick={doRemove} title="Hapus balok terpilih (Delete)">
           Hapus
+        </Button>
+        <Button className={SMALL} disabled={disabled || !selection} onClick={doDuplicate} title="Gandakan balok terpilih">
+          Duplikat
         </Button>
         <Button className={SMALL} disabled={disabled} onClick={addText} title="Tambah teks di garis waktu (T)">
           + Teks
@@ -829,7 +833,7 @@ export function ClipEditorTimeline({
                         <path d={shape.d} stroke="var(--color-signal-audio)" strokeWidth={0.8} fill="none" />
                       </svg>
                     )}
-                    <span className="absolute top-0.5 left-3.5 rounded bg-black/75 px-1 font-mono text-xs text-white">
+                    <span className="absolute top-0.5 left-3.5 rounded bg-primary px-1 font-mono text-xs text-primary-foreground">
                       {timecode(length)}
                       {speed !== 1 && <span className="ml-1 text-warning">{formatSpeed(speed)}</span>}
                     </span>

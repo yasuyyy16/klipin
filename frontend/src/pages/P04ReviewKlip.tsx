@@ -6,7 +6,6 @@ import { api, ApiError } from "../api/client";
 import {
   approveClip,
   CLIP_CATEGORY_LABEL,
-  CLIP_ORIGIN_LABEL,
   CLIP_STATUS_META,
   clipPreviewUrl,
   clipSrtUrl,
@@ -17,7 +16,6 @@ import {
   PRESET_LABEL,
   previewRenderClip,
   putClipRegions,
-  REGION_SOURCE_LABEL,
   rejectClip,
   renderApprovedClips,
   renderClip,
@@ -26,8 +24,6 @@ import {
   transcribeClip,
   translateClipSubtitles,
   unapproveClip,
-  UPLOAD_PLATFORM_LABEL,
-  UPLOAD_STATUS_META,
   useClipDetail,
   useClipCropPath,
   useClipSubtitles,
@@ -40,12 +36,9 @@ import {
   type SubtitleOverrides,
   type TranslatedLineItem,
 } from "../api/clips";
-import { JOB_TYPE_LABEL, retryJob, type JobDetail } from "../api/jobs";
+import { retryJob, type JobDetail } from "../api/jobs";
 import {
-  PLATFORM_LABEL,
   rescoreStream,
-  STREAM_STATUS,
-  streamFrameUrl,
   useLayoutPresets,
   useStream,
   useStreamJobs,
@@ -54,15 +47,12 @@ import {
   type LayoutPresetInfo,
 } from "../api/streams";
 import { useSubtitleStyles } from "../api/styles";
-import { Button } from "../components/Button";
 import { ClipCaptionPanel } from "../components/ClipCaptionPanel";
 import { ClipEditorTimeline } from "../components/ClipEditorTimeline";
 import { ClipTrimmer } from "../components/ClipTrimmer";
-import { inputClass } from "../components/Field";
 import { LayoutEditorPanel } from "../components/LayoutEditorPanel";
 import { MediaPanel } from "../components/MediaPanel";
 import { SavedLayoutPanel } from "../components/SavedLayoutPanel";
-import { PipelineProgress } from "../components/PipelineProgress";
 import { Player9x16, resolvePodcastSpeaker, type Player9x16Handle } from "../components/Player9x16";
 import { requiredRolesForPreset, seedRegionsForPreset } from "../components/RegionCamEditor";
 import { isTyping } from "../components/Shortcuts";
@@ -73,33 +63,39 @@ import { TextPanel } from "../components/TextPanel";
 import { UploadDialog } from "../components/UploadDialog";
 import { UsageConfirmDialog } from "../components/UsageConfirmDialog";
 import {
-  bounds, DURATION_RULE, MAX_RESULT_MS, MAX_SPAN_MS, MIN_RESULT_MS, refit, toOutput, toSource, totalMs,
+  bounds, DURATION_RULE, MAX_RESULT_MS, MAX_SPAN_MS, MIN_RESULT_MS, refit, remove as removePiece, toOutput,
+  toSource, totalMs,
   type Selection,
 } from "../editor/ops";
 import { useClipEdit, type EditDraft } from "../editor/useClipEdit";
 import { formatClock } from "../format";
 import { useLocation } from "../router";
+import { LAST_CLIP_KEY } from "./Pintasan";
+import { PilihKlipView } from "../components/review/PilihKlipView";
+import { ArrowLeft, Redo2, Undo2 } from "lucide-react";
+import { Badge } from "@/components/ui/badge";
+import { Button, buttonVariants } from "@/components/ui/button";
+import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
 
 type WorkspaceTab = "skor" | "layout" | "subtitle" | "media" | "caption";
-const WORKSPACE_TABS: readonly { id: WorkspaceTab; label: string }[] = [
-  { id: "skor", label: "Skor & Klip" },
-  { id: "layout", label: "Layout" },
-  { id: "subtitle", label: "Subtitle" },
-  { id: "media", label: "Media" },
-  { id: "caption", label: "Caption" },
-];
 
 const PIPELINE_JOB_TYPES = ["download", "record_live", "detect_layout", "transcribe", "score_highlights"];
+const ALL_STATUSES = "candidate,approved,rejected,rendering,rendered,render_failed";
+// Klip > 90 dtk masih sah dirender, tetapi terlalu panjang untuk Shorts/Reels (README §3).
+const SHORTS_MAX_MS = 90_000;
+const DECISION_FILTERS = [
+  { value: ALL_STATUSES, label: "Semua" },
+  { value: "approved,rendering,rendered,render_failed", label: "Setuju" },
+  { value: "rejected", label: "Tolak" },
+  { value: "rendered", label: "Hasil ekspor" },
+] as const;
+const SAVE_LABEL = { saved: "Tersimpan", saving: "Menyimpan…", error: "Gagal menyimpan" } as const;
+
+export const editorHref = (streamId: number, clipId: number, extra = "tab=layout") =>
+  `#/streams/${streamId}/editor?clip=${clipId}&${extra}`;
 
 function errorText(err: unknown): string {
   return err instanceof ApiError ? err.message : "Terjadi kesalahan di Klipin. Detail ada di log.";
-}
-
-function scoreColorClass(score: number | null): string {
-  if (score === null) return "text-muted";
-  if (score >= 70) return "text-success";
-  if (score >= 40) return "text-warning";
-  return "text-muted";
 }
 
 function isDurationValid(durationMs: number): boolean {
@@ -114,220 +110,11 @@ function parseTabParam(raw: string | null): WorkspaceTab {
   return "skor";
 }
 
-function LazyThumb({
-  streamId,
-  startMs,
-  index,
-  disabled,
-}: {
-  streamId: number;
-  startMs: number;
-  index: number;
-  disabled: boolean;
+export default function P04ReviewKlip({ params, mode = "editor" }: {
+  params: Record<string, string>;
+  /** "pilih" = layar Pilih klip tiga kolom; "editor" = tampilan review+editor lama (sampai Fase 4). */
+  mode?: "pilih" | "editor";
 }) {
-  const hostRef = useRef<HTMLDivElement | null>(null);
-  const [visible, setVisible] = useState(() => typeof IntersectionObserver === "undefined");
-  const [failed, setFailed] = useState(false);
-
-  useEffect(() => {
-    if (disabled || visible) return;
-    const el = hostRef.current;
-    if (!el || typeof IntersectionObserver === "undefined") return;
-    const observer = new IntersectionObserver(
-      (entries) => {
-        if (entries.some((entry) => entry.isIntersecting)) {
-          setVisible(true);
-          observer.disconnect();
-        }
-      },
-      { rootMargin: "120px" },
-    );
-    observer.observe(el);
-    return () => observer.disconnect();
-  }, [disabled, visible]);
-
-  return (
-    <div
-      ref={hostRef}
-      aria-hidden="true"
-      className="relative flex h-10 w-16 shrink-0 items-center justify-center overflow-hidden rounded border border-border/70 bg-bg font-mono text-[11px] text-muted"
-    >
-      {!disabled && visible && !failed ? (
-        <img
-          src={streamFrameUrl(streamId, startMs, 160)}
-          alt=""
-          width={160}
-          height={90}
-          loading="lazy"
-          decoding="async"
-          onError={() => setFailed(true)}
-          className="h-full w-full object-cover"
-        />
-      ) : (
-        <span>#{index + 1}</span>
-      )}
-    </div>
-  );
-}
-
-function ClipCard({
-  streamId,
-  clip,
-  index,
-  selected,
-  sourceDeleted,
-  audioOnly,
-  actionBusy,
-  onSelect,
-  onToggleApprove,
-  setCardRef,
-}: {
-  streamId: number;
-  clip: ClipSummary;
-  index: number;
-  selected: boolean;
-  sourceDeleted: boolean;
-  audioOnly: boolean;
-  actionBusy: boolean;
-  onSelect: () => void;
-  onToggleApprove: (clip: ClipSummary) => void;
-  setCardRef: (el: HTMLButtonElement | null) => void;
-}) {
-  const statusMeta = CLIP_STATUS_META[clip.status];
-  const durationInvalid = !isDurationValid(clip.duration_ms);
-  const seconds = Math.round(clip.duration_ms / 1000);
-  const isChecked =
-    clip.status === "approved" || clip.status === "rendered" || clip.status === "rendering";
-  const canToggleApprove =
-    !actionBusy &&
-    ((clip.status === "candidate" && !durationInvalid) || clip.status === "approved");
-
-  return (
-    <li>
-      <div
-        className={`flex items-start gap-2 rounded-card border p-2 transition ${
-          selected
-            ? "border-text bg-surface-2"
-            : "border-border bg-bg/60 hover:border-muted hover:bg-surface-2/60"
-        }`}
-      >
-        <input
-          type="checkbox"
-          checked={isChecked}
-          disabled={!canToggleApprove}
-          onChange={() => onToggleApprove(clip)}
-          aria-label={
-            clip.status === "approved"
-              ? `Batalkan persetujuan ${clip.title || `Klip #${clip.id}`}`
-              : `Setujui ${clip.title || `Klip #${clip.id}`}`
-          }
-          className="mt-1 h-4 w-4 shrink-0 accent-text disabled:opacity-40"
-        />
-        <button
-          ref={setCardRef}
-          type="button"
-          onClick={onSelect}
-          aria-current={selected ? "true" : undefined}
-          className="min-w-0 flex-1 space-y-1.5 text-left"
-        >
-          <div className="flex items-start gap-2">
-            <LazyThumb
-              streamId={streamId}
-              startMs={clip.start_ms}
-              index={index}
-              disabled={sourceDeleted || audioOnly}
-            />
-            <div className="min-w-0 flex-1 space-y-0.5">
-              <div className="flex items-start justify-between gap-1.5">
-                <p className="truncate text-xs font-medium text-text">
-                  {clip.title || `Klip #${clip.id}`}
-                </p>
-                <span
-                  className={`shrink-0 font-mono text-sm font-bold leading-none tabular-nums ${scoreColorClass(clip.score)}`}
-                >
-                  {clip.score ?? "–"}
-                </span>
-              </div>
-              <p className="flex items-center gap-1.5 font-mono text-[11px] text-muted tabular-nums">
-                <span>
-                  {formatClock(clip.start_ms)}–{formatClock(clip.end_ms)}
-                </span>
-                <span aria-hidden="true">·</span>
-                <span className={durationInvalid ? "font-medium text-danger" : ""}>{seconds} dtk</span>
-              </p>
-              {clip.reason && <p className="truncate text-[11px] text-muted">{clip.reason}</p>}
-            </div>
-          </div>
-
-          <div className="flex flex-wrap items-center gap-1 text-[11px]">
-            <span className={`rounded border border-border bg-bg px-1.5 py-0.5 ${statusMeta.className}`}>
-              <span aria-hidden="true">{statusMeta.symbol} </span>
-              {statusMeta.label}
-            </span>
-            {clip.category && (
-              <span className="rounded border border-border bg-bg px-1.5 py-0.5 text-text">
-                {CLIP_CATEGORY_LABEL[clip.category]}
-              </span>
-            )}
-            <span className="rounded border border-border bg-bg px-1.5 py-0.5 text-muted">
-              {CLIP_ORIGIN_LABEL[clip.origin]}
-            </span>
-            {clip.score_partial && (
-              <span className="rounded border border-warning/50 bg-bg px-1.5 py-0.5 text-warning">
-                Skor parsial
-              </span>
-            )}
-            {clip.needs_rerender && (
-              <span className="rounded border border-warning/50 bg-bg px-1.5 py-0.5 text-warning">
-                Perlu render ulang
-              </span>
-            )}
-            {clip.uploads.map((u) => {
-              const up = UPLOAD_STATUS_META[u.status];
-              return (
-                <span
-                  key={`${u.platform}-${u.status}`}
-                  title={`${u.platform}: ${up.label}`}
-                  className={`rounded border bg-bg px-1.5 py-0.5 ${up.className}`}
-                >
-                  {UPLOAD_PLATFORM_LABEL[u.platform]} <span aria-hidden="true">{up.symbol}</span>
-                  <span className="sr-only"> ({up.label})</span>
-                </span>
-              );
-            })}
-          </div>
-        </button>
-      </div>
-    </li>
-  );
-}
-
-function SignalMeter({
-  label,
-  valueText,
-  ratio,
-  barClass,
-}: {
-  label: string;
-  valueText: string;
-  ratio: number | null;
-  barClass: string;
-}) {
-  const pct = ratio === null ? 0 : Math.min(100, Math.max(0, Math.round(ratio * 100)));
-  return (
-    <div className="space-y-1">
-      <div className="flex items-center justify-between text-xs">
-        <span className="text-muted">{label}</span>
-        <span className={ratio === null ? "text-muted" : "font-medium text-text tabular-nums"}>{valueText}</span>
-      </div>
-      <div className="h-1.5 w-full overflow-hidden rounded-full bg-bg" aria-hidden="true">
-        {ratio !== null && <div className={`h-full ${barClass}`} style={{ width: `${pct}%` }} />}
-      </div>
-    </div>
-  );
-}
-
-export default function P04ReviewKlip({ params }: { params: Record<string, string> }) {
   const streamId = Number(params.id);
   const { query } = useLocation();
   const qc = useQueryClient();
@@ -341,13 +128,16 @@ export default function P04ReviewKlip({ params }: { params: Record<string, strin
 
   const [confirming, setConfirming] = useState(false);
   const [uploadClip, setUploadClip] = useState<{ id: number; title: string | null } | null>(null);
-  const [statusFilter, setStatusFilter] = useState<string>("");
+  // editor juga memuat klip ditolak: klip yang dibuka lewat URL harus tetap bisa tampil
+  const [statusFilter, setStatusFilter] = useState<string>(ALL_STATUSES);
+  const [bulk, setBulk] = useState<Set<number>>(() => new Set());
   const [sortBy, setSortBy] = useState<"score" | "start">("score");
   const [categoryFilter, setCategoryFilter] = useState<"" | ClipCategory>("");
   const [selectedClipId, setSelectedClipId] = useState<number | null>(
     Number.isFinite(initialClipParam) && initialClipParam > 0 ? initialClipParam : null,
   );
   const [activeTab, setActiveTab] = useState<WorkspaceTab>(initialTabParam);
+  const [asetTab, setAsetTab] = useState<"media" | "audio" | "teks">("media");
   const [playheadState, setPlayheadState] = useState<{ clipId: number | null; ms: number }>({
     clipId: null,
     ms: 0,
@@ -385,8 +175,10 @@ export default function P04ReviewKlip({ params }: { params: Record<string, strin
   const [rescoring, setRescoring] = useState(false);
   const [retryingJob, setRetryingJob] = useState(false);
   const [creatingManual, setCreatingManual] = useState(false);
-  const [manualDrawerOpen, setManualDrawerOpen] = useState(false);
-  const [bottomView, setBottomView] = useState<"editor" | "stream">("editor");
+  const [manualDrawerOpen, setManualDrawerOpen] = useState(query.get("manual") === "1");
+  const [bottomView, setBottomView] = useState<"editor" | "stream">(
+    query.get("view") === "stream" ? "stream" : "editor",
+  );
   const [picked, setPicked] = useState<{ clipId: number; selection: Selection } | null>(null);
   const [stageView, setStageView] = useState<{ clipId: number | null; mode: "preview" | "output" }>({
     clipId: null,
@@ -868,6 +660,19 @@ export default function P04ReviewKlip({ params }: { params: Record<string, strin
     }
   };
 
+  /** Kandidat berikutnya yang belum diputuskan, berputar ke awal daftar (README §1 butir 4). */
+  const nextUndecided = useCallback(
+    (clipId: number) => {
+      const idx = filteredClips.findIndex((c) => c.id === clipId);
+      for (let k = 1; k < filteredClips.length; k++) {
+        const c = filteredClips[(idx + k) % filteredClips.length];
+        if (c.status === "candidate" && c.id !== clipId) return c;
+      }
+      return null;
+    },
+    [filteredClips],
+  );
+
   const handleApprove = useCallback(
     async (clip: ClipSummary) => {
       const open = detail?.id === clip.id;
@@ -880,13 +685,10 @@ export default function P04ReviewKlip({ params }: { params: Record<string, strin
       try {
         await flushTitle();
         if (!(await flushEdit())) return;
-        const idx = filteredClips.findIndex((c) => c.id === clip.id);
-        const nextCandidate = filteredClips[idx + 1] ?? filteredClips[idx - 1] ?? null;
+        const nextCandidate = nextUndecided(clip.id);
         await approveClip(clip.id);
         toast("Klip disetujui.", "success");
-        if (statusFilter === "candidate" && nextCandidate && nextCandidate.id !== clip.id) {
-          selectClip(nextCandidate);
-        }
+        if (nextCandidate && mode === "pilih") selectClip(nextCandidate);
         await invalidateReviewQueries();
       } catch (err) {
         toast(errorText(err), "error");
@@ -894,7 +696,7 @@ export default function P04ReviewKlip({ params }: { params: Record<string, strin
         setActionBusy(false);
       }
     },
-    [detail?.id, draftEndMs, draftStartMs, filteredClips, flushEdit, flushTitle, invalidateReviewQueries, resultMs, selectClip, statusFilter, toast],
+    [detail?.id, draftEndMs, draftStartMs, flushEdit, flushTitle, invalidateReviewQueries, mode, nextUndecided, resultMs, selectClip, toast],
   );
 
   const handleReject = useCallback(
@@ -903,12 +705,14 @@ export default function P04ReviewKlip({ params }: { params: Record<string, strin
       try {
         await flushTitle();
         const idx = filteredClips.findIndex((c) => c.id === clip.id);
-        const nextClip = filteredClips[idx + 1] ?? filteredClips[idx - 1] ?? null;
+        const nextClip = nextUndecided(clip.id)
+          ?? filteredClips[idx + 1] ?? filteredClips[idx - 1] ?? null;
         await rejectClip(clip.id);
         toast("Klip ditolak.", "info");
-        if (statusFilter !== "rejected" && !statusFilter.includes("rejected")) {
+        // daftar yang masih memuat klip ditolak tetap aman: pindah hanya bila ada kandidat lain
+        if (mode === "pilih") {
           if (nextClip && nextClip.id !== clip.id) selectClip(nextClip);
-          else setSelectedClipId(null);
+          else if (!statusFilter.includes("rejected")) setSelectedClipId(null);
         }
         await invalidateReviewQueries();
       } catch (err) {
@@ -917,7 +721,7 @@ export default function P04ReviewKlip({ params }: { params: Record<string, strin
         setActionBusy(false);
       }
     },
-    [filteredClips, flushTitle, invalidateReviewQueries, selectClip, statusFilter, toast],
+    [filteredClips, flushTitle, invalidateReviewQueries, mode, nextUndecided, selectClip, statusFilter, toast],
   );
 
   const handleRestore = useCallback(
@@ -1176,7 +980,8 @@ export default function P04ReviewKlip({ params }: { params: Record<string, strin
         void handleReject(selectedSummary);
       } else if (key === "e") {
         e.preventDefault();
-        setActiveTab((prev) => (prev === "skor" ? "layout" : "skor"));
+        if (mode === "pilih") window.location.hash = editorHref(streamId, selectedSummary.id);
+        else setActiveTab((prev) => (prev === "skor" ? "layout" : "skor"));
       } else if (e.key === "[" && !locked) {
         e.preventDefault();
         void commitTrimEdge("start", displayPlayheadMs, snapEnabled);
@@ -1207,11 +1012,17 @@ export default function P04ReviewKlip({ params }: { params: Record<string, strin
     handleReject,
     handleRender,
     locked,
+    mode,
     selectClip,
     selectedSummary,
     snapEnabled,
     stream?.storage.source_deleted,
+    streamId,
   ]);
+
+  useEffect(() => {
+    if (mode === "editor" && detail) localStorage.setItem(LAST_CLIP_KEY, String(detail.id));
+  }, [detail, mode]);
 
   if (streamQuery.isLoading) {
     return <p className="mx-auto max-w-7xl px-6 py-10 text-muted">Memuat stream…</p>;
@@ -1221,13 +1032,12 @@ export default function P04ReviewKlip({ params }: { params: Record<string, strin
       <div className="mx-auto max-w-7xl space-y-3 px-6 py-10">
         <p className="text-danger">Stream Sumber tidak ditemukan atau gagal dimuat.</p>
         <a href="#/streams" className="text-text underline">
-          Kembali ke Daftar Stream
+          Kembali ke Stream
         </a>
       </div>
     );
   }
 
-  const status = STREAM_STATUS[stream.status];
   const held = stream.active_jobs.find((j) => j.job_type === "transcribe" && j.awaiting_confirmation);
 
   const latestByType = new Map<string, NonNullable<typeof jobsQuery.data>["items"][number]>();
@@ -1324,13 +1134,7 @@ export default function P04ReviewKlip({ params }: { params: Record<string, strin
     bottomView === "editor" && detail && editState && sourceAvailable,
   );
   const playheadOutMs = keepSegments ? toOutput(keepSegments, displayPlayheadMs) : 0;
-  const detailStatusMeta = detail ? CLIP_STATUS_META[detail.status] : null;
-  const bd = detail?.score_breakdown;
 
-  const renderedCount = stream.clip_counts.rendered ?? 0;
-  const approvedCount = stream.clip_counts.approved ?? 0;
-  const rejectedCount = stream.clip_counts.rejected ?? 0;
-  const nonRejectedCount = Math.max(0, totalClipsAllStatuses - rejectedCount);
   const canViewOutput = Boolean(detail?.output && detail.status === "rendered");
   const effectiveStageMode: "preview" | "output" =
     !previewWindow &&
@@ -1340,358 +1144,8 @@ export default function P04ReviewKlip({ params }: { params: Record<string, strin
       ? "output"
       : "preview";
 
-  const toggleApproveFromCard = (clip: ClipSummary) => {
-    if (clip.status === "candidate") void handleApprove(clip);
-    else if (clip.status === "approved") void handleUnapprove(clip);
-  };
-
-  return (
-    <section aria-labelledby="page-title" className="mx-auto max-w-[1920px] space-y-3 px-3 py-3 sm:px-4">
-      <header className="space-y-2 rounded-card border border-border bg-surface px-4 py-3">
-        <div className="flex flex-wrap items-center justify-between gap-3">
-          <div className="flex min-w-0 items-center gap-3">
-            <a
-              href="#/streams"
-              aria-label="Kembali ke Daftar Stream"
-              className="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-input border border-border bg-bg text-sm text-text transition hover:border-muted hover:bg-surface-2"
-            >
-              ←
-            </a>
-            <div className="min-w-0 space-y-0.5">
-              <h1 id="page-title" className="truncate text-base font-semibold text-text" title={stream.title}>
-                {stream.title}
-              </h1>
-              <p className="truncate text-xs text-muted">
-                {[
-                  stream.channel?.name,
-                  PLATFORM_LABEL[stream.platform],
-                  formatClock(stream.duration_ms),
-                  stream.detected_language?.toUpperCase(),
-                  stream.audio_only ? "Mode ringan (audio saja)" : null,
-                ]
-                  .filter(Boolean)
-                  .join(" · ")}
-              </p>
-            </div>
-          </div>
-          <div className="flex flex-wrap items-center gap-2">
-            <span className={`rounded border border-border bg-bg px-2 py-1 text-xs font-medium ${status.className}`}>
-              <span aria-hidden="true">{status.symbol} </span>
-              {status.label}
-            </span>
-            <Button
-              className="min-h-8 text-xs"
-              disabled={stream.status !== "ready" || rescoring}
-              onClick={handleRescore}
-            >
-              {rescoring ? "Menjadwalkan…" : "Hitung ulang skor"}
-            </Button>
-            {approvedToRenderCount > 0 && !stream.storage.source_deleted && (
-              <Button
-                variant="primary"
-                className="min-h-8 text-xs"
-                disabled={renderingAll}
-                title="Render semua klip yang disetujui"
-                onClick={handleRenderApproved}
-              >
-                {renderingAll ? "Menjadwalkan…" : `Ekspor (${approvedToRenderCount})`}
-              </Button>
-            )}
-          </div>
-        </div>
-
-        <div className="flex flex-wrap items-center justify-between gap-2 border-t border-border/70 pt-2">
-          <PipelineProgress streamId={stream.id} />
-          <p className="text-xs text-muted tabular-nums">
-            {approvedCount} disetujui · {renderedCount} diekspor
-          </p>
-        </div>
-
-        {held && (
-          <div
-            role="status"
-            className="flex flex-wrap items-center justify-between gap-3 rounded-input border border-warning/40 bg-warning/10 px-3 py-2 text-xs"
-          >
-            <p>Menunggu konfirmasi transkripsi.</p>
-            <Button variant="primary" className="text-xs" onClick={() => setConfirming(true)}>
-              Lihat perkiraan pemakaian
-            </Button>
-          </div>
-        )}
-
-        {stream.storage.source_deleted && (
-          <p role="status" className="rounded-input border border-warning/40 bg-warning/10 px-3 py-2 text-xs text-text">
-            Video sumber dihapus; hanya Klip yang sudah dirender yang tersedia.
-          </p>
-        )}
-
-        {regionsQuery.data?.message && (
-          <p role="status" className="rounded-input border border-warning/40 bg-warning/10 px-3 py-2 text-xs text-text">
-            {regionsQuery.data.message}
-          </p>
-        )}
-
-        {(failedJob || (stream.status === "failed" && stream.error_message)) && (
-          <div
-            role="alert"
-            className="flex flex-wrap items-center justify-between gap-3 rounded-input border border-danger/40 bg-danger/10 px-3 py-2 text-xs"
-          >
-            <div className="space-y-0.5">
-              <p className="font-medium text-text">
-                {failedJob
-                  ? `${JOB_TYPE_LABEL[failedJob.job_type] ?? failedJob.job_type} gagal`
-                  : "Pemrosesan stream gagal"}
-              </p>
-              <p className="text-text">
-                {failedJob?.error_message ?? stream.error_message ?? "Terjadi kesalahan."}
-              </p>
-            </div>
-            <div className="flex items-center gap-3">
-              {failedJob && (
-                <Button disabled={retryingJob} className="text-xs" onClick={handleRetryFailedJob}>
-                  {retryingJob ? "Mencoba…" : "Coba lagi"}
-                </Button>
-              )}
-              <a href="#/jobs" className="text-text underline hover:text-primary-ink">
-                Buka Antrean Job
-              </a>
-            </div>
-          </div>
-        )}
-      </header>
-
-      <div
-        className={`grid grid-cols-1 gap-3 lg:grid-cols-[288px_minmax(0,1fr)_370px] xl:grid-cols-[310px_minmax(0,1fr)_410px] ${
-          // dengan editor timeline, atas & bawah harus muat satu layar: tiap kolom bergulir sendiri
-          showEditor ? "lg:h-[max(310px,calc(100vh-450px))] lg:grid-rows-[minmax(0,1fr)] lg:[&>*]:min-h-0 lg:[&>*]:overflow-y-auto" : ""
-        }`}
-      >
-        <aside aria-label="Daftar Klip" className="flex flex-col space-y-2.5 rounded-card border border-border bg-surface p-2.5">
-          <div className="flex items-center justify-between gap-1.5 border-b border-border pb-2">
-            <div className="flex flex-wrap items-center gap-1" role="group" aria-label="Filter status klip">
-              <button
-                type="button"
-                aria-pressed={statusFilter === ""}
-                onClick={() => setStatusFilter("")}
-                className={`min-h-7 rounded-input px-2 text-xs font-medium transition ${
-                  statusFilter === ""
-                    ? "bg-text text-bg"
-                    : "text-muted hover:bg-surface-2 hover:text-text"
-                }`}
-              >
-                Klip ({nonRejectedCount})
-              </button>
-              <button
-                type="button"
-                aria-pressed={statusFilter === "rendered"}
-                onClick={() => setStatusFilter("rendered")}
-                className={`min-h-7 rounded-input px-2 text-xs font-medium transition ${
-                  statusFilter === "rendered"
-                    ? "bg-text text-bg"
-                    : "text-muted hover:bg-surface-2 hover:text-text"
-                }`}
-              >
-                Ekspor ({renderedCount})
-              </button>
-              <button
-                type="button"
-                aria-pressed={statusFilter === "rejected"}
-                onClick={() => setStatusFilter("rejected")}
-                className={`min-h-7 rounded-input px-2 text-xs font-medium transition ${
-                  statusFilter === "rejected"
-                    ? "bg-text text-bg"
-                    : "text-muted hover:bg-surface-2 hover:text-text"
-                }`}
-              >
-                Ditolak ({rejectedCount})
-              </button>
-            </div>
-            <Button
-              className="min-h-7 px-2 text-xs"
-              disabled={stream.storage.source_deleted}
-              onClick={() => {
-                setBottomView("stream");
-                setManualDrawerOpen(true);
-                timelineRef.current?.scrollIntoView({ behavior: "smooth", block: "nearest" });
-              }}
-            >
-              + Manual
-            </Button>
-          </div>
-
-          <div className="flex items-center gap-2">
-            <div
-              className="inline-flex rounded-input border border-border bg-bg p-0.5"
-              role="group"
-              aria-label="Urutkan klip"
-            >
-              <button
-                type="button"
-                aria-pressed={sortBy === "score"}
-                onClick={() => setSortBy("score")}
-                className={`min-h-6 rounded px-2 text-xs font-medium transition ${
-                  sortBy === "score" ? "bg-surface-2 text-text" : "text-muted hover:text-text"
-                }`}
-              >
-                Skor
-              </button>
-              <button
-                type="button"
-                aria-pressed={sortBy === "start"}
-                onClick={() => setSortBy("start")}
-                className={`min-h-6 rounded px-2 text-xs font-medium transition ${
-                  sortBy === "start" ? "bg-surface-2 text-text" : "text-muted hover:text-text"
-                }`}
-              >
-                Waktu
-              </button>
-            </div>
-            <label htmlFor="filter-category" className="sr-only">
-              Kategori
-            </label>
-            <select
-              id="filter-category"
-              value={categoryFilter}
-              onChange={(e) => setCategoryFilter(e.target.value as "" | ClipCategory)}
-              className="min-h-7 min-w-0 flex-1 rounded-input border border-border bg-bg px-2 text-xs text-text"
-            >
-              <option value="">Semua kategori</option>
-              {Object.entries(CLIP_CATEGORY_LABEL).map(([val, label]) => (
-                <option key={val} value={val}>
-                  {label} ({categoryCounts[val as ClipCategory] ?? 0})
-                </option>
-              ))}
-            </select>
-          </div>
-
-          {noCategories && (
-            <p className="text-xs text-warning">
-              Klip di daftar ini belum punya kategori (biasanya karena penilaian LLM gagal). Cek{" "}
-              <a href="#/settings" className="underline">
-                Pengaturan
-              </a>
-              , lalu klik Hitung ulang skor.
-            </p>
-          )}
-
-          {clipsQuery.isLoading && (
-            <div className="space-y-2" role="status">
-              <p className="text-xs text-muted">Memuat daftar klip…</p>
-              <div aria-hidden="true" className="h-20 animate-pulse rounded-card bg-surface-2" />
-              <div aria-hidden="true" className="h-20 animate-pulse rounded-card bg-surface-2" />
-            </div>
-          )}
-
-          {clipsQuery.isError && (
-            <div role="alert" className="space-y-2 rounded-input border border-danger/40 bg-bg p-3 text-xs">
-              <p className="text-danger">Daftar klip tidak bisa dimuat.</p>
-              <Button onClick={() => clipsQuery.refetch()}>Coba lagi</Button>
-            </div>
-          )}
-
-          {clipsQuery.data && filteredClips.length === 0 && (
-            <div className="space-y-3 rounded-input border border-dashed border-border p-4 text-xs text-muted">
-              {pipelineRunning ? (
-                <>
-                  <p>Kandidat Klip muncul setelah transkripsi &amp; skor selesai.</p>
-                  <div aria-hidden="true" className="space-y-2">
-                    <div className="h-14 animate-pulse rounded-card bg-surface-2" />
-                    <div className="h-14 animate-pulse rounded-card bg-surface-2" />
-                  </div>
-                </>
-              ) : totalClipsAllStatuses === 0 ? (
-                <>
-                  <p>
-                    Tidak ada momen menonjol. Coba turunkan ambang skor di Pengaturan atau buat klip manual dari
-                    timeline.
-                  </p>
-                  <a href="#/settings?tab=skor" className="inline-block text-text underline">
-                    Buka Pengaturan skor
-                  </a>
-                </>
-              ) : (
-                <>
-                  <p>Tidak ada klip yang cocok dengan filter ini.</p>
-                  <Button
-                    className="text-xs"
-                    onClick={() => {
-                      setStatusFilter("");
-                      setCategoryFilter("");
-                    }}
-                  >
-                    Reset filter
-                  </Button>
-                </>
-              )}
-            </div>
-          )}
-
-          {filteredClips.length > 0 && (
-            <ul
-              className="max-h-[540px] space-y-1.5 overflow-y-auto pr-1 lg:max-h-[calc(100vh-330px)]"
-              aria-label="Kandidat Klip"
-            >
-              {filteredClips.map((c, idx) => (
-                <ClipCard
-                  key={c.id}
-                  streamId={stream.id}
-                  clip={c}
-                  index={idx}
-                  selected={c.id === effectiveSelectedId}
-                  sourceDeleted={stream.storage.source_deleted}
-                  audioOnly={Boolean(stream.audio_only)}
-                  actionBusy={actionBusy}
-                  onSelect={() => selectClip(c)}
-                  onToggleApprove={toggleApproveFromCard}
-                  setCardRef={(el) => {
-                    if (el) cardRefs.current.set(c.id, el);
-                    else cardRefs.current.delete(c.id);
-                  }}
-                />
-              ))}
-            </ul>
-          )}
-        </aside>
-
-        <div className="flex min-w-0 flex-col items-center justify-between gap-2.5 rounded-card border border-border bg-[#07080a] p-3">
-          <div className="flex w-full flex-wrap items-center justify-between gap-2 border-b border-border/60 pb-2">
-            <div
-              className="inline-flex rounded-input border border-border bg-surface p-0.5"
-              role="group"
-              aria-label="Mode tampilan stage"
-            >
-              <button
-                type="button"
-                aria-pressed={effectiveStageMode === "preview"}
-                onClick={() => setStageView({ clipId: detail?.id ?? null, mode: "preview" })}
-                className={`min-h-7 rounded px-2.5 text-xs font-medium transition ${
-                  effectiveStageMode === "preview"
-                    ? "bg-text text-bg"
-                    : "text-muted hover:text-text"
-                }`}
-              >
-                Pratinjau
-              </button>
-              <button
-                type="button"
-                disabled={!canViewOutput}
-                aria-pressed={effectiveStageMode === "output"}
-                onClick={() => detail && setStageView({ clipId: detail.id, mode: "output" })}
-                className={`min-h-7 rounded px-2.5 text-xs font-medium transition disabled:opacity-40 ${
-                  effectiveStageMode === "output"
-                    ? "bg-text text-bg"
-                    : "text-muted hover:text-text"
-                }`}
-              >
-                Hasil Ekspor
-              </button>
-            </div>
-            <span className="font-mono text-xs text-muted">
-              9:16 · 1080×1920
-              {activePreset ? ` · ${PRESET_LABEL[activePreset.code] ?? activePreset.code}` : ""}
-            </span>
-          </div>
-
+  const stageBody = (
+        <>
           {previewWindow && detail && (
             <div className="flex w-full flex-col items-center gap-2.5">
               <div className="aspect-[9/16] h-[min(56vh,580px)] w-auto max-w-full overflow-hidden rounded-card border border-text bg-black">
@@ -1819,545 +1273,620 @@ export default function P04ReviewKlip({ params }: { params: Record<string, strin
               }
             />
           </div>
+        </>
+  );
+
+  if (mode === "pilih") {
+    return (
+      <PilihKlipView
+        stream={stream}
+        pipelineRunning={pipelineRunning}
+        totalClipsAllStatuses={totalClipsAllStatuses}
+        notices={{ held: Boolean(held), failedJob, regionsMessage: regionsQuery.data?.message ?? null }}
+        onConfirmUsage={() => setConfirming(true)}
+        onRetryFailedJob={handleRetryFailedJob}
+        retryingJob={retryingJob}
+        onRescore={handleRescore}
+        rescoring={rescoring}
+        approvedToRenderCount={approvedToRenderCount}
+        onRenderApproved={handleRenderApproved}
+        renderingAll={renderingAll}
+        clipsQuery={clipsQuery}
+        clips={filteredClips}
+        statusFilter={statusFilter}
+        onStatusFilter={setStatusFilter}
+        filters={DECISION_FILTERS}
+        sortBy={sortBy}
+        onSortBy={setSortBy}
+        categoryFilter={categoryFilter}
+        onCategoryFilter={setCategoryFilter}
+        categoryCounts={categoryCounts}
+        noCategories={noCategories}
+        selectedId={effectiveSelectedId}
+        onSelect={(c) => selectClip(c)}
+        setCardRef={(id, el) => {
+          if (el) cardRefs.current.set(id, el);
+          else cardRefs.current.delete(id);
+        }}
+        bulk={bulk}
+        onBulkChange={setBulk}
+        actionBusy={actionBusy}
+        setActionBusy={setActionBusy}
+        afterBulk={invalidateReviewQueries}
+        stage={stageBody}
+        stageMode={effectiveStageMode}
+        canViewOutput={canViewOutput}
+        onStageMode={(m) => detail && setStageView({ clipId: detail.id, mode: m })}
+        onTogglePlay={() => playerRef.current?.togglePlay()}
+        onPrev={() => {
+          const idx = filteredClips.findIndex((c) => c.id === effectiveSelectedId);
+          const prev = filteredClips[Math.max(0, idx - 1)];
+          if (prev) selectClip(prev);
+        }}
+        onNext={() => {
+          const idx = filteredClips.findIndex((c) => c.id === effectiveSelectedId);
+          const next = filteredClips[Math.min(filteredClips.length - 1, idx + 1)];
+          if (next) selectClip(next);
+        }}
+        playheadOutMs={playheadOutMs}
+        resultMs={resultMs}
+        detail={detail ?? null}
+        detailLoading={effectiveSelectedId !== null && clipDetailQuery.isLoading}
+        detailError={effectiveSelectedId !== null && clipDetailQuery.isError}
+        onRetryDetail={() => clipDetailQuery.refetch()}
+        draftTitle={draftTitle}
+        onTitleChange={handleTitleChange}
+        onTitleBlur={() => void flushTitle()}
+        saveLabel={SAVE_LABEL[saveState]}
+        saveError={saveState === "error"}
+        saving={saveState === "saving"}
+        onRetrySave={() => retryActionRef.current && void runSave(retryActionRef.current)}
+        draftStartMs={draftStartMs}
+        draftEndMs={draftEndMs}
+        durationInvalid={detailDurationInvalid}
+        tooLong={resultMs > SHORTS_MAX_MS}
+        locked={Boolean(locked)}
+        onApprove={(c) => void handleApprove(c)}
+        onReject={(c) => void handleReject(c)}
+        onRestore={(c) => void handleRestore(c)}
+        onUnapprove={(c) => void handleUnapprove(c)}
+        onRender={(c) => void handleRender(c)}
+        onUpload={(c) => setUploadClip({ id: c.id, title: c.title })}
+        onOpenFolder={(c) => void handleOpenFolder(c)}
+        previewBusy={previewBusy}
+        onPreviewRender={() => void handlePreviewRender()}
+        presets={presets}
+        activePresetId={activePreset?.id ?? null}
+        onSelectPreset={(preset) => void handleSelectPreset(preset)}
+        editorLink={editorHref}
+        dialogs={
+          <>
+            <UsageConfirmDialog
+              job={confirming && held ? { id: held.id, stream_title: stream.title } : null}
+              onClose={() => setConfirming(false)}
+            />
+            <UploadDialog
+              open={uploadClip !== null}
+              clipId={uploadClip?.id ?? null}
+              clipTitle={uploadClip?.title ?? null}
+              onClose={() => setUploadClip(null)}
+            />
+          </>
+        }
+      />
+    );
+  }
+
+  const selectedInfo = (() => {
+    if (!selection || !editState) return null;
+    if (selection.kind === "layer") {
+      const layer = editState.layers[selection.index];
+      return layer ? { kind: "Lapisan", name: layer.asset.name, tone: "info" as const } : null;
+    }
+    if (selection.kind === "text") {
+      const item = editState.texts[selection.index];
+      return item ? { kind: "Teks", name: item.text || "Teks", tone: "warning" as const } : null;
+    }
+    return { kind: "Video", name: `Potongan ${selection.index + 1}`, tone: "info" as const };
+  })();
+
+  const removeSelected = () => {
+    if (!editState || !selection) return;
+    const result = removePiece(editState, selection);
+    if ("error" in result) {
+      toast(result.error, "info");
+      return;
+    }
+    setRangeDraft(null);
+    updateEdit(result.state, true);
+    setPicked({ clipId: editState.clipId, selection: result.selection });
+  };
+
+  const handleApproveAndRender = async () => {
+    if (!detail) return;
+    if (detailDurationInvalid) {
+      toast(`Trim dulu. ${DURATION_RULE}`, "error");
+      return;
+    }
+    setActionBusy(true);
+    try {
+      await flushTitle();
+      if (!(await flushEdit())) return;
+      await approveClip(detail.id);
+      await renderClip(detail.id);
+      toast("Klip disetujui dan render dijadwalkan.", "success");
+      await Promise.all([invalidateReviewQueries(), qc.invalidateQueries({ queryKey: ["jobs"] })]);
+    } catch (err) {
+      toast(errorText(err), "error");
+      await invalidateReviewQueries();
+    } finally {
+      setActionBusy(false);
+    }
+  };
+
+  const srcGone = stream.storage.source_deleted;
+  const busy = actionBusy || saveState === "saving";
+  const primary = !detail ? null
+    : detail.status === "candidate" ? (
+      <Button disabled={busy || detailDurationInvalid} onClick={() => void handleApproveAndRender()}>
+        Setujui &amp; render
+      </Button>
+    ) : (detail.status === "approved" || detail.status === "render_failed") && !srcGone ? (
+      <Button disabled={busy} onClick={() => void handleRender(detail)}>
+        {detail.status === "render_failed" ? "Coba render lagi" : "Render"}
+      </Button>
+    ) : detail.status === "rendered" ? (
+      <Button disabled={busy} onClick={() => setUploadClip({ id: detail.id, title: detail.title })}>Unggah</Button>
+    ) : detail.status === "rejected" ? (
+      <Button disabled={busy} onClick={() => void handleRestore(detail)}>Pulihkan ke kandidat</Button>
+    ) : (
+      <Button disabled>Sedang dirender…</Button>
+    );
+
+  // Editor layar penuh tanpa sidebar (mockup 05): header, Aset | Pratinjau | Properti, lalu Timeline.
+  return (
+    <section aria-labelledby="page-title" className="flex min-h-screen flex-col bg-background">
+      <header className="flex min-h-14 flex-wrap items-center justify-between gap-x-4 gap-y-2 border-b border-border bg-card px-4 py-2">
+        <div className="flex min-w-0 flex-wrap items-center gap-3">
+          <a href={`#/streams/${stream.id}`} className={buttonVariants({ variant: "ghost" })}>
+            <ArrowLeft aria-hidden /> Pilih klip
+          </a>
+          <span aria-hidden="true" className="h-6 w-px bg-border" />
+          <h1 id="page-title" className="max-w-[40ch] truncate text-[15px] font-semibold" title={draftTitle}>
+            {detail ? draftTitle.trim() || `Klip #${detail.id}` : stream.title}
+          </h1>
+          <Badge tone="klip">Klip</Badge>
+          {detail && (
+            <Badge role="status" tone={saveState === "error" ? "danger" : saveState === "saving" ? "info" : "success"}>
+              {SAVE_LABEL[saveState]}
+            </Badge>
+          )}
+          {saveState === "error" && (
+            <Button variant="outline" onClick={() => retryActionRef.current && void runSave(retryActionRef.current)}>
+              Ulangi simpan
+            </Button>
+          )}
         </div>
+        <div className="flex flex-wrap items-center gap-1.5">
+          <Button
+            variant="outline"
+            size="icon"
+            aria-label="Urungkan (Ctrl+Z)"
+            disabled={!canUndo || Boolean(locked)}
+            onClick={() => {
+              setRangeDraft(null);
+              undoEdit();
+            }}
+          >
+            <Undo2 aria-hidden />
+          </Button>
+          <Button
+            variant="outline"
+            size="icon"
+            aria-label="Ulangi (Ctrl+Y)"
+            disabled={!canRedo || Boolean(locked)}
+            onClick={() => {
+              setRangeDraft(null);
+              redoEdit();
+            }}
+          >
+            <Redo2 aria-hidden />
+          </Button>
+          <label className="ml-1 flex items-center gap-1.5 text-[13px] text-text-2">
+            Rasio
+            {/* render saat ini hanya 9:16 (keputusan #85) */}
+            <select defaultValue="9:16" className="min-h-9 rounded-input border border-input bg-card px-2.5 text-[13px] text-foreground">
+              <option value="9:16">9:16 (Reels/Shorts)</option>
+              <option value="16:9" disabled>16:9 (belum didukung render)</option>
+              <option value="1:1" disabled>1:1 (belum didukung render)</option>
+            </select>
+          </label>
+          <Button
+            variant="outline"
+            disabled={!detail || Boolean(locked) || srcGone || previewBusy || saveState === "saving"}
+            title={srcGone ? "Video sumber sudah dihapus" : undefined}
+            onClick={() => void handlePreviewRender()}
+          >
+            {previewBusy ? "Merender pratinjau…" : "Pratinjau render 5 dtk"}
+          </Button>
+          {primary}
+        </div>
+      </header>
 
-        <aside aria-label="Review dan Editor Klip" className="min-w-0">
-          {effectiveSelectedId !== null && clipDetailQuery.isLoading ? (
-            <div className="space-y-3 rounded-card border border-border bg-surface p-4">
-              <p className="text-muted">Memuat rincian klip…</p>
-            </div>
-          ) : effectiveSelectedId !== null && clipDetailQuery.isError ? (
-            <div className="space-y-3 rounded-card border border-border bg-surface p-4">
-              <p className="text-danger">Rincian klip gagal dimuat.</p>
-              <Button onClick={() => clipDetailQuery.refetch()}>Coba lagi</Button>
-            </div>
-          ) : !detail || !detailStatusMeta ? (
-            <div className="rounded-card border border-border bg-surface p-4 text-xs text-muted">
-              <p>Pilih salah satu klip di daftar untuk meninjau skor, memotong durasi, mengatur layout, subtitle, dan caption.</p>
-            </div>
+      <div className="flex flex-col gap-1.5 empty:hidden">
+        {held && (
+          <div role="status" className="flex flex-wrap items-center justify-between gap-3 border-b border-warning-border bg-warning-box px-4 py-2 text-[13px] text-warning-fg">
+            <p>Menunggu konfirmasi transkripsi.</p>
+            <Button variant="outline" onClick={() => setConfirming(true)}>Lihat perkiraan pemakaian</Button>
+          </div>
+        )}
+        {srcGone && (
+          <p role="status" className="border-b border-warning-border bg-warning-box px-4 py-2 text-[13px] text-warning-fg">
+            Video sumber dihapus; hanya klip yang sudah dirender yang tersedia.
+          </p>
+        )}
+        {regionsQuery.data?.message && (
+          <p role="status" className="border-b border-warning-border bg-warning-box px-4 py-2 text-[13px] text-warning-fg">
+            {regionsQuery.data.message}
+          </p>
+        )}
+        {detail && detailDurationInvalid && (
+          <p role="status" className="border-b border-danger-bg bg-danger-bg px-4 py-2 text-[13px] text-danger-fg">
+            Trim dulu (durasi {formatClock(detailDurationMs)}) sebelum disetujui. {DURATION_RULE}
+          </p>
+        )}
+        {locked && (
+          <p role="status" className="border-b border-warning-border bg-warning-box px-4 py-2 text-[13px] text-warning-fg">
+            Sedang dirender. Editor dikunci sampai render selesai.
+          </p>
+        )}
+        {detail?.needs_rerender && (
+          <p role="status" className="border-b border-warning-border bg-warning-box px-4 py-2 text-[13px] text-warning-fg">
+            Klip diubah setelah dirender. Render ulang agar file terbaru.
+          </p>
+        )}
+        {detail?.status === "render_failed" && detail.render_error && (
+          <p role="alert" className="border-b border-danger-bg bg-danger-bg px-4 py-2 text-[13px] text-danger-fg">
+            {detail.render_error}
+          </p>
+        )}
+      </div>
+
+      <div className="flex min-h-0 flex-1 flex-wrap">
+        <aside aria-label="Aset" className="flex max-w-[300px] min-w-0 flex-[1_1_250px] flex-col gap-3 border-r border-border bg-card p-4 max-[900px]:max-w-none max-[900px]:border-r-0 max-[900px]:border-b">
+          <ToggleGroup
+            type="single"
+            value={asetTab}
+            onValueChange={(v) => v && setAsetTab(v as typeof asetTab)}
+            aria-label="Jenis aset"
+            className="grid grid-cols-3"
+          >
+            <ToggleGroupItem value="media">Media</ToggleGroupItem>
+            <ToggleGroupItem value="audio">Audio</ToggleGroupItem>
+            <ToggleGroupItem value="teks">Teks</ToggleGroupItem>
+          </ToggleGroup>
+          {!detail ? (
+            <p className="text-xs text-muted-foreground">Pilih klip dulu untuk menambah aset.</p>
+          ) : asetTab === "teks" ? (
+            <TextPanel
+              key={`text-${detail.id}`}
+              texts={editState?.texts ?? []}
+              clipMs={resultMs}
+              playheadMs={playheadOutMs}
+              disabled={Boolean(locked) || !editState}
+              selectedIndex={selection?.kind === "text" ? selection.index : null}
+              onChange={(texts, coalesce) => {
+                if (!editState) return;
+                updateEdit({ ...editState, texts }, true, coalesce && texts.length === editState.texts.length);
+              }}
+              onSelect={(index) => setPicked({ clipId: detail.id, selection: { kind: "text", index } })}
+              onSeek={(ms) => {
+                if (keepSegments) playerRef.current?.seekTo(toSource(keepSegments, ms));
+              }}
+            />
+
           ) : (
-            <div className="space-y-3 rounded-card border border-border bg-surface p-3.5">
-              {/* Header Aksi Tetap */}
-              <div className="space-y-2.5 border-b border-border pb-3">
-                <div className="flex flex-wrap items-start justify-between gap-2">
-                  <div className="min-w-0 space-y-0.5">
-                    <p className={`text-xs font-medium ${detailStatusMeta.className}`}>
-                      <span aria-hidden="true">{detailStatusMeta.symbol} </span>
-                      {detailStatusMeta.label} · {CLIP_ORIGIN_LABEL[detail.origin]}
-                    </p>
-                    <h2 className="truncate text-sm font-semibold leading-snug text-text">
-                      {draftTitle.trim() || `Klip #${detail.id}`}
-                    </h2>
-                  </div>
-                  <div className="flex items-center gap-2">
-                    <span
-                      role="status"
-                      className={`text-xs ${
-                        saveState === "error"
-                          ? "text-danger"
-                          : saveState === "saving"
-                            ? "text-primary-ink"
-                            : "text-muted"
-                      }`}
-                    >
-                      {saveState === "saving"
-                        ? "Menyimpan…"
-                        : saveState === "error"
-                          ? "Gagal menyimpan"
-                          : "Tersimpan"}
-                    </span>
-                    {saveState === "error" && (
-                      <Button
-                        className="min-h-7 text-xs"
-                        onClick={() => retryActionRef.current && void runSave(retryActionRef.current)}
-                      >
-                        Ulangi simpan
-                      </Button>
-                    )}
-                  </div>
+            <MediaPanel
+              part="library"
+              kinds={asetTab === "audio" ? ["audio"] : ["image", "video"]}
+              key={detail.id}
+              layers={draftLayers}
+              sourceVolumePct={draftSourceVolume}
+              clipMs={resultMs}
+              playheadMs={playheadOutMs}
+              disabled={Boolean(locked) || !editState}
+              selectedIndex={selection?.kind === "layer" ? selection.index : null}
+              onChange={(layers, sourceVolumePct) => {
+                if (!editState) return;
+                // geseran slider digabung jadi satu langkah Urungkan
+                updateEdit(
+                  { ...editState, layers, sourceVolumePct },
+                  true,
+                  layers.length === editState.layers.length,
+                );
+              }}
+              onSeek={(ms) => {
+                if (keepSegments) playerRef.current?.seekTo(toSource(keepSegments, ms));
+              }}
+            />
+
+          )}
+          <p className="mt-auto text-xs text-muted-foreground">
+            Seret aset ke timeline, atau tekan tombolnya untuk menaruh di playhead.
+          </p>
+        </aside>
+
+        <section aria-label="Pratinjau" className="flex min-w-0 flex-[999_1_440px] flex-col items-center justify-center gap-3 bg-secondary p-4">
+          <ToggleGroup
+            type="single"
+            value={effectiveStageMode}
+            onValueChange={(v) => v && detail && setStageView({ clipId: detail.id, mode: v as "preview" | "output" })}
+            aria-label="Tampilan pratinjau"
+            className="bg-border"
+          >
+            <ToggleGroupItem value="preview" className="text-xs">Pratinjau</ToggleGroupItem>
+            <ToggleGroupItem value="output" disabled={!canViewOutput} className="text-xs">Hasil ekspor</ToggleGroupItem>
+          </ToggleGroup>
+          {stageBody}
+          <span className="num rounded-full border border-border bg-card px-3 py-1 text-xs text-neutral-fg">
+            {formatClock(playheadOutMs)} / {formatClock(resultMs)} · 9:16
+            {activePreset ? ` · ${PRESET_LABEL[activePreset.code] ?? activePreset.code}` : ""}
+          </span>
+        </section>
+
+        <aside aria-label="Properti" className="flex max-w-[380px] min-w-0 flex-[1_1_300px] flex-col gap-3.5 border-l border-border bg-card p-4 max-[900px]:max-w-none max-[900px]:border-l-0 max-[900px]:border-t">
+          <ToggleGroup
+            type="single"
+            value={activeTab === "media" ? "skor" : activeTab}
+            onValueChange={(v) => v && setActiveTab(v as WorkspaceTab)}
+            aria-label="Panel properti"
+            className="grid grid-cols-4"
+          >
+            <ToggleGroupItem value="skor" className="px-1 text-xs">Klip</ToggleGroupItem>
+            <ToggleGroupItem value="layout" className="px-1 text-xs">Layout</ToggleGroupItem>
+            <ToggleGroupItem value="subtitle" className="px-1 text-xs">Subtitle</ToggleGroupItem>
+            <ToggleGroupItem value="caption" className="px-1 text-xs">Caption</ToggleGroupItem>
+          </ToggleGroup>
+
+          {effectiveSelectedId !== null && clipDetailQuery.isLoading ? (
+            <p role="status" className="text-[13px] text-muted-foreground">Memuat rincian klip…</p>
+          ) : effectiveSelectedId !== null && clipDetailQuery.isError ? (
+            <div role="alert" className="space-y-2">
+              <p className="text-[13px] text-destructive">Rincian klip gagal dimuat.</p>
+              <Button variant="outline" onClick={() => clipDetailQuery.refetch()}>Coba lagi</Button>
+            </div>
+          ) : !detail ? (
+            <p className="text-[13px] text-muted-foreground">
+              Klip tidak ditemukan. <a href={`#/streams/${stream.id}`} className="underline">Kembali ke Pilih klip</a>
+            </p>
+          ) : activeTab === "layout" ? (
+            activePreset ? (
+              <div className="space-y-4">
+              <SavedLayoutPanel
+                clipId={detail.id}
+                disabled={Boolean(locked)}
+                hasEdits={draftLayers.length > 0 || (editState?.texts.length ?? 0) > 0}
+                onApply={handleApplyLayout}
+                onBeforeSave={async () => {
+                  await flushTitle();
+                  return flushEdit();
+                }}
+              />
+              <LayoutEditorPanel
+                streamId={detail.source_stream_id}
+                streamChannel={stream.channel}
+                presets={presets}
+                activePreset={activePreset}
+                regions={draftRegions}
+                regionsSource={regionsSource}
+                frameMs={displayFrameMs}
+                playheadMs={displayPlayheadMs}
+                sourceDeleted={stream.storage.source_deleted}
+                disabled={Boolean(locked)}
+                savingRegions={savingRegions}
+                podcastStatus={podcastStatus}
+                cropPath={cropPathQuery.data ?? null}
+                cropPathLoading={cropPathQuery.isLoading || cropPathQuery.isFetching}
+                clipStartMs={draftStartMs}
+                onSelectPreset={(p) => void handleSelectPreset(p)}
+                onChangeParamOverride={(pid, val) =>
+                  setParamOverride((prev) => ({
+                    clipId: detail.id,
+                    overrides: {
+                      ...(prev?.clipId === detail.id ? prev.overrides : {}),
+                      [pid]: val,
+                    },
+                  }))
+                }
+                onChangeFrameMs={(ms) => setFrameMsState({ clipId: detail.id, ms })}
+                onDraftRegionsChange={(items) =>
+                  setRegionsDraft({ clipId: detail.id, items, source: regionsSource })
+                }
+                onCommitRegions={(next, opts) => void handleCommitRegions(next, opts)}
+              />
+              </div>
+            ) : (
+              <p className="text-[13px] text-muted-foreground">Memuat preset layout…</p>
+            )
+          ) : activeTab === "subtitle" ? (
+              <SubtitleEditor
+                clip={detail}
+                startMs={draftStartMs}
+                endMs={draftEndMs}
+                playheadMs={displayPlayheadMs}
+                styles={subtitleStyles}
+                subtitles={subtitlesQuery.data ?? null}
+                segments={transcriptQuery.data?.segments ?? []}
+                disabled={Boolean(locked)}
+                translating={translating}
+                sourceDeleted={stream.storage.source_deleted}
+                transcribingClip={Boolean(transcribingClip)}
+                subtitlePosition={effectiveSubtitlePos}
+                onSeek={(ms) => {
+                  setPlayheadState({ clipId: detail.id, ms });
+                  playerRef.current?.seekTo(ms);
+                }}
+                onSelectStyle={(styleId) => void commitPatchFor(detail.id, { subtitle_style_id: styleId })}
+                onSelectLanguage={(lang) => void handleSelectLanguage(lang)}
+                onRetranslate={() => void handleRetranslate()}
+                onChangeOverrides={(next) => void commitPatchFor(detail.id, { subtitle_overrides: next })}
+                onPositionDraft={(pos) => setSubPosDraft({ clipId: detail.id, pos })}
+                onPositionCommit={(pos) => void commitSubtitlePosition(detail, pos)}
+                onResetPosition={() => void commitSubtitlePosition(detail, null)}
+                onToggleEnabled={(enabled) => void handleToggleSubtitles(detail, enabled)}
+                onTranscribeClip={() => void handleTranscribeClip()}
+                onSaveTranslatedLines={(next: TranslatedLineItem[]) =>
+                  void commitPatchFor(detail.id, { translated_lines: next })
+                }
+              />
+          ) : activeTab === "caption" ? (
+              <ClipCaptionPanel
+                key={detail.id}
+                clip={detail}
+                disabled={Boolean(locked)}
+                onOpenUploadDialog={() => setUploadClip({ id: detail.id, title: detail.title })}
+              />
+          ) : (
+            <div className="flex flex-col gap-3.5">
+              <div className="flex flex-col gap-1">
+                <span className="text-xs text-muted-foreground">Klip terpilih</span>
+                {selectedInfo ? (
+                  <>
+                    <span className="truncate text-[15px] font-semibold">{selectedInfo.name}</span>
+                    <Badge tone={selectedInfo.tone} className="self-start">{selectedInfo.kind}</Badge>
+                    <Button variant="destructive-outline" className="mt-1" disabled={Boolean(locked)} onClick={removeSelected}>
+                      Hapus klip terpilih
+                    </Button>
+                  </>
+                ) : (
+                  <span className="text-[13px] text-text-2">Klik balok di timeline untuk memilihnya.</span>
+                )}
+              </div>
+              <div className="flex flex-col gap-1.5 border-t border-border pt-3">
+                <div className="flex items-center justify-between">
+                  <label htmlFor="clip-title-input" className="text-[13px] font-medium">Judul klip</label>
+                  <span className="num text-xs text-muted-foreground">{draftTitle.length}/100</span>
                 </div>
-
-                {detailDurationInvalid && (
-                  <p role="status" className="rounded-input border border-danger/40 bg-bg px-3 py-1.5 text-xs text-danger">
-                    Trim dulu (durasi {formatClock(detailDurationMs)}) sebelum disetujui. {DURATION_RULE}
-                  </p>
+                <input
+                  id="clip-title-input"
+                  type="text"
+                  maxLength={100}
+                  disabled={Boolean(locked)}
+                  value={draftTitle}
+                  onChange={(e) => handleTitleChange(detail.id, e.target.value)}
+                  onBlur={() => void flushTitle()}
+                  placeholder="Judul klip (maksimal 100 karakter)"
+                  className="min-h-9 rounded-input border border-input bg-card px-2.5 text-[13px]"
+                />
+              </div>
+              <div className="flex flex-wrap gap-1.5">
+                <Badge>{CLIP_STATUS_META[detail.status].label}</Badge>
+                <Badge>Skor <span className="num">{detail.score ?? "–"}</span></Badge>
+                {detail.category && <Badge>{CLIP_CATEGORY_LABEL[detail.category]}</Badge>}
+                <Badge tone={detailDurationInvalid ? "danger" : "neutral"}>
+                  <span className="num">{Math.round(detailDurationMs / 1000)} dtk</span>
+                </Badge>
+              </div>
+              <div className="flex flex-wrap gap-1.5">
+                {(detail.status === "candidate" || detail.status === "approved") && (
+                  <Button variant="outline" disabled={busy} onClick={() => void handleReject(detail)}>Tolak</Button>
                 )}
-                {locked && (
-                  <p role="status" className="rounded-input border border-warning/40 bg-warning/10 px-3 py-1.5 text-xs text-text">
-                    Sedang dirender… Editor dikunci sementara sampai render selesai.
-                  </p>
+                {detail.status === "candidate" && (
+                  <Button variant="outline" disabled={busy || detailDurationInvalid} onClick={() => void handleApprove(detail)}>
+                    Setujui saja
+                  </Button>
                 )}
-                {detail.needs_rerender && (
-                  <p role="status" className="rounded-input border border-warning/40 bg-warning/10 px-3 py-1.5 text-xs text-text">
-                    Klip diubah setelah dirender. Render ulang agar file terbaru.
-                  </p>
+                {detail.status === "approved" && (
+                  <Button variant="outline" disabled={busy} onClick={() => void handleUnapprove(detail)}>Batal setujui</Button>
                 )}
-                {detail.status === "render_failed" && detail.render_error && (
-                  <p role="alert" className="rounded-input border border-danger/40 bg-bg px-3 py-1.5 text-xs text-danger">
-                    {detail.render_error}
-                  </p>
-                )}
-
+                <Button
+                  variant="outline"
+                  disabled={Boolean(locked)}
+                  onClick={() => void handleToggleSubtitles(detail, detail.subtitle_overrides?.enabled === false)}
+                >
+                  {detail.subtitle_overrides?.enabled === false ? "Aktifkan subtitle" : "Tanpa subtitle"}
+                </Button>
+              </div>
+              {detail.output && (
                 <div className="flex flex-wrap gap-1.5">
-                  {detail.status === "candidate" && (
-                    <>
-                      <Button
-                        variant="primary"
-                        className="min-h-9 flex-1 text-xs"
-                        disabled={actionBusy || detailDurationInvalid || saveState === "saving"}
-                        title={
-                          detailDurationInvalid
-                            ? `Trim dulu (durasi ${formatClock(detailDurationMs)})`
-                            : "Setujui klip (A)"
-                        }
-                        onClick={() => void handleApprove(detail)}
-                      >
-                        Setujui (A)
-                      </Button>
-                      <Button
-                        className="min-h-9 flex-1 border-danger/60 bg-bg text-xs text-danger hover:border-danger hover:bg-surface-2"
-                        disabled={actionBusy}
-                        onClick={() => void handleReject(detail)}
-                      >
-                        Tolak (X)
-                      </Button>
-                    </>
-                  )}
-
-                  {detail.status === "approved" && (
-                    <>
-                      {!stream.storage.source_deleted && (
-                        <Button
-                          variant="primary"
-                          className="min-h-9 flex-1 text-xs"
-                          disabled={actionBusy || saveState === "saving"}
-                          onClick={() => void handleRender(detail)}
-                        >
-                          Render (R)
-                        </Button>
-                      )}
-                      <Button
-                        className="min-h-9 text-xs"
-                        disabled={actionBusy}
-                        onClick={() => void handleUnapprove(detail)}
-                      >
-                        Batal setujui
-                      </Button>
-                      <Button
-                        className="min-h-9 border-danger/60 bg-bg text-xs text-danger hover:border-danger hover:bg-surface-2"
-                        disabled={actionBusy}
-                        onClick={() => void handleReject(detail)}
-                      >
-                        Tolak (X)
-                      </Button>
-                    </>
-                  )}
-
-                  {detail.status === "render_failed" && !stream.storage.source_deleted && (
-                    <Button
-                      variant="primary"
-                      className="min-h-9 flex-1 text-xs"
-                      disabled={actionBusy || saveState === "saving"}
-                      onClick={() => void handleRender(detail)}
-                    >
-                      Coba render lagi (R)
-                    </Button>
-                  )}
-
-                  {detail.status === "rejected" && (
-                    <Button
-                      variant="primary"
-                      className="min-h-9 flex-1 text-xs"
-                      disabled={actionBusy}
-                      onClick={() => void handleRestore(detail)}
-                    >
-                      Pulihkan ke Kandidat
-                    </Button>
-                  )}
-
-                  {detail.status === "rendered" && (
-                    <Button
-                      variant="primary"
-                      className="min-h-9 flex-1 text-xs"
-                      disabled={actionBusy}
-                      onClick={() => setUploadClip({ id: detail.id, title: detail.title })}
-                    >
-                      Unggah (U)
-                    </Button>
-                  )}
-
-                  {!locked && !stream.storage.source_deleted && (
-                    <Button
-                      className="min-h-9 text-xs"
-                      disabled={previewBusy || saveState === "saving"}
-                      onClick={() => void handlePreviewRender()}
-                    >
-                      {previewBusy ? "Merender pratinjau…" : "Pratinjau render 5 detik"}
-                    </Button>
-                  )}
+                  <a href={clipVideoUrl(detail.id, true)} download className={buttonVariants({ variant: "outline", className: "flex-1 text-xs" })}>
+                    Unduh MP4
+                  </a>
+                  <a href={clipSrtUrl(detail.id)} download className={buttonVariants({ variant: "outline", className: "flex-1 text-xs" })}>
+                    Unduh .srt
+                  </a>
+                  <Button variant="outline" className="text-xs" disabled={actionBusy} onClick={() => void handleOpenFolder(detail)}>
+                    Buka folder
+                  </Button>
                 </div>
-
-                {detail.output && (
-                  <div className="flex flex-wrap gap-1.5">
-                    <a
-                      href={clipVideoUrl(detail.id, true)}
-                      download
-                      className="inline-flex min-h-8 flex-1 items-center justify-center rounded-input border border-border bg-bg px-2.5 py-1 text-xs font-medium text-text transition hover:border-muted hover:bg-surface-2"
-                    >
-                      Unduh MP4
-                    </a>
-                    <a
-                      href={clipSrtUrl(detail.id)}
-                      download
-                      className="inline-flex min-h-8 flex-1 items-center justify-center rounded-input border border-border bg-bg px-2.5 py-1 text-xs font-medium text-text transition hover:border-muted hover:bg-surface-2"
-                    >
-                      Unduh .srt
-                    </a>
-                    <Button
-                      className="min-h-8 text-xs"
-                      disabled={actionBusy}
-                      onClick={() => void handleOpenFolder(detail)}
-                    >
-                      Buka folder
-                    </Button>
-                  </div>
-                )}
-              </div>
-
-              {/* 5 Tab Review & Editor */}
-              <div
-                role="tablist"
-                aria-label="Panel review dan editor klip"
-                className="grid grid-cols-5 gap-1 rounded-input border border-border bg-bg p-1"
-              >
-                {WORKSPACE_TABS.map((t) => (
-                  <button
-                    key={t.id}
-                    id={`tab-${t.id}`}
-                    type="button"
-                    role="tab"
-                    aria-selected={activeTab === t.id}
-                    aria-controls={`panel-${t.id}`}
-                    onClick={() => setActiveTab(t.id)}
-                    className={`min-h-8 rounded px-2 text-xs font-medium transition ${
-                      activeTab === t.id
-                        ? "bg-text text-bg"
-                        : "text-muted hover:bg-surface-2 hover:text-text"
-                    }`}
-                  >
-                    {t.label}
-                  </button>
-                ))}
-              </div>
-
-              <div className="space-y-3 lg:max-h-[calc(100vh-370px)] lg:overflow-y-auto lg:pr-1">
-                {activeTab === "skor" && (
-                  <div id="panel-skor" role="tabpanel" aria-labelledby="tab-skor" className="space-y-3.5">
-                    <div className="space-y-1">
-                      <div className="flex items-center justify-between">
-                        <label htmlFor="clip-title-input" className="text-xs font-medium text-muted">
-                          Judul Klip
-                        </label>
-                        <span className="font-mono text-xs text-muted tabular-nums">{draftTitle.length}/100</span>
-                      </div>
-                      <input
-                        id="clip-title-input"
-                        type="text"
-                        maxLength={100}
-                        disabled={Boolean(locked)}
-                        value={draftTitle}
-                        onChange={(e) => handleTitleChange(detail.id, e.target.value)}
-                        onBlur={() => void flushTitle()}
-                        placeholder="Judul klip (maksimal 100 karakter)"
-                        className={`${inputClass} bg-bg`}
-                      />
-                    </div>
-
-                    <ClipTrimmer
-                      embedded
-                      streamId={detail.source_stream_id}
-                      streamDurationMs={streamDurationMs}
-                      anchorStartMs={detail.start_ms}
-                      anchorEndMs={detail.end_ms}
-                      // rentang tersimpan: menyeret di timeline tidak memuat ulang gelombang trimmer
-                      resultMs={resultMs}
-                      startMs={rangeDraft?.clipId === detail.id ? rangeDraft.startMs : detail.start_ms}
-                      endMs={rangeDraft?.clipId === detail.id ? rangeDraft.endMs : detail.end_ms}
-                      playheadMs={displayPlayheadMs}
-                      snapEnabled={snapEnabled}
-                      sourceDeleted={stream.storage.source_deleted}
-                      disabled={Boolean(locked)}
-                      onToggleSnap={setSnapEnabled}
-                      onSeek={(ms) => {
-                        setPlayheadState({ clipId: detail.id, ms });
-                        playerRef.current?.seekTo(ms);
-                      }}
-                      onDraftRangeChange={(s, e) => setRangeDraft({ clipId: detail.id, startMs: s, endMs: e })}
-                      onCommitEdge={(edge, pos, allowSnap) => void commitTrimEdge(edge, pos, allowSnap)}
-                      onSetStartAtPlayhead={() => void commitTrimEdge("start", displayPlayheadMs, snapEnabled)}
-                      onSetEndAtPlayhead={() => void commitTrimEdge("end", displayPlayheadMs, snapEnabled)}
-                    />
-
-                    <dl className="grid grid-cols-2 gap-2 rounded-input border border-border bg-bg px-3 py-2 text-xs">
-                      <div>
-                        <dt className="text-muted">Rentang</dt>
-                        <dd className="font-mono tabular-nums">
-                          {formatClock(draftStartMs)} – {formatClock(draftEndMs)}
-                        </dd>
-                      </div>
-                      <div>
-                        <dt className="text-muted">Durasi</dt>
-                        <dd className={`font-medium tabular-nums ${detailDurationInvalid ? "text-danger" : "text-text"}`}>
-                          {Math.round(detailDurationMs / 1000)} detik
-                        </dd>
-                      </div>
-                      <div>
-                        <dt className="text-muted">Skor</dt>
-                        <dd className={`font-semibold tabular-nums ${scoreColorClass(detail.score)}`}>
-                          {detail.score ?? "–"}
-                        </dd>
-                      </div>
-                      <div>
-                        <dt className="text-muted">Kategori</dt>
-                        <dd>{detail.category ? CLIP_CATEGORY_LABEL[detail.category] : "–"}</dd>
-                      </div>
-                    </dl>
-
-                    <div className="space-y-1">
-                      <h3 className="text-xs font-medium text-muted">Alasan highlight</h3>
-                      <p className="text-xs leading-relaxed text-text">
-                        {detail.reason ?? "Tidak ada catatan alasan untuk klip ini."}
-                      </p>
-                    </div>
-
-                    {bd && (
-                      <div className="space-y-2 border-t border-border pt-3">
-                        <h3 className="text-xs font-medium text-muted">Rincian Sinyal</h3>
-                        <SignalMeter
-                          label="Audio"
-                          valueText={bd.audio !== null ? `${Math.round(bd.audio * 100)}%` : "tidak tersedia"}
-                          ratio={bd.audio}
-                          barClass="bg-signal-audio"
-                        />
-                        <SignalMeter
-                          label="Chat"
-                          valueText={bd.chat !== null ? `${Math.round(bd.chat * 100)}%` : "tidak tersedia"}
-                          ratio={bd.chat}
-                          barClass="bg-signal-chat"
-                        />
-                        <SignalMeter
-                          label="LLM"
-                          valueText={bd.llm !== null ? `${bd.llm}/100` : "tidak tersedia"}
-                          ratio={bd.llm !== null ? bd.llm / 100 : null}
-                          barClass="bg-signal-llm"
-                        />
-                        {bd.partial && (
-                          <p className="text-xs text-warning">
-                            Skor parsial: sinyal chat/AI tidak tersedia untuk bagian ini.
-                          </p>
-                        )}
-                      </div>
-                    )}
-
-                    <div className="flex items-center justify-between gap-2 border-t border-border pt-3 text-xs">
-                      <div>
-                        <h3 className="font-medium text-muted">Layout aktif</h3>
-                        <p className="text-text">
-                          {PRESET_LABEL[(activePreset ?? detail.layout_preset).code] ?? detail.layout_preset.code}
-                        </p>
-                        {regionsSource && (
-                          <p className="text-muted">Region Cam {REGION_SOURCE_LABEL[regionsSource]}</p>
-                        )}
-                      </div>
-                      <Button className="min-h-8 text-xs" onClick={() => setActiveTab("layout")}>
-                        Ubah layout
-                      </Button>
-                    </div>
-
-                    <div className="flex items-center justify-between gap-2 border-t border-border pt-3 text-xs">
-                      <div>
-                        <h3 className="font-medium text-muted">Subtitle</h3>
-                        <p className="text-text">
-                          {detail.subtitle_overrides?.enabled === false ? "Tanpa subtitle" : "Aktif"}
-                        </p>
-                      </div>
-                      <Button
-                        className="min-h-8 text-xs"
-                        disabled={Boolean(locked)}
-                        onClick={() =>
-                          void handleToggleSubtitles(detail, detail.subtitle_overrides?.enabled === false)
-                        }
-                      >
-                        {detail.subtitle_overrides?.enabled === false ? "Aktifkan subtitle" : "Tanpa subtitle"}
-                      </Button>
-                    </div>
-                  </div>
-                )}
-
-                {activeTab === "layout" && activePreset && (
-                  <div id="panel-layout" role="tabpanel" aria-labelledby="tab-layout" className="space-y-4">
-                    <SavedLayoutPanel
-                      clipId={detail.id}
-                      disabled={Boolean(locked)}
-                      hasEdits={draftLayers.length > 0 || (editState?.texts.length ?? 0) > 0}
-                      onApply={handleApplyLayout}
-                      onBeforeSave={async () => {
-                        await flushTitle();
-                        return flushEdit();
-                      }}
-                    />
-                    <LayoutEditorPanel
-                      streamId={detail.source_stream_id}
-                      streamChannel={stream.channel}
-                      presets={presets}
-                      activePreset={activePreset}
-                      regions={draftRegions}
-                      regionsSource={regionsSource}
-                      frameMs={displayFrameMs}
-                      playheadMs={displayPlayheadMs}
-                      sourceDeleted={stream.storage.source_deleted}
-                      disabled={Boolean(locked)}
-                      savingRegions={savingRegions}
-                      podcastStatus={podcastStatus}
-                      cropPath={cropPathQuery.data ?? null}
-                      cropPathLoading={cropPathQuery.isLoading || cropPathQuery.isFetching}
-                      clipStartMs={draftStartMs}
-                      onSelectPreset={(p) => void handleSelectPreset(p)}
-                      onChangeParamOverride={(pid, val) =>
-                        setParamOverride((prev) => ({
-                          clipId: detail.id,
-                          overrides: {
-                            ...(prev?.clipId === detail.id ? prev.overrides : {}),
-                            [pid]: val,
-                          },
-                        }))
-                      }
-                      onChangeFrameMs={(ms) => setFrameMsState({ clipId: detail.id, ms })}
-                      onDraftRegionsChange={(items) =>
-                        setRegionsDraft({ clipId: detail.id, items, source: regionsSource })
-                      }
-                      onCommitRegions={(next, opts) => void handleCommitRegions(next, opts)}
-                    />
-                  </div>
-                )}
-
-                {activeTab === "subtitle" && (
-                  <div id="panel-subtitle" role="tabpanel" aria-labelledby="tab-subtitle">
-                    <SubtitleEditor
-                      clip={detail}
-                      startMs={draftStartMs}
-                      endMs={draftEndMs}
-                      playheadMs={displayPlayheadMs}
-                      styles={subtitleStyles}
-                      subtitles={subtitlesQuery.data ?? null}
-                      segments={transcriptQuery.data?.segments ?? []}
-                      disabled={Boolean(locked)}
-                      translating={translating}
-                      sourceDeleted={stream.storage.source_deleted}
-                      transcribingClip={Boolean(transcribingClip)}
-                      subtitlePosition={effectiveSubtitlePos}
-                      onSeek={(ms) => {
-                        setPlayheadState({ clipId: detail.id, ms });
-                        playerRef.current?.seekTo(ms);
-                      }}
-                      onSelectStyle={(styleId) => void commitPatchFor(detail.id, { subtitle_style_id: styleId })}
-                      onSelectLanguage={(lang) => void handleSelectLanguage(lang)}
-                      onRetranslate={() => void handleRetranslate()}
-                      onChangeOverrides={(next) => void commitPatchFor(detail.id, { subtitle_overrides: next })}
-                      onPositionDraft={(pos) => setSubPosDraft({ clipId: detail.id, pos })}
-                      onPositionCommit={(pos) => void commitSubtitlePosition(detail, pos)}
-                      onResetPosition={() => void commitSubtitlePosition(detail, null)}
-                      onToggleEnabled={(enabled) => void handleToggleSubtitles(detail, enabled)}
-                      onTranscribeClip={() => void handleTranscribeClip()}
-                      onSaveTranslatedLines={(next: TranslatedLineItem[]) =>
-                        void commitPatchFor(detail.id, { translated_lines: next })
-                      }
-                    />
-                  </div>
-                )}
-
-                {activeTab === "media" && (
-                  <div id="panel-media" role="tabpanel" aria-labelledby="tab-media" className="space-y-4">
-                    <TextPanel
-                      key={`text-${detail.id}`}
-                      texts={editState?.texts ?? []}
-                      clipMs={resultMs}
-                      playheadMs={playheadOutMs}
-                      disabled={Boolean(locked) || !editState}
-                      selectedIndex={selection?.kind === "text" ? selection.index : null}
-                      onChange={(texts, coalesce) => {
-                        if (!editState) return;
-                        updateEdit({ ...editState, texts }, true, coalesce && texts.length === editState.texts.length);
-                      }}
-                      onSelect={(index) => setPicked({ clipId: detail.id, selection: { kind: "text", index } })}
-                      onSeek={(ms) => {
-                        if (keepSegments) playerRef.current?.seekTo(toSource(keepSegments, ms));
-                      }}
-                    />
-                    <MediaPanel
-                      key={detail.id}
-                      layers={draftLayers}
-                      sourceVolumePct={draftSourceVolume}
-                      clipMs={resultMs}
-                      playheadMs={playheadOutMs}
-                      disabled={Boolean(locked) || !editState}
-                      selectedIndex={selection?.kind === "layer" ? selection.index : null}
-                      onChange={(layers, sourceVolumePct) => {
-                        if (!editState) return;
-                        // geseran slider digabung jadi satu langkah Urungkan
-                        updateEdit(
-                          { ...editState, layers, sourceVolumePct },
-                          true,
-                          layers.length === editState.layers.length,
-                        );
-                      }}
-                      onSeek={(ms) => {
-                        if (keepSegments) playerRef.current?.seekTo(toSource(keepSegments, ms));
-                      }}
-                    />
-                  </div>
-                )}
-
-                {activeTab === "caption" && (
-                  <div id="panel-caption" role="tabpanel" aria-labelledby="tab-caption">
-                    <ClipCaptionPanel
-                      key={detail.id}
-                      clip={detail}
-                      disabled={Boolean(locked)}
-                      onOpenUploadDialog={() => setUploadClip({ id: detail.id, title: detail.title })}
-                    />
-                  </div>
-                )}
+              )}
+              <div className="border-t border-border pt-3">
+              <MediaPanel
+                part="layers"
+                key={detail.id}
+                layers={draftLayers}
+                sourceVolumePct={draftSourceVolume}
+                clipMs={resultMs}
+                playheadMs={playheadOutMs}
+                disabled={Boolean(locked) || !editState}
+                selectedIndex={selection?.kind === "layer" ? selection.index : null}
+                onChange={(layers, sourceVolumePct) => {
+                  if (!editState) return;
+                  // geseran slider digabung jadi satu langkah Urungkan
+                  updateEdit(
+                    { ...editState, layers, sourceVolumePct },
+                    true,
+                    layers.length === editState.layers.length,
+                  );
+                }}
+                onSeek={(ms) => {
+                  if (keepSegments) playerRef.current?.seekTo(toSource(keepSegments, ms));
+                }}
+              />
               </div>
             </div>
           )}
         </aside>
       </div>
 
-      <div
-        ref={timelineRef}
-        className={showEditor ? "sticky bottom-0 z-30 space-y-1.5 bg-bg py-1.5" : "space-y-1.5"}
-      >
-        <div
-          role="group"
+      <section ref={timelineRef} aria-label="Timeline" className="space-y-2 border-t border-border bg-card px-4 pt-2.5 pb-3">
+        <ToggleGroup
+          type="single"
+          value={bottomView}
+          onValueChange={(v) => v && setBottomView(v as "editor" | "stream")}
           aria-label="Tampilan timeline"
-          className="inline-flex rounded-input border border-border bg-surface p-0.5"
         >
-          {([["editor", "Editor klip"], ["stream", "Timeline stream"]] as const).map(([id, label]) => (
-            <button
-              key={id}
-              type="button"
-              aria-pressed={bottomView === id}
-              onClick={() => setBottomView(id)}
-              className={`min-h-7 rounded px-2.5 text-xs font-medium transition ${
-                bottomView === id ? "bg-text text-bg" : "text-muted hover:text-text"
-              }`}
-            >
-              {label}
-            </button>
-          ))}
-        </div>
-
+          <ToggleGroupItem value="editor" className="text-xs">Timeline klip</ToggleGroupItem>
+          <ToggleGroupItem value="stream" className="text-xs">Timeline stream</ToggleGroupItem>
+        </ToggleGroup>
+        {bottomView === "editor" && detail && (
+          <div>
+          <ClipTrimmer
+            embedded
+            streamId={detail.source_stream_id}
+            streamDurationMs={streamDurationMs}
+            anchorStartMs={detail.start_ms}
+            anchorEndMs={detail.end_ms}
+            // rentang tersimpan: menyeret di timeline tidak memuat ulang gelombang trimmer
+            resultMs={resultMs}
+            startMs={rangeDraft?.clipId === detail.id ? rangeDraft.startMs : detail.start_ms}
+            endMs={rangeDraft?.clipId === detail.id ? rangeDraft.endMs : detail.end_ms}
+            playheadMs={displayPlayheadMs}
+            snapEnabled={snapEnabled}
+            sourceDeleted={stream.storage.source_deleted}
+            disabled={Boolean(locked)}
+            onToggleSnap={setSnapEnabled}
+            onSeek={(ms) => {
+              setPlayheadState({ clipId: detail.id, ms });
+              playerRef.current?.seekTo(ms);
+            }}
+            onDraftRangeChange={(s, e) => setRangeDraft({ clipId: detail.id, startMs: s, endMs: e })}
+            onCommitEdge={(edge, pos, allowSnap) => void commitTrimEdge(edge, pos, allowSnap)}
+            onSetStartAtPlayhead={() => void commitTrimEdge("start", displayPlayheadMs, snapEnabled)}
+            onSetEndAtPlayhead={() => void commitTrimEdge("end", displayPlayheadMs, snapEnabled)}
+          />
+          </div>
+        )}
         {showEditor && detail && editState && keepSegments ? (
           <ClipEditorTimeline
             key={detail.id}
@@ -2383,7 +1912,8 @@ export default function P04ReviewKlip({ params }: { params: Record<string, strin
             canRedo={canRedo}
             onSelect={(next) => {
               setPicked({ clipId: detail.id, selection: next });
-              if (next?.kind === "layer" || next?.kind === "text") setActiveTab("media");
+              if (next?.kind === "text") setAsetTab("teks");
+              if (next) setActiveTab("skor");
             }}
             onChange={(next, commit) => {
               setRangeDraft(null);
@@ -2403,8 +1933,8 @@ export default function P04ReviewKlip({ params }: { params: Record<string, strin
             onMessage={(message) => toast(message, "info")}
           />
         ) : bottomView === "editor" ? (
-          <p className="rounded-card border border-dashed border-border bg-surface px-4 py-4 text-center text-xs text-muted">
-            Pilih klip di daftar untuk mengeditnya di sini.
+          <p className="rounded-card border border-dashed border-border px-4 py-4 text-center text-xs text-muted-foreground">
+            {sourceAvailable ? "Klip ini belum bisa diedit." : sourceUnavailableText}
           </p>
         ) : (
         <TimelineHeatmap
@@ -2433,30 +1963,12 @@ export default function P04ReviewKlip({ params }: { params: Record<string, strin
           onCreateClip={handleCreateManual}
         />
         )}
-      </div>
-
-      <footer className="flex flex-wrap items-center justify-between gap-2 rounded-card border border-border bg-surface px-3 py-2 text-xs text-muted">
-        <span className="tabular-nums">
-          {approvedCount} disetujui · {renderedCount} diekspor · 1080×1920 MP4
-        </span>
-        <p>
-          Pintasan: <kbd className="rounded bg-bg px-1 font-mono">J/K</kbd> pilih ·{" "}
-          <kbd className="rounded bg-bg px-1 font-mono">A</kbd> setujui ·{" "}
-          <kbd className="rounded bg-bg px-1 font-mono">X</kbd> tolak ·{" "}
-          <kbd className="rounded bg-bg px-1 font-mono">E</kbd> tab ·{" "}
-          <kbd className="rounded bg-bg px-1 font-mono">[ / ]</kbd> trim ·{" "}
-          <kbd className="rounded bg-bg px-1 font-mono">R</kbd> render ·{" "}
-          <kbd className="rounded bg-bg px-1 font-mono">U</kbd> unggah ·{" "}
-          <kbd className="rounded bg-bg px-1 font-mono">Spasi</kbd> putar ·{" "}
-          <kbd className="rounded bg-bg px-1 font-mono">?</kbd> semua
-        </p>
-      </footer>
+      </section>
 
       <UsageConfirmDialog
         job={confirming && held ? { id: held.id, stream_title: stream.title } : null}
         onClose={() => setConfirming(false)}
       />
-
       <UploadDialog
         open={uploadClip !== null}
         clipId={uploadClip?.id ?? null}

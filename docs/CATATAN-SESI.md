@@ -9,6 +9,7 @@ Terakhir diperbarui: 2026-11-29, setelah fitur Layout Tersimpan (keputusan #84, 
 ## Posisi kerja
 
 - Fase 0 (T-001–T-007), Fase 1 (T-008–T-020), Fase 2 MVP-1 (T-021–T-050, T-063), Fase 3 MVP-2 (T-051–T-056), serta T-057, T-058, T-059, dan T-060 (khusus Windows 11 + `README.md`; macOS ditunda atas persetujuan pemilik) selesai; Checkpoint 0, 1, 2, dan 3 lulus.
+- Redesign UI (keputusan #85) Fase 0–7 selesai 2026-12-10, belum di-commit. Rencana dan audit: `docs/redesign/fase-0-audit-rencana.md`; spesifikasi UI: `08-ui-ux.md v1.10`. Halaman faceless P-10/P-11 hanya kerangka tanpa backend.
 - Layout Tersimpan (keputusan #84, di luar `tasks.md`) selesai 2026-11-29: migrasi `0011`, `saved_layouts.py`, `SavedLayoutPanel.tsx`, tes `tests/integration/test_saved_layouts.py` & `frontend/e2e/f20_saved_layout.spec.ts`.
 - T-061 selesai 2026-11-28 (hanya Deepgram, acuan Gemini; hasil di `07-integrasi.md v2.9`). Sisa Fase 4: **T-062**, belum dicentang.
 - T-062 putaran 1 (2026-11-28/29). Penilainya Claude atas permintaan pemilik, dari transkrip dan frame, tanpa menonton. Laporan lengkap: `{KLIPIN_HOME}/eval/laporan-20261128-172931.md`.
@@ -20,14 +21,14 @@ Terakhir diperbarui: 2026-11-29, setelah fitur Layout Tersimpan (keputusan #84, 
 - Set Evaluasi (data asli, `D:\web klipin\data`): #9 gaming balap AndhikaTv (komentar Inggris, hanya 1 Kandidat), #10 gaming Roblox AUSTAR, #11 podcast Duo Bahlul, #12 IRL Niceguymo Blok M, #13 just chatting Jacksepticeye (Inggris). Potongan eval di `{KLIPIN_HOME}/eval/stream_{id}_1200000/`.
 - Alat bantu T-061/T-062 siap (keputusan #81). Urutan per potongan: `klipin eval transcribe <stream> --start-ms N --provider deepgram --ya` (ulang untuk `assemblyai`, `--key-env` bila key-nya berbeda), `klipin eval reference <stream> --start-ms N`, koreksi `reference.txt`, `klipin eval score <stream> --start-ms N`; lalu `klipin eval report <id...>`.
 - Satu commit per task, format `T-0xx: ringkasan`. CI GitHub Actions (ubuntu + windows) wajib hijau.
-- Tes: `KLIPIN_PROVIDERS=fake uv run pytest` (638 tes per 2026-11-29); frontend `pnpm lint && pnpm build && pnpm test:e2e`.
+- Tes: `KLIPIN_PROVIDERS=fake uv run pytest` (642 tes per 2026-12-09); frontend `pnpm lint && pnpm build && pnpm test:unit && pnpm test:e2e`. `pnpm` tidak ada di PATH mesin Windows ini: pakai `node_modules/.bin/*` atau `npx pnpm@12`.
 
 ## Keputusan di luar spesifikasi
 
 Keputusan baru dicatat di sini dengan status **Menunggu** (jangan diubah tanpa bertanya).
 Setelah pemilik menyetujui, isinya dipindah ke dokumen spesifikasi terkait (bagian
 "Keputusan implementasi", versi naik + baris Riwayat Perubahan) dan baris di sini tinggal
-indeks. Per 2026-11-29 keputusan #1–#84 sudah disetujui; nomor berikutnya: #85.
+indeks. Per 2026-11-29 keputusan #1–#85 sudah disetujui; nomor berikutnya: #86.
 
 | # | Ringkas | Status |
 |---|---|---|
@@ -115,6 +116,7 @@ indeks. Per 2026-11-29 keputusan #1–#84 sudah disetujui; nomor berikutnya: #85
 | 82 | Halaman Web UI dimuat per chunk (`React.lazy`), bundle awal 1,06 MB → 157 KB | Disetujui pemilik 2026-11-28, isi di `04-arsitektur.md v1.13` (K-82) |
 | 83 | Ambang Skor LLM Kandidat Klip `score_llm_min` (default 50, `null` = mati, migrasi `0010`) | Disetujui pemilik 2026-11-28, isi di `02-requirements.md v1.10` (K-83), `05-database.md v1.12`, `06-api.md v1.12` |
 | 84 | Layout Tersimpan (F-20/FR-030): susunan Klip disimpan dengan nama lalu diterapkan ke Klip lain atau semua Klip stream yang belum dirender (migrasi `0011`) | Disetujui pemilik 2026-11-29, isi di `02-requirements.md v1.11` (K-84), `01-prd.md v1.8`, `05-database.md v1.13`, `06-api.md v1.13`, `08-ui-ux.md v1.9` |
+| 85 | Redesign UI gaya FacelessOps (acuan `D:\web klipin\Mockup\design-reference`, rencana `docs/redesign/fase-0-audit-rencana.md`): tema terang shadcn/ui zinc menggantikan palet gelap #1, sidebar kiri, nama tetap Klipin, menu Editor membuka klip terakhir, rasio editor hanya 9:16 aktif, menu faceless "Segera hadir" di balik `VITE_FACELESS`, Jeda antrean (`queue_paused`, migrasi `0012`, Worker berhenti mengambil Job baru) dan `GET /uploads` baca-saja disetujui pemilik 2026-12-09 | Disetujui pemilik 2026-12-09; isi API/DB di `06-api.md v1.14` & `05-database.md v1.14`; UI di `08-ui-ux.md v1.10` (2026-12-10): Fase 0–7 selesai, halaman faceless P-10/P-11 kerangka "Segera hadir" tanpa backend |
 
 
 ## Sengaja ditunda ke task tertentu
