@@ -2,11 +2,16 @@
 
 Aturan (FR-006):
 - Tanpa wajah di ≥ 90% sampel → `center_crop`, tanpa region.
-- ≥ 2 wajah sekaligus di ≥ 50% sampel berwajah → `podcast`; `face_a` (kiri), `face_b` (kanan).
-- Satu wajah dominan, posisinya stabil (sebaran pusat ≤ 8% frame) dan kecil (< 25% luas) →
+- ≥ 2 wajah sekaligus di ≥ 50% sampel berwajah dan keduanya stabil → `podcast`; `face_a`
+  (kiri), `face_b` (kanan).
+- Satu wajah dominan, posisinya stabil dan kecil (< 25% luas), sumber tidak tegak →
   `gaming`; `cam` = kotak panel facecam (kotak wajah diperluas ke tepi panel yang konsisten
   antar-frame), `content` = sisi frame di luar kolom cam.
 - Selain itu (wajah besar dan/atau bergerak) → `irl` (crop dinamis dihitung saat render).
+
+"Stabil" = cukup banyak pusat wajah berada ≤ 4% frame dari mediannya (kelompok selebar ≤ 8%).
+Diukur sebagai proporsi, bukan rentang max–min, karena satu deteksi nyasar (wajah karakter
+game, orang lewat) sudah cukup melebarkan rentang (kalibrasi T-062, keputusan #86).
 """
 
 from collections.abc import Callable
@@ -20,7 +25,9 @@ from klipin.layout.face_detect import Face
 
 NO_FACE_MAX_RATIO = 0.10  # wajah di < 10% sampel = "tidak ada wajah di ≥ 90% sampel"
 MULTI_FACE_MIN_RATIO = 0.5
-STABLE_SPREAD = 0.08
+STABLE_RADIUS = 0.04
+STABLE_SHARE = 0.7  # gaming: proporsi wajah utama di dekat median
+PAIR_STABLE_SHARE = 0.4  # podcast: proporsi minimal untuk wajah kiri dan kanan
 SMALL_FACE_AREA = 0.25
 EDGE_MIN_RATIO = 2.0  # sisi terlemah panel minimal 2× rata-rata gradien frame
 PEAKS_PER_SIDE = 6
@@ -72,6 +79,12 @@ def _padded(face_box: tuple[float, float, float, float], pad: float, role: str,
 def _median_box(faces: list[Face]) -> tuple[float, float, float, float]:
     return (median(f.x for f in faces), median(f.y for f in faces),
             median(f.x + f.w for f in faces), median(f.y + f.h for f in faces))
+
+
+def _near_median(faces: list[Face], check_y: bool = True) -> list[Face]:
+    mx, my = median(f.cx for f in faces), median(f.cy for f in faces)
+    return [f for f in faces if abs(f.cx - mx) <= STABLE_RADIUS
+            and (not check_y or abs(f.cy - my) <= STABLE_RADIUS)]
 
 
 def _peaks(profile: np.ndarray, lo: float, hi: float, k: int = PEAKS_PER_SIDE) -> list[int]:
@@ -161,8 +174,10 @@ def content_beside(cam: Region) -> Region:
 
 
 def suggest(samples: list[list[Face]],
-            load_frames: Callable[[], list[np.ndarray]] = list) -> Suggestion:
-    """`load_frames` (frame abu-abu) hanya dipanggil bila perlu mencari tepi panel cam."""
+            load_frames: Callable[[], list[np.ndarray]] = list,
+            portrait: bool = False) -> Suggestion:
+    """`load_frames` (frame abu-abu) hanya dipanggil bila perlu mencari tepi panel cam.
+    `portrait`: sumber sudah tegak, jadi tidak ada kolom gameplay di samping cam."""
     total = len(samples)
     with_face = [faces for faces in samples if faces]
     stats: dict = {"samples": total, "with_face": len(with_face)}
@@ -176,18 +191,24 @@ def suggest(samples: list[list[Face]],
     if len(multi) >= MULTI_FACE_MIN_RATIO * len(with_face):
         lefts = [min(pair, key=lambda f: f.cx) for pair in multi]
         rights = [max(pair, key=lambda f: f.cx) for pair in multi]
-        conf = round(len(multi) / total, 3)
-        return Suggestion("podcast", [_padded(_median_box(lefts), FACE_PAD, "face_a", conf),
-                                      _padded(_median_box(rights), FACE_PAD, "face_b", conf)],
-                          stats=stats)
+        # Hanya posisi horizontal: kamera podcast yang berganti sudut menggeser wajah ke atas/bawah.
+        stable_l, stable_r = _near_median(lefts, False), _near_median(rights, False)
+        pair_share = min(len(stable_l), len(stable_r)) / len(multi)
+        stats["pair_stable"] = round(pair_share, 3)
+        if pair_share >= PAIR_STABLE_SHARE:
+            conf = round(len(multi) / total, 3)
+            return Suggestion("podcast",
+                              [_padded(_median_box(stable_l), FACE_PAD, "face_a", conf),
+                               _padded(_median_box(stable_r), FACE_PAD, "face_b", conf)],
+                              stats=stats)
 
     main = [max(faces, key=lambda f: f.area) for faces in with_face]
-    spread = max(max(f.cx for f in main) - min(f.cx for f in main),
-                 max(f.cy for f in main) - min(f.cy for f in main))
+    stable = _near_median(main)
+    share = len(stable) / len(main)
     area = median(f.area for f in main)
-    stats.update(spread=round(spread, 4), face_area=round(area, 4))
-    if spread <= STABLE_SPREAD and area < SMALL_FACE_AREA:
-        cam = cam_panel(load_frames(), _median_box(main), round(presence, 3))
+    stats.update(stable=round(share, 3), face_area=round(area, 4))
+    if share >= STABLE_SHARE and area < SMALL_FACE_AREA and not portrait:
+        cam = cam_panel(load_frames(), _median_box(stable), round(presence, 3))
         return Suggestion("gaming", [cam, content_beside(cam)], stats=stats)
     return Suggestion("irl", stats=stats)
 

@@ -119,6 +119,7 @@ def _run_remote_samples(
     duration: int,
     source_url: str | None,
     detector_factory: Callable[[], object],
+    portrait: bool,
 ) -> tuple[Suggestion, object | None]:
     times = _remote_sample_times(duration)
     faces_by_t: dict[str, list[list[float]]] = dict(ctx.checkpoint.get("faces") or {})
@@ -158,13 +159,14 @@ def _run_remote_samples(
 
     ctx.progress(92, "Menyusun saran layout")
     samples = [[Face(*f) for f in faces_by_t[str(t)]] for t in times]
-    return suggest(samples, lambda: gray_frames), detector
+    return suggest(samples, lambda: gray_frames, portrait), detector
 
 
 def run(ctx: JobContext, *, detector_factory: Callable[[], object] = FaceDetector) -> Suggestion:
     with ctx.engine.connect() as conn:
-        video, duration, channel_id, deleted, source_url = conn.execute(text(
-            "SELECT video_path, duration_ms, channel_id, source_deleted_at, source_url "
+        video, duration, channel_id, deleted, source_url, width, height = conn.execute(text(
+            "SELECT video_path, duration_ms, channel_id, source_deleted_at, source_url, "
+            "video_width, video_height "
             "FROM source_streams WHERE id = :s"), {"s": ctx.source_stream_id}).one()
     if not video or deleted or not Path(video).is_file():
         raise RuntimeError(MSG_NO_SOURCE)
@@ -173,8 +175,10 @@ def run(ctx: JobContext, *, detector_factory: Callable[[], object] = FaceDetecto
     except ValueError as e:
         raise RuntimeError(MSG_UNREADABLE) from e
 
+    portrait = bool(width and height and width < height)
     if slices.is_audio_only_source(video):
-        found, detector = _run_remote_samples(ctx, duration, source_url, detector_factory)
+        found, detector = _run_remote_samples(ctx, duration, source_url, detector_factory,
+                                              portrait)
     else:
         times = sample_times(duration)
 
@@ -207,7 +211,7 @@ def run(ctx: JobContext, *, detector_factory: Callable[[], object] = FaceDetecto
 
             ctx.progress(92, "Menyusun saran layout")
             samples = [[Face(*f) for f in faces_by_t[str(t)]] for t in times]
-            found = suggest(samples, lambda: _gray_frames(cap, times))
+            found = suggest(samples, lambda: _gray_frames(cap, times), portrait)
         finally:
             cap.release()
 

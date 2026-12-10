@@ -1,5 +1,5 @@
 # Roadmap & Milestone: Klipin
-> Versi 1.2 · 2026-11-29 · Status: Draf · Dokumen terkait: 01-prd.md, 02-requirements.md, 04-arsitektur.md, 07-integrasi.md, 09-testing.md
+> Versi 1.3 · 2026-12-10 · Status: Draf · Dokumen terkait: 01-prd.md, 02-requirements.md, 04-arsitektur.md, 07-integrasi.md, 09-testing.md
 
 Ukuran relatif: **S** ≈ 1–3 hari kerja, **M** ≈ 1–2 minggu, **L** ≈ 3–4 minggu untuk satu pengembang solo. Tanggal tidak ditetapkan karena belum diberikan Pengguna.
 
@@ -77,7 +77,7 @@ Metrik `09-testing.md` §4.2 yang di bawah target dicatat di sini (`09-testing.m
 | Metrik | Hasil | Target | Temuan | Arah perbaikan |
 |---|---|---|---|---|
 | Kandidat relevan | 36% (12/33) | ≥ 50% | Pembukaan siaran, cek mic, dan obrolan tanpa klimaks lolos karena Sinyal Audio keras walau Skor LLM rendah | Sudah ditangani `score_llm_min` (K-83): 92% pada data yang sama. Ukur ulang di stream baru pada putaran 2 |
-| Layout tepat | 71% (5/7, penilaian visual) | ≥ 80% | Crop IRL bergeser ke latar (#107); benda yang dipamerkan di luar frame (#108); saran preset otomatis salah di 3 dari 5 stream; teks bawaan video terpotong di preset `podcast` (#99) | Perbaiki saran preset per kategori stream dan pelacakan subjek IRL |
+| Layout tepat | 71% (5/7, penilaian visual) | ≥ 80% | Crop IRL bergeser ke latar (#107); benda yang dipamerkan di luar frame (#108); saran preset otomatis salah di 3 dari 5 stream; teks bawaan video terpotong di preset `podcast` (#99) | Saran preset ditangani K-86 (2026-12-10): 8/8 sesuai jenis stream saat diputar ulang. Pelacakan subjek IRL (#107, #108) belum. Ukur ulang di stream baru pada putaran 2 |
 | Akurasi subtitle | ±82,6% kata subtitle benar (6 Klip, perkiraan mesin terhadap acuan Gemini) | ≥ 90% | Lewat syarat rilis ≥ 80%. Masalah terbesar kata yang tidak tertangkap: 25,7% kata acuan tidak muncul di subtitle (sahutan pendek, omongan bertumpuk) | Coba opsi/model Deepgram lain atau AssemblyAI pada audio Klip; pertimbangkan menambah kata di editor subtitle |
 | Kerja manual, penanda live, keterbacaan HP | Belum diukur | lihat §4.2 | Butuh stopwatch dan layar HP Pengguna | Diukur Pengguna pada putaran 2 |
 
@@ -91,6 +91,7 @@ Metrik `09-testing.md` §4.2 yang di bawah target dicatat di sini (`09-testing.m
 ## Riwayat Perubahan
 | Versi | Tanggal | Perubahan |
 |---|---|---|
+| 1.3 | 2026-12-10 | UBAH: §5 baris Layout tepat, saran preset ditangani K-86 |
 | 1.2 | 2026-11-29 | TAMBAH: §5 Backlog dari Evaluasi Kualitas (hasil putaran 1, T-062) |
 | 1.1 | 2026-11-22 | UBAH: pysubs2, Manifest Render, QA kontak sheet |
 | 1.0 | 2026-11-20 | Draf awal |
