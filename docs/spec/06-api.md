@@ -1,5 +1,5 @@
 # Spesifikasi API: Klipin
-> Versi 1.14 · 2026-12-09 · Status: Draf · Dokumen terkait: 02-requirements.md, 03-user-flow.md, 04-arsitektur.md, 05-database.md, 07-integrasi.md
+> Versi 1.15 · 2026-12-10 · Status: Draf · Dokumen terkait: 02-requirements.md, 03-user-flow.md, 04-arsitektur.md, 05-database.md, 07-integrasi.md
 
 API ini hanya dipakai oleh Web UI Klipin sendiri (React SPA) di komputer yang sama. API tidak dirancang untuk publik.
 
@@ -288,10 +288,11 @@ Callback OAuth berada di root (`http://localhost:8765/oauth/callback/{platform}`
   "layout_preset_id": 3, "subtitle_style_id": 2, "subtitle_language": "id",
   "title": "Jumpscare paling brutal",
   "subtitle_overrides": { "words": { "128834": "gue" }, "line_breaks_after_word_ids": [128836] },
-  "translated_lines": [{ "start_ms": 3601200, "end_ms": 3603900, "text": "Gila, dia beneran lompat!" }]
+  "translated_lines": [{ "start_ms": 3601200, "end_ms": 3603900, "text": "Gila, dia beneran lompat!" }],
+  "aspect_ratio": "16:9", "frame_crop": { "x": 0.25, "y": 0.25, "w": 0.5, "h": 0.5 }
 }
 ```
-- **Aturan:** status `rendering` → 409. Edit langsung pada Klip `rendered`/`render_failed` (lewat `PATCH /clips/{id}` atau `PUT /clips/{id}/regions`) mengubah status menjadi `approved` dengan `needs_rerender = true`. Sebaliknya, perubahan pada Gaya Subtitle (`PATCH /subtitle-styles/{id}`), Preset Layout, atau Region Cam Kanal/stream yang dirujuk membiarkan Status Klip tetap `rendered` dan membuat `needs_rerender = true` saat dihitung dari `render_manifest.input_hash` (FR-018). Jika Klip `approved` dan durasi baru melanggar BR-004 → 400. `subtitle_language = id` ditolak jika `detected_language = id`. `word_highlight` + `subtitle_language = id` → gaya dipaksa mode `sentence` saat render (BR-008), respons memuat `"warnings": ["Terjemahan memakai mode kalimat"]`.
+- **Aturan:** status `rendering` → 409. Edit langsung pada Klip `rendered`/`render_failed` (lewat `PATCH /clips/{id}` atau `PUT /clips/{id}/regions`) mengubah status menjadi `approved` dengan `needs_rerender = true`. Sebaliknya, perubahan pada Gaya Subtitle (`PATCH /subtitle-styles/{id}`), Preset Layout, atau Region Cam Kanal/stream yang dirujuk membiarkan Status Klip tetap `rendered` dan membuat `needs_rerender = true` saat dihitung dari `render_manifest.input_hash` (FR-018). Jika Klip `approved` dan durasi baru melanggar BR-004 → 400. `subtitle_language = id` ditolak jika `detected_language = id`. `word_highlight` + `subtitle_language = id` → gaya dipaksa mode `sentence` saat render (BR-008), respons memuat `"warnings": ["Terjemahan memakai mode kalimat"]`. **Rasio hasil (FR-031):** `aspect_ratio` `9:16`|`16:9` (tidak boleh null); `frame_crop` `{x,y,w,h}` pecahan 0–1 atau `null` = seluruh frame. `frame_crop` ditolak 400 (`fields.frame_crop`) bila `w`/`h` < 0,05, keluar frame, atau rasionya dalam piksel sumber menyimpang > 2% dari 16:9 ("Area tampil harus berasio 16:9."); rasio tidak dicek bila ukuran video sumber belum diketahui (Mode Ringan), kotak dipaskan saat render. Mengubah keduanya saat video sumber dihapus → 409 `SOURCE_DELETED`. `layout_preset_id` tidak berubah saat rasio diganti. Daftar dan rincian Klip memuat `aspect_ratio` dan `frame_crop`; Manifest Render memuat `inputs.frame` hanya untuk Klip `16:9`.
 - **Response 200:** objek Klip seperti `GET /clips/{id}`.
 - **Error:** 400 `VALIDATION_ERROR`; 409 `INVALID_STATE`, `SOURCE_DELETED`.
 
@@ -586,6 +587,7 @@ Keputusan yang diambil saat implementasi karena spesifikasi belum merinci; nomor
 ## Riwayat Perubahan
 | Versi | Tanggal | Perubahan |
 |---|---|---|
+| 1.15 | 2026-12-10 | `PATCH /clips/{id}` menerima `aspect_ratio` & `frame_crop`; daftar/rincian Klip dan Layout Tersimpan memuatnya (FR-031, keputusan #87) |
 | 1.14 | 2026-12-09 | `GET /uploads` lintas Klip (baca saja) dan pengaturan `queue_paused` (keputusan #85) |
 | 1.13 | 2026-11-29 | Endpoint Layout Tersimpan (`saved-layouts`, `apply-layout`) dan hapus file pustaka yang dipakai layout (keputusan #84) |
 | 1.12 | 2026-11-28 | Pengaturan `score_llm_min` di GET/PATCH /settings (keputusan #83) |

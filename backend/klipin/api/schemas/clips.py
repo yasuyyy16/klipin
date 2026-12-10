@@ -33,6 +33,17 @@ class TranslatedLine(BaseModel):
     text: str = Field(max_length=300)
 
 
+class FrameCropInput(BaseModel):
+    """Area tampil 16:9 (FR-031): pecahan 0–1 frame sumber."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    x: float = Field(ge=0, le=1)
+    y: float = Field(ge=0, le=1)
+    w: float = Field(gt=0, le=1)
+    h: float = Field(gt=0, le=1)
+
+
 class ClipPatchRequest(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
@@ -44,6 +55,8 @@ class ClipPatchRequest(BaseModel):
     title: str | None = Field(None, max_length=100)
     subtitle_overrides: SubtitleOverrides | None = None
     translated_lines: list[TranslatedLine] | None = None
+    aspect_ratio: Literal["9:16", "16:9"] | None = None
+    frame_crop: FrameCropInput | None = None
 
 
 class ClipLayerInput(BaseModel):
@@ -105,7 +118,8 @@ class ClipEditRequest(BaseModel):
     texts: list[ClipTextInput] | None = Field(None, max_length=20)
 
 
-NOT_NULLABLE = ("start_ms", "end_ms", "layout_preset_id", "subtitle_style_id", "subtitle_language")
+NOT_NULLABLE = ("start_ms", "end_ms", "layout_preset_id", "subtitle_style_id", "subtitle_language",
+                "aspect_ratio")
 
 
 class ClipCreateRequest(BaseModel):

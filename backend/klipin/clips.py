@@ -21,7 +21,7 @@ from klipin import texts as clip_texts
 from klipin.api.errors import ApiError
 from klipin.config import get_config
 from klipin.db.models import Clip, Job, LayoutPreset, SourceStream, SubtitleStyle, utcnow
-from klipin.layout import crop_path
+from klipin.layout import crop_path, frame_crop
 from klipin.layout.face_detect import FaceDetector
 from klipin.media import slices
 
@@ -117,6 +117,7 @@ def summary(c: Clip, uploads: list[dict], conn: Connection | None = None) -> dic
             "duration_ms": effective_ms(c), "score": c.score,
             "score_partial": bool(c.score_partial), "category": c.category, "reason": c.reason,
             "title": c.title, "layout_preset_id": c.layout_preset_id,
+            "aspect_ratio": c.aspect_ratio, "frame_crop": c.frame_crop,
             "needs_rerender": needs_rerender(c, conn), "uploads": uploads}
 
 
@@ -220,6 +221,15 @@ def patch(session: Session, clip_id: int, changes: dict[str, Any]) -> tuple[Clip
         if clip.status in ("approved", "rendered", "render_failed") and not _duration_ok(parts):
             raise _duration_error()
         _apply_parts(clip, parts)
+    if "aspect_ratio" in changes or "frame_crop" in changes:
+        if stream.source_deleted_at:
+            raise ApiError(409, "SOURCE_DELETED", MSG_SOURCE_DELETED)
+        if "frame_crop" in changes:
+            msg = frame_crop.check(changes["frame_crop"], stream.video_width, stream.video_height)
+            if msg:
+                raise ApiError(400, "VALIDATION_ERROR", msg, {"frame_crop": msg})
+            clip.frame_crop = changes["frame_crop"]
+        clip.aspect_ratio = changes.get("aspect_ratio", clip.aspect_ratio)
     if "layout_preset_id" in changes:
         if session.get(LayoutPreset, changes["layout_preset_id"]) is None:
             raise ApiError(400, "VALIDATION_ERROR", "Preset Layout tidak ditemukan.",
