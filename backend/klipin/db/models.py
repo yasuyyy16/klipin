@@ -192,6 +192,8 @@ class Clip(Base):
     subtitle_overrides: Mapped[Any] = mapped_column(JsonText, nullable=True)
     translated_lines: Mapped[Any] = mapped_column(JsonText, nullable=True)
     caption_drafts: Mapped[Any] = mapped_column(JsonText, nullable=True)
+    aspect_ratio: Mapped[str] = mapped_column(Text, nullable=False, server_default=text("'9:16'"))
+    frame_crop: Mapped[Any] = mapped_column(JsonText, nullable=True)
     output_video_path: Mapped[str | None] = mapped_column(Text)
     output_srt_path: Mapped[str | None] = mapped_column(Text)
     rendered_at: Mapped[str | None] = mapped_column(Text)
@@ -285,6 +287,8 @@ class SavedLayout(Base):
     source_volume_pct: Mapped[int] = mapped_column(Integer, nullable=False,
                                                    server_default=text("100"))
     texts: Mapped[Any] = mapped_column(JsonText, nullable=False, server_default=text("'[]'"))
+    aspect_ratio: Mapped[str] = mapped_column(Text, nullable=False, server_default=text("'9:16'"))
+    frame_crop: Mapped[Any] = mapped_column(JsonText, nullable=True)
     created_at: Mapped[str] = created()
     updated_at: Mapped[str] = updated()
 

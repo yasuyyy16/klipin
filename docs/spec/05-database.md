@@ -1,5 +1,5 @@
 # Skema Database: Klipin
-> Versi 1.14 · 2026-12-09 · Status: Draf · Dokumen terkait: 01-prd.md, 02-requirements.md, 03-user-flow.md, 04-arsitektur.md
+> Versi 1.15 · 2026-12-10 · Status: Draf · Dokumen terkait: 01-prd.md, 02-requirements.md, 03-user-flow.md, 04-arsitektur.md
 
 Database: **SQLite 3.35+** (butuh `RETURNING`), mode WAL, `PRAGMA foreign_keys = ON`, `PRAGMA busy_timeout = 5000`. Dikelola dengan SQLAlchemy 2 + Alembic. File: `{KLIPIN_HOME}/klipin.db`.
 
@@ -258,6 +258,8 @@ Satu tabel untuk tiga pemilik: default Kanal, hasil deteksi Stream Sumber, dan o
 | subtitle_overrides | TEXT | ya | | CHECK json_valid | Edit teks per kata/baris (BR-011), lihat bagian 6.3 |
 | translated_lines | TEXT | ya | | CHECK json_valid | Cache terjemahan `[{start_ms,end_ms,text}]` |
 | caption_drafts | TEXT | ya | | CHECK json_valid | Cache draf caption per platform (FR-027), lihat bagian 6.3 |
+| aspect_ratio | TEXT | tidak | `9:16` | CHECK IN (`9:16`,`16:9`) | Rasio hasil render (FR-031, migrasi `0013`). Di `16:9` Preset Layout diabaikan saat render, tetapi `layout_preset_id` tidak diubah |
+| frame_crop | TEXT | ya | | CHECK json_valid | Area tampil `16:9`: `{"x","y","w","h"}` pecahan 0–1 frame sumber, rasio 16:9 dalam piksel sumber; NULL = seluruh frame (FR-031) |
 | output_video_path | TEXT | ya | | | Relatif KLIPIN_HOME, terisi saat `rendered` |
 | output_srt_path | TEXT | ya | | | |
 | rendered_at | TEXT | ya | | | |
@@ -408,6 +410,9 @@ CREATE TABLE saved_layouts (
 CREATE UNIQUE INDEX ux_saved_layouts_name ON saved_layouts(lower(name));
 CREATE INDEX ix_saved_layouts_preset ON saved_layouts(layout_preset_id);
 CREATE INDEX ix_saved_layouts_style ON saved_layouts(subtitle_style_id);
+-- migrasi 0013 (FR-031): sama seperti kolom di clips; diterapkan bersama susunan lain
+ALTER TABLE saved_layouts ADD COLUMN aspect_ratio TEXT NOT NULL DEFAULT '9:16' CHECK (aspect_ratio IN ('9:16','16:9'));
+ALTER TABLE saved_layouts ADD COLUMN frame_crop TEXT CHECK (frame_crop IS NULL OR json_valid(frame_crop));
 
 CREATE TABLE saved_layout_layers (
   id              INTEGER PRIMARY KEY,
@@ -606,6 +611,8 @@ CREATE TABLE clips (
   render_manifest     TEXT CHECK (render_manifest IS NULL OR json_valid(render_manifest)),
   created_at          TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%SZ','now')),
   updated_at          TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%SZ','now')),
+  -- migrasi 0013 (FR-031) menambah: aspect_ratio TEXT NOT NULL DEFAULT '9:16' CHECK (aspect_ratio IN ('9:16','16:9')),
+  --   frame_crop TEXT CHECK (frame_crop IS NULL OR json_valid(frame_crop))
   -- BR-004 (batas awal; diganti migrasi 0007, lihat bagian `clips.segments` di §2)
   CHECK (status IN ('candidate','rejected') OR (end_ms - start_ms) BETWEEN 15000 AND 90000),
   CHECK (origin = 'live_marker' OR live_marker_id IS NULL),
@@ -981,6 +988,7 @@ Keputusan yang diambil saat implementasi karena spesifikasi belum merinci; nomor
 ## Riwayat Perubahan
 | Versi | Tanggal | Perubahan |
 |---|---|---|
+| 1.15 | 2026-12-10 | Kolom `aspect_ratio` & `frame_crop` di `clips` dan `saved_layouts` (migrasi `0013`, keputusan #87, FR-031) |
 | 1.14 | 2026-12-09 | Tambah kunci pengaturan `queue_paused` (migrasi `0012`, keputusan #85) di §6.2 |
 | 1.13 | 2026-11-29 | Tambah tabel `saved_layouts` & `saved_layout_layers` (migrasi `0011`, keputusan #84, K-84) |
 | 1.12 | 2026-11-28 | Tambah kunci pengaturan `score_llm_min` (migrasi `0010`, K-83) di §6.2 |

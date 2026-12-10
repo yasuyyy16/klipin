@@ -61,9 +61,10 @@ def test_upgrade_keeps_every_row_and_relaxes_limits(old_db):
     before = snapshot(old_db)
     assert all(before[t] for t in TABLES)
 
-    upgrade(old_db)
+    upgrade(old_db, "0012")  # 0013 menambah kolom, jadi baris dibandingkan sebelum itu
 
     assert snapshot(old_db) == before
+    upgrade(old_db)
     with old_db.connect() as conn:
         assert conn.exec_driver_sql("PRAGMA integrity_check").scalar() == "ok"
         assert conn.exec_driver_sql("PRAGMA foreign_key_check").fetchall() == []
