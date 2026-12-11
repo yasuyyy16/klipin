@@ -624,12 +624,35 @@ export default function P04ReviewKlip({ params, mode = "editor" }: {
     void commitPatchFor(detail.id, { aspect_ratio: aspect });
   };
 
+  /** Simpan Area tampil; draf dihapus hanya bila tersimpan. false = gagal (pesan sudah tampil). */
+  const saveFrameCrop = useCallback(
+    async (clipId: number, crop: FrameCrop | null) => {
+      try {
+        const updated = await patchClip(clipId, { frame_crop: crop });
+        qc.setQueryData(["clips", "detail", clipId], updated);
+        setFrameCropDraft((prev) => (prev?.clipId === clipId ? null : prev));
+        await qc.invalidateQueries({ queryKey: ["clips", "stream", streamId] });
+        return true;
+      } catch (err) {
+        toast(errorText(err), "error");
+        return false;
+      }
+    },
+    [qc, streamId, toast],
+  );
+
+  /** Area yang digeser tapi belum disimpan ikut tersimpan sebelum render, agar hasil = pratinjau. */
+  const flushFrameCrop = useCallback(
+    async (clipId: number) =>
+      frameCropDraft?.clipId === clipId ? saveFrameCrop(clipId, frameCropDraft.crop) : true,
+    [frameCropDraft, saveFrameCrop],
+  );
+
   const handleCommitFrameCrop = async (crop: FrameCrop | null) => {
     if (!detail || locked) return;
     setSavingFrameCrop(true);
     try {
-      await commitPatchFor(detail.id, { frame_crop: crop });
-      setFrameCropDraft(null);
+      await saveFrameCrop(detail.id, crop);
     } finally {
       setSavingFrameCrop(false);
     }
@@ -795,6 +818,7 @@ export default function P04ReviewKlip({ params, mode = "editor" }: {
         setParamOverride(null);
         setRegionsDraft(null);
         setSubPosDraft(null);
+        setFrameCropDraft(null);
         qc.setQueryData(["clips", "detail", clipId], res.clip);
         await Promise.all([invalidateReviewQueries(), qc.invalidateQueries({ queryKey: ["assets"] })]);
         const count = 1 + res.affected_clip_ids.length;
@@ -814,7 +838,7 @@ export default function P04ReviewKlip({ params, mode = "editor" }: {
       setActionBusy(true);
       try {
         await flushTitle();
-        if (!(await flushEdit())) return;
+        if (!(await flushEdit()) || !(await flushFrameCrop(clip.id))) return;
         await renderClip(clip.id);
         toast("Render klip dijadwalkan.", "success");
         await Promise.all([invalidateReviewQueries(), qc.invalidateQueries({ queryKey: ["jobs"] })]);
@@ -824,7 +848,7 @@ export default function P04ReviewKlip({ params, mode = "editor" }: {
         setActionBusy(false);
       }
     },
-    [flushEdit, flushTitle, invalidateReviewQueries, qc, toast],
+    [flushEdit, flushFrameCrop, flushTitle, invalidateReviewQueries, qc, toast],
   );
 
   const handleOpenFolder = useCallback(
@@ -887,7 +911,7 @@ export default function P04ReviewKlip({ params, mode = "editor" }: {
     setPreviewStarting(true);
     try {
       await flushTitle();
-      if (!(await flushEdit())) return;
+      if (!(await flushEdit()) || !(await flushFrameCrop(detail.id))) return;
       const res = await previewRenderClip(detail.id, displayPlayheadMs);
       setPreviewState({ clipId: detail.id, jobId: res.job.id, dismissedJobId: null });
       await qc.invalidateQueries({ queryKey: ["jobs"] });
@@ -896,7 +920,7 @@ export default function P04ReviewKlip({ params, mode = "editor" }: {
     } finally {
       setPreviewStarting(false);
     }
-  }, [detail, displayPlayheadMs, flushEdit, flushTitle, locked, previewBusy, qc, stream?.storage.source_deleted, toast]);
+  }, [detail, displayPlayheadMs, flushEdit, flushFrameCrop, flushTitle, locked, previewBusy, qc, stream?.storage.source_deleted, toast]);
 
   // On-demand transcription polling for selected clip
   const activeTranscribeJobId =
@@ -1440,7 +1464,7 @@ export default function P04ReviewKlip({ params, mode = "editor" }: {
     setActionBusy(true);
     try {
       await flushTitle();
-      if (!(await flushEdit())) return;
+      if (!(await flushEdit()) || !(await flushFrameCrop(detail.id))) return;
       await approveClip(detail.id);
       await renderClip(detail.id);
       toast("Klip disetujui dan render dijadwalkan.", "success");

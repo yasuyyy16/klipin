@@ -60,6 +60,13 @@ test("F-21: klip 16:9 dengan area tampil yang diatur sendiri", async ({ page }) 
   await page.reload();
   await expect(page.getByRole("group", { name: /^Area tampil:/ })).toHaveAttribute("aria-label", label!);
 
+  // Area yang digeser tapi belum disimpan ikut tersimpan sebelum render (pratinjau = hasil).
+  await page.getByRole("group", { name: /^Area tampil:/ }).press("-");
+  await page.getByRole("button", { name: "Pratinjau render 5 dtk" }).click();
+  await expect.poll(async () => (await apiCall<Detail>(page, `/clips/${clipId}`)).frame_crop?.w).toBeCloseTo(0.89);
+  await expect(page.getByText("Pratinjau render 5 detik siap diputar.")).toBeVisible({ timeout: 60_000 });
+  await page.getByRole("button", { name: "Tutup hasil pratinjau" }).click();
+
   await page.getByRole("button", { name: "Seluruh frame" }).click();
   await expect.poll(async () => (await apiCall<Detail>(page, `/clips/${clipId}`)).frame_crop).toBeNull();
 
