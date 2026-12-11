@@ -260,3 +260,64 @@ def test_name_unique_for_non_ascii_case(api, db):
     assert save(api, "Égal").status_code == 201
     r = save(api, "Égal")
     assert r.status_code == 409 and r.json()["error"]["message"] == "Nama layout sudah dipakai."
+
+
+CROP = {"x": 0.25, "y": 0.25, "w": 0.5, "h": 0.5}
+MSG_ASPECT_SKIPPED = ("Rasio & area tampil tidak diterapkan ke 1 klip karena video sumbernya "
+                      "sudah dihapus.")
+
+
+def set_sizes(engine, **sizes):
+    with engine.begin() as conn:
+        for sid, (w, h) in sizes.items():
+            conn.execute(text("UPDATE source_streams SET video_width = :w, video_height = :h "
+                              "WHERE id = :s"), {"w": w, "h": h, "s": int(sid[1:])})
+
+
+def make_16x9(api, clip_id=10, crop=CROP):
+    r = api.patch(f"/api/v1/clips/{clip_id}", json={"aspect_ratio": "16:9", "frame_crop": crop})
+    assert r.status_code == 200, r.text
+
+
+def test_saved_layout_keeps_aspect_and_crop(api, db):
+    set_sizes(db, s1=(1920, 1080), s2=(1920, 1080))
+    make_16x9(api)
+    saved = save(api).json()
+    assert saved["aspect_ratio"] == "16:9" and saved["frame_crop"] == CROP
+    r = apply(api, 20, saved["id"])
+    assert r.status_code == 200, r.text
+    assert r.json()["warnings"] == []
+    assert q(db, "SELECT aspect_ratio, json(frame_crop) FROM clips WHERE id = 20")[0] == (
+        "16:9", '{"x":0.25,"y":0.25,"w":0.5,"h":0.5}')
+
+
+def test_saved_layout_refits_crop_for_other_source_size(api, db):
+    from klipin.layout import frame_crop
+    set_sizes(db, s1=(1920, 1080), s2=(1280, 1024))
+    make_16x9(api)
+    assert apply(api, 20, save(api).json()["id"]).status_code == 200
+    detail = api.get("/api/v1/clips/20").json()
+    assert detail["aspect_ratio"] == "16:9"
+    assert frame_crop.check(detail["frame_crop"], 1280, 1024) is None
+
+
+def test_saved_layout_skips_aspect_when_source_deleted(api, db):
+    arrange(api, db)
+    make_16x9(api)
+    lid = save(api).json()["id"]
+    with db.begin() as conn:
+        conn.execute(text("UPDATE source_streams SET source_deleted_at = '2026-12-10T00:00:00Z' "
+                          "WHERE id = 2"))
+    r = apply(api, 20, lid)
+    assert r.status_code == 200, r.text
+    assert MSG_ASPECT_SKIPPED in r.json()["warnings"]
+    assert q(db, "SELECT aspect_ratio, frame_crop, layout_preset_id FROM clips WHERE id = 20")[0] \
+        == ("9:16", None, preset_id(db, "gaming"))
+    assert q(db, "SELECT count(*) FROM clip_texts WHERE clip_id = 20")[0][0] == 1
+
+
+def test_old_saved_layout_applies_as_9x16(api, db):
+    lid = save(api).json()["id"]  # Klip 10 bawaan: 9:16 tanpa crop
+    make_16x9(api, clip_id=20)
+    assert apply(api, 20, lid).status_code == 200
+    assert q(db, "SELECT aspect_ratio, frame_crop FROM clips WHERE id = 20")[0] == ("9:16", None)

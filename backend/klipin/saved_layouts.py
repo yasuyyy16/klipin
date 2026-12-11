@@ -11,13 +11,16 @@ from sqlalchemy.orm import Session
 from klipin import assets, clips, layouts
 from klipin import texts as clip_texts
 from klipin.api.errors import ApiError
-from klipin.db.models import Clip, LayoutPreset, SavedLayout, SavedLayoutLayer, utcnow
+from klipin.db.models import Clip, LayoutPreset, SavedLayout, SavedLayoutLayer, SourceStream, utcnow
+from klipin.layout import frame_crop
 
 MAX_LAYOUTS = 50
 PLACEMENT_KEYS = ("position_x_pct", "position_y_pct", "enabled")
 MIN_ITEM_MS = 100  # durasi minimum lapisan & teks (CHECK clip_layers/clip_texts)
 MSG_NAME_TAKEN = "Nama layout sudah dipakai."
 MSG_LIMIT = f"Maksimal {MAX_LAYOUTS} layout tersimpan."
+MSG_ASPECT_SKIPPED = ("Rasio & area tampil tidak diterapkan ke {n} klip karena video sumbernya "
+                      "sudah dihapus.")
 
 
 def _get(session: Session, layout_id: int) -> SavedLayout:
@@ -42,6 +45,7 @@ def serialize(session: Session, layout: SavedLayout) -> dict[str, Any]:
             "subtitle_style_id": layout.subtitle_style_id,
             "region_count": len(layout.regions), "layer_count": layer_count,
             "text_count": len(layout.texts),
+            "aspect_ratio": layout.aspect_ratio, "frame_crop": layout.frame_crop,
             "created_at": layout.created_at, "updated_at": layout.updated_at}
 
 
@@ -80,6 +84,8 @@ def _fill(session: Session, layout: SavedLayout, clip: Clip) -> None:
     layout.subtitle_placement = {k: overrides[k] for k in PLACEMENT_KEYS
                                  if overrides.get(k) is not None}
     layout.source_volume_pct = clip.source_volume_pct
+    layout.aspect_ratio = clip.aspect_ratio
+    layout.frame_crop = clip.frame_crop
     layout.texts = [{k: t[k] for k in clip_texts.FIELDS}
                     for t in clip_texts.clip_texts(conn, clip.id)]
     layout.updated_at = utcnow()
@@ -140,8 +146,10 @@ def _fit(items: list[dict[str, Any]], clip_ms: int) -> tuple[list[dict[str, Any]
 
 
 def _apply_one(session: Session, clip: Clip, layout: SavedLayout,
-               layers: list[dict[str, Any]]) -> tuple[int, int]:
+               layers: list[dict[str, Any]]) -> tuple[int, int, bool]:
+    """Pasang layout ke satu Klip; (lapisan dibuang, teks dibuang, rasio dilewati)."""
     clip_ms = clips.effective_ms(clip)
+    aspect_skipped = _apply_frame(session, clip, layout)
     clip.layout_preset_id = layout.layout_preset_id
     # layout tanpa region → override dihapus, Klip kembali ke default Kanal/deteksi
     layouts._upsert(session, {"clip_id": clip.id}, layout.regions, set())
@@ -159,7 +167,21 @@ def _apply_one(session: Session, clip: Clip, layout: SavedLayout,
     if clip.status in ("rendered", "render_failed"):  # 03-user-flow §4.3: edit → approved
         clip.status = "approved"
     clip.updated_at = utcnow()
-    return dropped_layers, dropped_texts
+    return dropped_layers, dropped_texts, aspect_skipped
+
+
+def _apply_frame(session: Session, clip: Clip, layout: SavedLayout) -> bool:
+    """Salin rasio & area tampil; True bila dilewati karena video sumber sudah dihapus."""
+    stream = session.get(SourceStream, clip.source_stream_id)
+    crop = layout.frame_crop
+    if stream.source_deleted_at:
+        return (layout.aspect_ratio, crop) != (clip.aspect_ratio, clip.frame_crop)
+    if crop is not None and stream.video_width and stream.video_height:
+        # sumber lain bisa beda ukuran: pasang ulang agar tetap 16:9 di frame Klip ini
+        crop = frame_crop.fit(crop, stream.video_width, stream.video_height)
+    clip.aspect_ratio = layout.aspect_ratio
+    clip.frame_crop = crop
+    return False
 
 
 def apply(session: Session, clip_id: int, layout_id: int, to_stream: bool) -> dict[str, Any]:
@@ -175,12 +197,15 @@ def apply(session: Session, clip_id: int, layout_id: int, to_stream: bool) -> di
         others = list(session.scalars(select(Clip).where(
             Clip.source_stream_id == clip.source_stream_id, Clip.id != clip.id,
             Clip.status.in_(layouts.FOLLOWERS)).order_by(Clip.id)))
-    dropped_layers = dropped_texts = 0
+    dropped_layers = dropped_texts = aspect_skipped = 0
     for target in (clip, *others):
-        a, b = _apply_one(session, target, layout, layers)
+        a, b, skipped = _apply_one(session, target, layout, layers)
         dropped_layers, dropped_texts = dropped_layers + a, dropped_texts + b
+        aspect_skipped += skipped
     session.commit()
     warnings = [f"{n} {label} di luar durasi klip tidak dipasang."
                 for n, label in ((dropped_layers, "lapisan"), (dropped_texts, "teks")) if n]
+    if aspect_skipped:
+        warnings.append(MSG_ASPECT_SKIPPED.format(n=aspect_skipped))
     return {"clip": clips.detail(session, clip), "affected_clip_ids": [c.id for c in others],
             "warnings": warnings}
