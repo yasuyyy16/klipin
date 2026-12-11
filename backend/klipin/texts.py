@@ -43,7 +43,8 @@ def _escape(value: str) -> str:
     return r"\N".join(safe)
 
 
-def ass_events(items: Sequence[dict[str, Any]], offset_ms: int = 0) -> list[pysubs2.SSAEvent]:
+def ass_events(items: Sequence[dict[str, Any]], offset_ms: int = 0,
+               canvas: tuple[int, int] = (PLAY_RES_X, PLAY_RES_Y)) -> list[pysubs2.SSAEvent]:
     """Event ASS tiap teks. `offset_ms` = awal jendela render di waktu hasil (pratinjau 5 dtk)."""
     out = []
     for item in items:
@@ -51,8 +52,8 @@ def ass_events(items: Sequence[dict[str, Any]], offset_ms: int = 0) -> list[pysu
         end = start + int(item["duration_ms"])
         if end <= 0 or not str(item["text"]).strip():
             continue
-        x = round(PLAY_RES_X * float(item["x_pct"]) / 100)
-        y = round(PLAY_RES_Y * float(item["y_pct"]) / 100)
+        x = round(canvas[0] * float(item["x_pct"]) / 100)
+        y = round(canvas[1] * float(item["y_pct"]) / 100)
         tags = (f"\\an5\\pos({x},{y})\\fn{FONT}\\fs{int(item['font_size'])}\\b1"
                 f"\\1c{hex_to_ass_color(str(item['color']), inline=True)}"
                 f"\\3c{hex_to_ass_color(str(item['outline_color']), inline=True)}"
@@ -62,11 +63,12 @@ def ass_events(items: Sequence[dict[str, Any]], offset_ms: int = 0) -> list[pysu
     return out
 
 
-def add_to_ass(ass_text: str, items: Sequence[dict[str, Any]], offset_ms: int = 0) -> str:
+def add_to_ass(ass_text: str, items: Sequence[dict[str, Any]], offset_ms: int = 0,
+               canvas: tuple[int, int] = (PLAY_RES_X, PLAY_RES_Y)) -> str:
     """Tambahkan teks ke dokumen ASS hasil `subtitles.to_ass` (subtitle boleh kosong)."""
     if not items:
         return ass_text
     subs = pysubs2.SSAFile.from_string(ass_text)
-    subs.events.extend(ass_events(items, offset_ms))
+    subs.events.extend(ass_events(items, offset_ms, canvas))
     rendered = subs.to_string("ass")
     return rendered if rendered.endswith("\n") else rendered + "\n"

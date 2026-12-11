@@ -147,7 +147,8 @@ def _run_ffmpeg(args: list[str]) -> None:
         raise QaSheetError(f"Gagal membuat gambar QA kontak sheet: {detail[:300]}")
 
 
-def _write_contact_sheet(video: Path, timestamps_ms: list[int], dest_png: Path) -> None:
+def _write_contact_sheet(video: Path, timestamps_ms: list[int], dest_png: Path,
+                         tile: tuple[int, int] = (TILE_W, TILE_H)) -> None:
     ff = ffmpeg_bin()
     cols = min(6, max(1, len(timestamps_ms)))
     rows = math.ceil(len(timestamps_ms) / cols)
@@ -170,7 +171,7 @@ def _write_contact_sheet(video: Path, timestamps_ms: list[int], dest_png: Path) 
                     "-frames:v",
                     "1",
                     "-vf",
-                    f"scale={TILE_W}:{TILE_H}:flags=lanczos",
+                    f"scale={tile[0]}:{tile[1]}:flags=lanczos",
                     str(frame_png),
                 ]
             )
@@ -198,7 +199,9 @@ def _write_contact_sheet(video: Path, timestamps_ms: list[int], dest_png: Path) 
     tmp_out.replace(dest_png)
 
 
-def _write_mobile_preview(video: Path, ts_ms: int, dest_png: Path) -> None:
+def _write_mobile_preview(video: Path, ts_ms: int, dest_png: Path,
+                          size: tuple[int, int] = (MOBILE_W, MOBILE_H)) -> None:
+    width, height = size
     tmp_out = dest_png.with_name(f".{dest_png.name}.tmp.png")
     _run_ffmpeg(
         [
@@ -214,17 +217,17 @@ def _write_mobile_preview(video: Path, ts_ms: int, dest_png: Path) -> None:
             "-frames:v",
             "1",
             "-vf",
-            f"scale={MOBILE_W}:{MOBILE_H}:flags=lanczos",
+            f"scale={width}:{height}:flags=lanczos",
             str(tmp_out),
         ]
     )
     if not tmp_out.is_file() or tmp_out.stat().st_size == 0:
         tmp_out.unlink(missing_ok=True)
-        raise QaSheetError("File pratinjau ukuran HP 360x640 gagal dibuat.")
+        raise QaSheetError(f"File pratinjau ukuran HP {width}x{height} gagal dibuat.")
     info = probe_video(tmp_out)
-    if info.width != MOBILE_W or info.height != MOBILE_H:
+    if info.width != width or info.height != height:
         tmp_out.unlink(missing_ok=True)
-        raise QaSheetError("Ukuran gambar pratinjau HP tidak sesuai 360x640.")
+        raise QaSheetError(f"Ukuran gambar pratinjau HP tidak sesuai {width}x{height}.")
     tmp_out.replace(dest_png)
 
 
@@ -270,10 +273,14 @@ def generate_qa_sheets(engine: Engine, home: Path, clip_id: int) -> QaSheetResul
     qa_dir = home / "qa"
     qa_dir.mkdir(parents=True, exist_ok=True)
     sheet_path = qa_dir / f"clip_{clip_id}_contact_sheet.png"
-    mobile_path = qa_dir / f"clip_{clip_id}_mobile_360x640.png"
+    # Klip 16:9 (FR-031): ukuran pratinjau HP & ubin diputar
+    landscape = clip.get("aspect_ratio") == "16:9"
+    mobile = (MOBILE_H, MOBILE_W) if landscape else (MOBILE_W, MOBILE_H)
+    tile = (TILE_H, TILE_W) if landscape else (TILE_W, TILE_H)
+    mobile_path = qa_dir / f"clip_{clip_id}_mobile_{mobile[0]}x{mobile[1]}.png"
 
-    _write_contact_sheet(out_path, timestamps_ms, sheet_path)
-    _write_mobile_preview(out_path, mobile_ts_ms, mobile_path)
+    _write_contact_sheet(out_path, timestamps_ms, sheet_path, tile)
+    _write_mobile_preview(out_path, mobile_ts_ms, mobile_path, mobile)
     return QaSheetResult(
         clip_id=clip_id,
         contact_sheet_path=sheet_path,

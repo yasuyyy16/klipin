@@ -10,6 +10,9 @@ dipotong lagi di tengahnya ke rasio panel tujuan, lalu di-scale tepat ke ukuran 
 - `custom`: 1 region → penuh; 2 region → ditumpuk sesuai urutan (`top_pct`, default 50%).
 Region wajib yang tidak ada → jatuh ke `center_crop` (dicatat pemanggil lewat `LayoutPlan`).
 Preset dinamis (`irl`, `podcast`) dibuat di T-033.
+
+Klip `16:9` (FR-031) tidak memakai preset: `plan_frame` memotong Area tampil lalu men-scale ke
+1920×1080.
 """
 
 import subprocess
@@ -21,6 +24,7 @@ from typing import Any, Protocol
 from klipin.media.probe import ffmpeg_bin
 
 OUT_W, OUT_H = 1080, 1920
+CANVAS = {"9:16": (OUT_W, OUT_H), "16:9": (1920, 1080)}
 STATIC_PRESETS = {"gaming", "split_two", "center_crop", "custom"}
 
 
@@ -77,9 +81,9 @@ def _heights(top_pct: float) -> tuple[int, int]:
     return top, OUT_H - top
 
 
-def _panel(label_in: str, box: Box, height: int, label_out: str) -> str:
+def _panel(label_in: str, box: Box, height: int, label_out: str, width: int = OUT_W) -> str:
     return (f"[{label_in}]crop={box.w}:{box.h}:{box.x}:{box.y},"
-            f"scale={OUT_W}:{height}:flags=lanczos,setsar=1[{label_out}]")
+            f"scale={width}:{height}:flags=lanczos,setsar=1[{label_out}]")
 
 
 def _graph(panels: list[tuple[Box, int]]) -> str:
@@ -134,9 +138,18 @@ def plan_layout(preset: str, regions: Sequence[RegionLike], src_w: int, src_h: i
                       None if preset == "center_crop" else reason)
 
 
+def plan_frame(frame_crop: Mapping[str, float] | None, src_w: int, src_h: int) -> LayoutPlan:
+    """Klip 16:9: Area tampil (atau seluruh frame) di-*cover* ke 1920×1080."""
+    out_w, out_h = CANVAS["16:9"]
+    region = ((0.0, 0.0, 1.0, 1.0) if frame_crop is None
+              else tuple(float(frame_crop[k]) for k in ("x", "y", "w", "h")))
+    box = cover_crop(region, src_w, src_h, out_w, out_h)
+    return LayoutPlan("frame", _panel("0:v", box, out_h, "vout", out_w), [(box, out_h)])
+
+
 def render_frame(src: Path, at_ms: int, plan: LayoutPlan, out_png: Path,
                  timeout_s: float = 60) -> Path:
-    """Satu frame tata letak (snapshot/pratinjau cepat) ke PNG 1080×1920."""
+    """Satu frame tata letak (snapshot/pratinjau cepat) ke PNG seukuran kanvas `plan`."""
     out_png.parent.mkdir(parents=True, exist_ok=True)
     result = subprocess.run(
         [ffmpeg_bin(), "-hide_banner", "-loglevel", "error", "-y", "-ss", f"{at_ms / 1000:.3f}",

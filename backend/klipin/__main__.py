@@ -134,7 +134,7 @@ def cmd_qa_sheet(args: argparse.Namespace) -> int:
     finally:
         eng.dispose()
     print(f"Kontak sheet: {res.contact_sheet_path}")
-    print(f"Pratinjau HP (360x640): {res.mobile_path}")
+    print(f"Pratinjau HP: {res.mobile_path}")
     return 0
 
 

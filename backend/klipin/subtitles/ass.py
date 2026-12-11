@@ -113,8 +113,13 @@ def to_ass(
     mode: str | None = None,
     position_x_pct: int | None = None,
     position_y_pct: int | None = None,
+    canvas: tuple[int, int] = (PLAY_RES_X, PLAY_RES_Y),
 ) -> str:
-    """Konversi baris subtitle Klip ke dokumen ASS memakai pysubs2 pada kanvas 1080×1920."""
+    """Konversi baris subtitle Klip ke dokumen ASS memakai pysubs2 pada kanvas render.
+
+    Ukuran font dan outline tidak diskalakan di kanvas 16:9: versi yang diskalakan terlalu kecil
+    dibaca di HP (FR-031). Kanvas hanya mengubah PlayRes dan posisi."""
+    res_x, res_y = canvas
     actual_mode = mode or str(_attr(style, "mode"))
     font_family = str(_attr(style, "font_family"))
     font_size = int(_attr(style, "font_size"))
@@ -126,9 +131,9 @@ def to_ass(
     eff_x_pct = 50 if position_x_pct is None else int(position_x_pct)
     eff_y_pct = int(_attr(style, "position_pct")) if position_y_pct is None else int(position_y_pct)
 
-    x_pos = round(PLAY_RES_X * eff_x_pct / 100)
-    y_pos = round(PLAY_RES_Y * eff_y_pct / 100)
-    margin_v = max(0, PLAY_RES_Y - y_pos)
+    x_pos = round(res_x * eff_x_pct / 100)
+    y_pos = round(res_y * eff_y_pct / 100)
+    margin_v = max(0, res_y - y_pos)
 
     primary_inline = hex_to_ass_color(primary_hex, inline=True)
     highlight_inline = hex_to_ass_color(highlight_hex, inline=True)
@@ -137,8 +142,8 @@ def to_ass(
     # 0 = bungkus otomatis dengan baris seimbang, agar baris panjang tidak terpotong di tepi video
     subs.info["WrapStyle"] = "0"
     subs.info["ScaledBorderAndShadow"] = "yes"
-    subs.info["PlayResX"] = str(PLAY_RES_X)
-    subs.info["PlayResY"] = str(PLAY_RES_Y)
+    subs.info["PlayResX"] = str(res_x)
+    subs.info["PlayResY"] = str(res_y)
 
     subs.styles["Default"] = pysubs2.SSAStyle(
         fontname=font_family,

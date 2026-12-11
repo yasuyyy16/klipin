@@ -91,15 +91,16 @@ def _silence(duration_ms: int, label: str) -> str:
 
 
 def _overlay_video(index: int, layer: Layer, start_ms: int, span_ms: int, below: str,
-                   above: str) -> list[str]:
+                   above: str, canvas: tuple[int, int] = (OUT_W, OUT_H)) -> list[str]:
+    out_w, out_h = canvas
     if layer.fit == "full":
-        scale = (f"scale={OUT_W}:{OUT_H}:force_original_aspect_ratio=increase,"
-                 f"crop={OUT_W}:{OUT_H}")
+        scale = (f"scale={out_w}:{out_h}:force_original_aspect_ratio=increase,"
+                 f"crop={out_w}:{out_h}")
         position = "x=0:y=0"
     else:
-        scale = f"scale={_even(OUT_W * layer.width_pct / 100)}:-2"
-        position = (f"x={round(OUT_W * layer.x_pct / 100)}-w/2:"
-                    f"y={round(OUT_H * layer.y_pct / 100)}-h/2")
+        scale = f"scale={_even(out_w * layer.width_pct / 100)}:-2"
+        position = (f"x={round(out_w * layer.x_pct / 100)}-w/2:"
+                    f"y={round(out_h * layer.y_pct / 100)}-h/2")
     label = f"ov{index}"
     return [
         f"[{index}:v]setpts=PTS-STARTPTS+{_s(start_ms)}/TB,{scale},setsar=1,format=rgba[{label}]",
@@ -108,12 +109,14 @@ def _overlay_video(index: int, layer: Layer, start_ms: int, span_ms: int, below:
     ]
 
 
-def _bumper(index: int, layer: Layer, duration_ms: int, name: str) -> list[str]:
+def _bumper(index: int, layer: Layer, duration_ms: int, name: str,
+            canvas: tuple[int, int] = (OUT_W, OUT_H)) -> list[str]:
+    out_w, out_h = canvas
     length = _s(duration_ms)
     video = (
         f"[{index}:v]setpts=PTS-STARTPTS,"
-        f"scale={OUT_W}:{OUT_H}:force_original_aspect_ratio=decrease,"
-        f"pad={OUT_W}:{OUT_H}:(ow-iw)/2:(oh-ih)/2,fps={FPS},"
+        f"scale={out_w}:{out_h}:force_original_aspect_ratio=decrease,"
+        f"pad={out_w}:{out_h}:(ow-iw)/2:(oh-ih)/2,fps={FPS},"
         f"tpad=stop_mode=clone:stop_duration={length},trim=0:{length},setpts=PTS-STARTPTS,"
         f"format=yuv420p,setsar=1[{name}v]"
     )
@@ -199,7 +202,8 @@ def _cut_main(frames: Sequence[KeptPiece], input_ms: int, main_has_audio: bool) 
 def build(layout_filter: str, layers: Sequence[Layer], *, clip_ms: int, window_ms: int,
           offset_ms: int = 0, main_has_audio: bool = True, source_volume_pct: int = 100,
           ass_filter: str | None = None, bumpers: bool = True,
-          keep: Sequence[tuple[int, int]] | None = None) -> Composite:
+          keep: Sequence[tuple[int, int]] | None = None,
+          canvas: tuple[int, int] = (OUT_W, OUT_H)) -> Composite:
     """`layout_filter` berlabel keluaran `[vout]`; `layers` sudah urut `sort_order`.
 
     `keep` = bagian video utama yang dipakai (ms relatif awal input). Bila diisi, waktu lapisan
@@ -241,7 +245,7 @@ def build(layout_filter: str, layers: Sequence[Layer], *, clip_ms: int, window_m
         inputs += _input_args(layer, length, seek)
         if layer.role == "overlay":
             above = f"v{index}"
-            parts += _overlay_video(index, layer, start, length, video, above)
+            parts += _overlay_video(index, layer, start, length, video, above, canvas)
             video = above
         if sounds:
             label = f"a{index}"
@@ -271,7 +275,7 @@ def build(layout_filter: str, layers: Sequence[Layer], *, clip_ms: int, window_m
                 continue
             index += 1
             inputs += _input_args(layer, length, layer.trim_start_ms)
-            parts += _bumper(index, layer, length, role)
+            parts += _bumper(index, layer, length, role, canvas)
             extra_ms += length
             if role == "intro":
                 intro_ms = length

@@ -18,7 +18,7 @@ from klipin import app_settings, assets, cuts, layouts, render_manifest, subtitl
 from klipin import texts as clip_texts
 from klipin.config import get_config
 from klipin.db.models import utcnow
-from klipin.layout import crop_path
+from klipin.layout import crop_path, frame_crop
 from klipin.layout.face_detect import FaceDetector
 from klipin.media import composite, ffmpeg, slices
 from klipin.media.probe import ffmpeg_bin, probe_video
@@ -356,19 +356,24 @@ def run(ctx: JobContext) -> None:
             else []
         )
         src_w, src_h = _video_dims(render_video, stream["video_width"], stream["video_height"])
-        layout_filter = _build_layout_filter(
-            ctx,
-            conn,
-            clip_window,
-            stream,
-            preset,
-            render_video,
-            src_w,
-            src_h,
-            render_dir,
-            source_offset_ms=source_offset_ms,
-            full_clip_range=(int(clip["start_ms"]), int(clip["end_ms"])),
-        )
+        canvas = ffmpeg.CANVAS[clip["aspect_ratio"]]
+        if clip["aspect_ratio"] == "16:9":  # FR-031: Preset Layout diabaikan
+            area = frame_crop.fit(_parse_json(clip["frame_crop"]), src_w, src_h)
+            layout_filter = ffmpeg.plan_frame(area, src_w, src_h).filter
+        else:
+            layout_filter = _build_layout_filter(
+                ctx,
+                conn,
+                clip_window,
+                stream,
+                preset,
+                render_video,
+                src_w,
+                src_h,
+                render_dir,
+                source_offset_ms=source_offset_ms,
+                full_clip_range=(int(clip["start_ms"]), int(clip["end_ms"])),
+            )
         layers = assets.render_layers(conn, int(clip["id"]))
         text_items = clip_texts.clip_texts(conn, int(clip["id"]))
         if ctx.purpose == "final":
@@ -397,9 +402,10 @@ def run(ctx: JobContext) -> None:
             mode=built.mode if built is not None else None,
             position_x_pct=overrides.get("position_x_pct") if isinstance(overrides, dict) else None,
             position_y_pct=overrides.get("position_y_pct") if isinstance(overrides, dict) else None,
+            canvas=canvas,
         )
         # teks bebas memakai waktu hasil; jendela pratinjau dimulai di `output_offset_ms`
-        ass_file.write_text(clip_texts.add_to_ass(ass_body, text_items, output_offset_ms),
+        ass_file.write_text(clip_texts.add_to_ass(ass_body, text_items, output_offset_ms, canvas),
                             encoding="utf-8")
 
     duration_ms = max(1, cuts.total_ms(kept))
@@ -422,6 +428,7 @@ def run(ctx: JobContext) -> None:
             ass_filter=(subtitles.ffmpeg_ass_filter(ass_file, subtitles.default_fonts_dir())
                         if ass_file else None),
             bumpers=ctx.purpose == "final",
+            canvas=canvas,
         )
         # `-t` jadi opsi input agar tidak memotong intro/outro di keluaran
         inputs = ["-ss", f"{start_s:.3f}", "-t", f"{input_ms / 1000:.3f}", "-i",
@@ -494,6 +501,8 @@ def run(ctx: JobContext) -> None:
                 int(clip["id"]),
                 rendered_at=now,
                 duration_ms=total_ms,
+                width=canvas[0],
+                height=canvas[1],
             )
             conn.execute(
                 text(
