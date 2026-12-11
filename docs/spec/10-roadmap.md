@@ -1,5 +1,5 @@
 # Roadmap & Milestone: Klipin
-> Versi 1.3 · 2026-12-10 · Status: Draf · Dokumen terkait: 01-prd.md, 02-requirements.md, 04-arsitektur.md, 07-integrasi.md, 09-testing.md
+> Versi 1.4 · 2026-12-11 · Status: Draf · Dokumen terkait: 01-prd.md, 02-requirements.md, 04-arsitektur.md, 07-integrasi.md, 09-testing.md
 
 Ukuran relatif: **S** ≈ 1–3 hari kerja, **M** ≈ 1–2 minggu, **L** ≈ 3–4 minggu untuk satu pengembang solo. Tanggal tidak ditetapkan karena belum diberikan Pengguna.
 
@@ -81,6 +81,17 @@ Metrik `09-testing.md` §4.2 yang di bawah target dicatat di sini (`09-testing.m
 | Akurasi subtitle | ±82,6% kata subtitle benar (6 Klip, perkiraan mesin terhadap acuan Gemini) | ≥ 90% | Lewat syarat rilis ≥ 80%. Masalah terbesar kata yang tidak tertangkap: 25,7% kata acuan tidak muncul di subtitle (sahutan pendek, omongan bertumpuk) | Coba opsi/model Deepgram lain atau AssemblyAI pada audio Klip; pertimbangkan menambah kata di editor subtitle |
 | Kerja manual, penanda live, keterbacaan HP | Belum diukur | lihat §4.2 | Butuh stopwatch dan layar HP Pengguna | Diukur Pengguna pada putaran 2 |
 
+**Putaran 2 (2026-12-11), stream baru: podcast Raditya Dika, gaming Windah Basudara GTA 6 (facecam), IRL Niceguymo.** Penilainya Claude, cara sama dengan putaran 1. Laporan: `{KLIPIN_HOME}/eval/laporan-20261211-195027.md`.
+
+| Metrik | Hasil | Target | Temuan | Arah perbaikan |
+|---|---|---|---|---|
+| Kandidat relevan | 50% (4/8) | ≥ 50% | Tercapai setelah `score_llm_min` (K-83). Podcast 59 menit hanya 1 Kandidat | Pantau jumlah Kandidat per stream pada pemakaian nyata |
+| Saran preset | 2/3 benar | — | Stream gaming dengan facecam disarankan `irl`: wajah karakter cutscene lebih besar dari facecam sehingga kestabilan 0,579 < 0,7. Podcast lolos tipis (`pair_stable` 0,443 vs 0,4) | Ditangani K-88 (2026-12-11): wajah utama = posisi terpadat; diputar ulang jadi 3/3 (`gaming`, stable 0,704). Klip #117/#119 tetap perlu geser cam manual karena facecam pindah posisi sejak menit ~65 |
+| Layout tepat | 33% (1/3 Klip Gaming/IRL, visual) | ≥ 80% | Dua Klip gaming salah karena saran preset `irl`; IRL tepat | Ikut perbaikan saran preset di atas |
+| Akurasi subtitle | 79,0% (4 Klip, 200 kata, perkiraan mesin); gabungan putaran 1+2 = 81,0% (10 Klip) | ≥ 90% (syarat rilis ≥ 80%) | ±13 dari 37 salah hanya beda ejaan; salah nyata pada nama panggilan dan kata ulang tanpa tanda hubung dari Deepgram | Sama dengan putaran 1; pertimbangkan pascaproses kata ulang |
+| Penilaian LLM | Semua panggilan gagal 503 pada proses pertama | — | Combo proxy menolak rute model gratis; Klipin diam-diam jatuh ke skor parsial | Tampilkan peringatan bila semua panggilan LLM satu Job gagal |
+| Kerja manual, penanda live, keterbacaan HP | Belum diukur | lihat §4.2 | Butuh stopwatch dan layar HP Pengguna | Diukur Pengguna |
+
 ## Asumsi & Pertanyaan Terbuka
 - [ASUMSI] Satu pengembang solo; ukuran relatif dihitung untuk itu dan belum termasuk waktu belajar teknologi baru.
 - [ASUMSI] Urutan platform otomatis v1.1: TikTok → Instagram → Facebook → YouTube.
@@ -91,6 +102,7 @@ Metrik `09-testing.md` §4.2 yang di bawah target dicatat di sini (`09-testing.m
 ## Riwayat Perubahan
 | Versi | Tanggal | Perubahan |
 |---|---|---|
+| 1.4 | 2026-12-11 | TAMBAH: §5 hasil putaran 2 (T-062) |
 | 1.3 | 2026-12-10 | UBAH: §5 baris Layout tepat, saran preset ditangani K-86 |
 | 1.2 | 2026-11-29 | TAMBAH: §5 Backlog dari Evaluasi Kualitas (hasil putaran 1, T-062) |
 | 1.1 | 2026-11-22 | UBAH: pysubs2, Manifest Render, QA kontak sheet |

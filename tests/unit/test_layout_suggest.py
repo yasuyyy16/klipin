@@ -21,6 +21,18 @@ def test_gaming_survives_stray_game_faces():
     assert found.regions[0].x > 0.7  # cam tetap di kanan bawah, bukan di wajah nyasar
 
 
+def test_gaming_with_frequent_cutscene_faces_larger_than_facecam():
+    # Putaran 2 T-062 (keputusan #88): cutscene GTA di 40% sampel, wajah karakter lebih besar
+    # dari facecam. Wajah utama = posisi yang paling sering muncul, bukan wajah terbesar.
+    rng = random.Random(4)
+    samples = [[face(0.9, 0.67)] for _ in range(60)]
+    samples += [[face(0.9, 0.67), face(rng.uniform(0.2, 0.6), rng.uniform(0.2, 0.5), 0.15)]
+                for _ in range(40)]
+    found = suggest(samples)
+    assert found.preset == "gaming"
+    assert found.regions[0].x > 0.7
+
+
 def test_crowded_irl_is_not_podcast():
     rng = random.Random(2)
     samples = [[face(rng.uniform(0.1, 0.9), rng.uniform(0.1, 0.6)),

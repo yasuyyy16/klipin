@@ -4,7 +4,7 @@ Aturan (FR-006):
 - Tanpa wajah di ≥ 90% sampel → `center_crop`, tanpa region.
 - ≥ 2 wajah sekaligus di ≥ 50% sampel berwajah dan keduanya stabil → `podcast`; `face_a`
   (kiri), `face_b` (kanan).
-- Satu wajah dominan, posisinya stabil dan kecil (< 25% luas), sumber tidak tegak →
+- Wajah utama (per sampel, yang terdekat ke posisi terpadat) stabil dan kecil (< 25% luas), sumber tidak tegak →
   `gaming`; `cam` = kotak panel facecam (kotak wajah diperluas ke tepi panel yang konsisten
   antar-frame), `content` = sisi frame di luar kolom cam.
 - Selain itu (wajah besar dan/atau bergerak) → `irl` (crop dinamis dihitung saat render).
@@ -85,6 +85,17 @@ def _near_median(faces: list[Face], check_y: bool = True) -> list[Face]:
     mx, my = median(f.cx for f in faces), median(f.cy for f in faces)
     return [f for f in faces if abs(f.cx - mx) <= STABLE_RADIUS
             and (not check_y or abs(f.cy - my) <= STABLE_RADIUS)]
+
+
+def _main_faces(with_face: list[list[Face]]) -> list[Face]:
+    """Per sampel, wajah terdekat ke posisi terpadat (pusat wajah dengan tetangga ≤ 4% terbanyak).
+    Bukan wajah terbesar: wajah karakter saat cutscene game sering lebih besar dari facecam
+    (putaran 2 T-062, keputusan #88)."""
+    pts = np.array([(f.cx, f.cy) for faces in with_face for f in faces])
+    # Satu baris per wajah, bukan matriks n×n: IRL ramai bisa ribuan wajah.
+    density = [int(np.count_nonzero(np.abs(pts - p).max(axis=1) <= STABLE_RADIUS)) for p in pts]
+    ax, ay = pts[int(np.argmax(density))]
+    return [min(faces, key=lambda f: (f.cx - ax) ** 2 + (f.cy - ay) ** 2) for faces in with_face]
 
 
 def _peaks(profile: np.ndarray, lo: float, hi: float, k: int = PEAKS_PER_SIDE) -> list[int]:
@@ -202,7 +213,7 @@ def suggest(samples: list[list[Face]],
                                _padded(_median_box(stable_r), FACE_PAD, "face_b", conf)],
                               stats=stats)
 
-    main = [max(faces, key=lambda f: f.area) for faces in with_face]
+    main = _main_faces(with_face)
     stable = _near_median(main)
     share = len(stable) / len(main)
     area = median(f.area for f in main)
