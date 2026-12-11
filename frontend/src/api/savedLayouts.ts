@@ -1,7 +1,7 @@
 /** Layout Tersimpan (FR-030): susunan Klip bernama yang disalin ke Klip lain. */
 import { useQuery } from "@tanstack/react-query";
 import { api, del, patch, post } from "./client";
-import type { ClipDetail } from "./clips";
+import type { AspectRatio, ClipDetail, FrameCrop } from "./clips";
 import type { LayoutPresetCode } from "./streams";
 
 export interface SavedLayout {
@@ -12,6 +12,8 @@ export interface SavedLayout {
   region_count: number;
   layer_count: number;
   text_count: number;
+  aspect_ratio: AspectRatio;
+  frame_crop: FrameCrop | null;
   created_at: string;
   updated_at: string;
 }

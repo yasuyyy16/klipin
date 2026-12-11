@@ -2,7 +2,8 @@ import {
   forwardRef, useCallback, useEffect, useImperativeHandle, useMemo, useRef, useState,
 } from "react";
 import type {
-  ClipCropPath, ClipCropPathPoint, ClipSubtitlesResponse, PreparePreviewResult, TranscriptSegment,
+  AspectRatio, ClipCropPath, ClipCropPathPoint, ClipSubtitlesResponse, FrameCrop, PreparePreviewResult,
+  TranscriptSegment,
 } from "../api/clips";
 import { prepareClipPreview, streamFrameUrl, streamSourceUrl, withMediaToken } from "../api/clips";
 import type { CamRegion, LayoutPresetInfo } from "../api/streams";
@@ -14,7 +15,7 @@ import { LayerPreview } from "./LayerPreview";
 import { TextPreview } from "./TextPreview";
 import { pieceAt, playbackJump, toOutput, toSource, totalMs, transitionAt, type Segment } from "../editor/ops";
 import {
-  WRAP_WIDTH_PCT, measureFontHeightEm, outlineShadow, previewFontPx, winHeightEm,
+  measureFontHeightEm, outlineShadow, previewFontPx, winHeightEm, wrapWidthPct,
 } from "../editor/subtitleLook";
 
 export interface Player9x16Handle {
@@ -59,6 +60,9 @@ interface Player9x16Props {
   keep?: Segment[];
   /** editor timeline tampil: pratinjau mengikuti tinggi layar, kontrol putar ada di timeline */
   editorMode?: boolean;
+  /** "16:9": satu panel dari `frameCrop` (null = seluruh frame); preset & jalur wajah diabaikan */
+  aspectRatio?: AspectRatio;
+  frameCrop?: FrameCrop | null;
 }
 
 interface PanelSpec {
@@ -439,12 +443,14 @@ export const Player9x16 = forwardRef<Player9x16Handle, Player9x16Props>(function
     showSubtitlePlaceholder = false, onSubtitlePositionDraft, onSubtitlePositionCommit,
     playheadMs, onPlayheadChange, compactStage = false,
     layers, sourceVolumePct = 100, onLayerMove, keep, editorMode = false,
-    texts, selectedTextIndex = null, onTextMove,
+    texts, selectedTextIndex = null, onTextMove, aspectRatio = "9:16", frameCrop = null,
   },
   ref,
 ) {
+  const wide = aspectRatio === "16:9";
+  const canvas: readonly [number, number] = wide ? [1920, 1080] : [1080, 1920];
   const frameRef = useRef<HTMLDivElement | null>(null);
-  // ukuran huruf subtitle mengikuti tinggi pratinjau, sebanding dengan kanvas render 1920 px
+  // ukuran huruf subtitle mengikuti tinggi pratinjau, sebanding dengan tinggi kanvas render
   const [frameHeight, setFrameHeight] = useState(560);
   useEffect(() => {
     const el = frameRef.current;
@@ -543,7 +549,16 @@ export const Player9x16 = forwardRef<Player9x16Handle, Player9x16Props>(function
   const relPlayheadMs = Math.max(0, playheadMs - (clip?.start_ms ?? 0));
   const { panels, fallbackNote } = useMemo(
     () =>
-      computePanels(
+      wide
+        ? {
+            panels: [{
+              key: "frame",
+              heightPct: 100,
+              crop: coverCrop(frameCrop ?? { x: 0, y: 0, w: 1, h: 1 }, videoDims.w, videoDims.h, 16 / 9),
+            }],
+            fallbackNote: null,
+          }
+        : computePanels(
         preset,
         regions,
         videoDims.w,
@@ -553,7 +568,7 @@ export const Player9x16 = forwardRef<Player9x16Handle, Player9x16Props>(function
         cropPathLoading,
         relPlayheadMs,
       ),
-    [cropPath, cropPathLoading, podcastState, preset, regions, relPlayheadMs, videoDims.h, videoDims.w],
+    [cropPath, cropPathLoading, frameCrop, podcastState, preset, regions, relPlayheadMs, videoDims.h, videoDims.w, wide],
   );
 
   const syncSecondary = useCallback((targetSec: number, shouldPlay?: boolean) => {
@@ -721,14 +736,18 @@ export const Player9x16 = forwardRef<Player9x16Handle, Player9x16Props>(function
     <div className="flex w-full flex-col items-center gap-2.5">
       <div
         ref={frameRef}
-        className={`relative aspect-[9/16] w-auto max-w-full overflow-hidden rounded-card border border-border bg-black ${
-          editorMode
-            ? "h-[clamp(220px,calc(100vh-540px),640px)]"
-            : compactStage
-              ? "h-[min(56vh,580px)]"
-              : "h-[min(66vh,720px)]"
+        className={`relative overflow-hidden rounded-card border border-border bg-black ${
+          wide
+            ? "aspect-[16/9] h-auto w-full"
+            : `aspect-[9/16] w-auto max-w-full ${
+                editorMode
+                  ? "h-[clamp(220px,calc(100vh-540px),640px)]"
+                  : compactStage
+                    ? "h-[min(56vh,580px)]"
+                    : "h-[min(66vh,720px)]"
+              }`
         }`}
-        aria-label="Pratinjau vertikal 9:16"
+        aria-label={wide ? "Pratinjau horizontal 16:9" : "Pratinjau vertikal 9:16"}
       >
         {!sourceAvailable ? (
           <div className="flex h-full w-full items-center justify-center p-6 text-center text-muted">
@@ -946,20 +965,20 @@ export const Player9x16 = forwardRef<Player9x16Handle, Player9x16Props>(function
                     : "pointer-events-none"
                 }`}
                 // lebar bungkus sama dengan render (margin kiri-kanan ASS), lihat subtitleLook.ts
-                style={{ left: `${displaySubX}%`, top: `${displaySubY}%`, maxWidth: `${WRAP_WIDTH_PCT}%` }}
+                style={{ left: `${displaySubX}%`, top: `${displaySubY}%`, maxWidth: `${wrapWidthPct(canvas[0])}%` }}
               >
                 <p
                   className={`rounded-input font-bold ${subtitleBoxed ? "px-2.5 py-1 leading-snug" : ""}`}
                   style={subtitleStyle ? {
                     // ukuran, outline, dan tinggi baris mengikuti libass; tanpa bayangan jatuh
                     fontFamily: `"${subtitleStyle.font_family}", sans-serif`,
-                    fontSize: `${previewFontPx(subtitleStyle.font_size, frameHeight, subtitleWinEm)}px`,
-                    // libass memberi tiap baris setinggi win metrics (= font_size di kanvas 1920)
+                    fontSize: `${previewFontPx(subtitleStyle.font_size, frameHeight, subtitleWinEm, canvas[1])}px`,
+                    // libass memberi tiap baris setinggi win metrics (= font_size di kanvas render)
                     lineHeight: subtitleBoxed ? undefined : subtitleWinEm,
                     textWrap: "balance",
                     color: subtitleStyle.primary_color,
                     textTransform: subtitleStyle.uppercase ? "uppercase" : undefined,
-                    textShadow: outlineShadow(subtitleStyle.outline_color, subtitleStyle.outline_width, frameHeight),
+                    textShadow: outlineShadow(subtitleStyle.outline_color, subtitleStyle.outline_width, frameHeight, canvas[1]),
                     backgroundColor: subtitleBoxed ? "rgba(0,0,0,0.8)" : undefined,
                   } : { fontSize: "16px", color: "#FFFFFF", backgroundColor: "rgba(0,0,0,0.8)" }}
                 >
@@ -987,6 +1006,7 @@ export const Player9x16 = forwardRef<Player9x16Handle, Player9x16Props>(function
                 texts={texts}
                 timeMs={resultPlayheadMs}
                 frameHeight={frameHeight}
+                canvas={canvas}
                 selectedIndex={selectedTextIndex}
                 onMove={onTextMove}
               />

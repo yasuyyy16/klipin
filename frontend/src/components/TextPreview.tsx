@@ -1,7 +1,7 @@
 /** Teks bebas di atas pratinjau 9:16 (FR-029), digambar seperti libass merendernya. */
 import { useState } from "react";
 import type { ClipText } from "../api/assets";
-import { WRAP_WIDTH_PCT, outlineShadow, previewFontPx, winHeightEm } from "../editor/subtitleLook";
+import { outlineShadow, previewFontPx, winHeightEm, wrapWidthPct } from "../editor/subtitleLook";
 
 const clampPct = (v: number) => Math.round(Math.min(100, Math.max(0, v)) * 10) / 10;
 // teks bebas selalu Montserrat (texts.FONT di server)
@@ -12,11 +12,15 @@ interface TextPreviewProps {
   /** posisi pratinjau di waktu hasil */
   timeMs: number;
   frameHeight: number;
+  /** kanvas render [lebar, tinggi]; ukuran font tidak diskalakan antarkanvas */
+  canvas?: readonly [number, number];
   selectedIndex?: number | null;
   onMove?: (index: number, pos: { x_pct: number; y_pct: number }, commit: boolean) => void;
 }
 
-export function TextPreview({ texts, timeMs, frameHeight, selectedIndex = null, onMove }: TextPreviewProps) {
+export function TextPreview({
+  texts, timeMs, frameHeight, canvas = [1080, 1920], selectedIndex = null, onMove,
+}: TextPreviewProps) {
   // dx/dy = jarak pegangan dari titik tengah, agar teks tidak meloncat ke kursor
   const [drag, setDrag] = useState<{ index: number; pointerId: number; dx: number; dy: number } | null>(null);
 
@@ -44,7 +48,7 @@ export function TextPreview({ texts, timeMs, frameHeight, selectedIndex = null, 
             className={`absolute w-max -translate-x-1/2 -translate-y-1/2 text-center ${
               movable ? "cursor-grab touch-none select-none active:cursor-grabbing" : "pointer-events-none"
             } ${selectedIndex === index ? "outline-1 outline-dashed outline-white/70" : ""}`}
-            style={{ left: `${item.x_pct}%`, top: `${item.y_pct}%`, maxWidth: `${WRAP_WIDTH_PCT}%` }}
+            style={{ left: `${item.x_pct}%`, top: `${item.y_pct}%`, maxWidth: `${wrapWidthPct(canvas[0])}%` }}
             onPointerDown={
               movable
                 ? (e) => {
@@ -94,11 +98,11 @@ export function TextPreview({ texts, timeMs, frameHeight, selectedIndex = null, 
               className="font-bold whitespace-pre-line"
               style={{
                 fontFamily: '"Montserrat", sans-serif',
-                fontSize: `${previewFontPx(item.font_size, frameHeight, WIN_EM)}px`,
+                fontSize: `${previewFontPx(item.font_size, frameHeight, WIN_EM, canvas[1])}px`,
                 lineHeight: WIN_EM,
                 textWrap: "balance",
                 color: item.color,
-                textShadow: outlineShadow(item.outline_color, item.outline_width, frameHeight),
+                textShadow: outlineShadow(item.outline_color, item.outline_width, frameHeight, canvas[1]),
               }}
             >
               {item.text}

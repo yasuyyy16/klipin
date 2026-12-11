@@ -16,6 +16,16 @@ export interface ClipUploadBadge {
   status: UploadBadgeStatus;
 }
 
+/** Rasio hasil render Klip (F-21). */
+export type AspectRatio = "9:16" | "16:9";
+/** Area tampil Klip 16:9, pecahan 0..1 frame sumber. */
+export interface FrameCrop {
+  x: number;
+  y: number;
+  w: number;
+  h: number;
+}
+
 export interface ClipSummary {
   id: number;
   source_stream_id: number;
@@ -32,6 +42,9 @@ export interface ClipSummary {
   layout_preset_id: number;
   needs_rerender: boolean;
   uploads: ClipUploadBadge[];
+  aspect_ratio: AspectRatio;
+  /** null = seluruh frame */
+  frame_crop: FrameCrop | null;
 }
 
 export interface SubtitleOverrides {
@@ -310,6 +323,8 @@ export interface ClipPatchInput {
   title?: string;
   subtitle_overrides?: SubtitleOverrides | null;
   translated_lines?: TranslatedLineItem[] | null;
+  aspect_ratio?: AspectRatio;
+  frame_crop?: FrameCrop | null;
 }
 
 export function useClipSubtitles(clipId: number | null) {

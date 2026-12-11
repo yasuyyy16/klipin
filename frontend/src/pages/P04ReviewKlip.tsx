@@ -1143,12 +1143,14 @@ export default function P04ReviewKlip({ params, mode = "editor" }: {
     stageView.mode === "output"
       ? "output"
       : "preview";
+  const wide = detail?.aspect_ratio === "16:9";
+  const resultBox = wide ? "aspect-[16/9] h-auto w-full" : "aspect-[9/16] h-[min(56vh,580px)] w-auto max-w-full";
 
   const stageBody = (
         <>
           {previewWindow && detail && (
             <div className="flex w-full flex-col items-center gap-2.5">
-              <div className="aspect-[9/16] h-[min(56vh,580px)] w-auto max-w-full overflow-hidden rounded-card border border-text bg-black">
+              <div className={`${resultBox} overflow-hidden rounded-card border border-text bg-black`}>
                 <video
                   key={previewWindow.version}
                   src={clipPreviewUrl(detail.id, previewWindow.version)}
@@ -1180,7 +1182,7 @@ export default function P04ReviewKlip({ params, mode = "editor" }: {
 
           {effectiveStageMode === "output" && detail && (
             <div className="flex w-full flex-col items-center gap-2.5">
-              <div className="aspect-[9/16] h-[min(56vh,580px)] w-auto max-w-full overflow-hidden rounded-card border border-border bg-black">
+              <div className={`${resultBox} overflow-hidden rounded-card border border-border bg-black`}>
                 <video
                   key={`${detail.id}-output`}
                   src={clipVideoUrl(detail.id, false)}
@@ -1190,7 +1192,7 @@ export default function P04ReviewKlip({ params, mode = "editor" }: {
                 />
               </div>
               <p className="font-mono text-xs text-muted">
-                File render final · 1080×1920 MP4
+                File render final · {wide ? "1920×1080" : "1080×1920"} MP4
               </p>
             </div>
           )}
@@ -1207,6 +1209,8 @@ export default function P04ReviewKlip({ params, mode = "editor" }: {
               ref={playerRef}
               compactStage
               editorMode={showEditor}
+              aspectRatio={detail?.aspect_ratio}
+              frameCrop={detail?.frame_crop}
               streamId={stream.id}
               durationMs={stream.duration_ms}
               sourceAvailable={sourceAvailable}

@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 
 import {
-  WRAP_WIDTH_PCT, outlineShadow, previewFontPx, winHeightEm,
+  WRAP_WIDTH_PCT, outlineShadow, previewFontPx, winHeightEm, wrapWidthPct,
 } from "../src/editor/subtitleLook.ts";
 
 test("Montserrat memakai tinggi win dari berkas font, font lain memakai ukuran terukur", () => {
@@ -31,4 +31,15 @@ test("outline diskalakan ke tinggi pratinjau dan tanpa bayangan jatuh", () => {
   assert.equal(ring[0], "4.00px 0.00px 0 #000000");
   assert.ok(ring.every((s) => s.endsWith(" 0 #000000")));
   assert.equal(outlineShadow("#000000", 4, 960).split(", ")[0], "2.00px 0.00px 0 #000000");
+});
+
+test("kanvas 16:9: font tidak diskalakan, jadi 1 px ASS = tinggi pratinjau / 1080", () => {
+  assert.equal(previewFontPx(108, 540, 1, 1080), 54);
+  assert.equal(previewFontPx(192, 960, 1), 96);
+  assert.equal(outlineShadow("#000", 10, 540, 1080)?.split(", ")[0], "5.00px 0.00px 0 #000");
+});
+
+test("lebar bungkus mengikuti lebar kanvas dikurangi margin 2 x 86 px", () => {
+  assert.equal(wrapWidthPct(), WRAP_WIDTH_PCT);
+  assert.ok(Math.abs(wrapWidthPct(1920) - ((1920 - 172) / 1920) * 100) < 1e-9);
 });

@@ -1,10 +1,15 @@
-// Pratinjau subtitle meniru render libass (`backend/klipin/subtitles/ass.py`) di kanvas 1080x1920.
+// Pratinjau subtitle meniru render libass (`backend/klipin/subtitles/ass.py`) di kanvas render
+// (1080x1920, atau 1920x1080 untuk Klip 16:9; ukuran font tidak diskalakan antarkanvas).
 
 export const ASS_PLAY_RES_X = 1080;
 export const ASS_PLAY_RES_Y = 1920;
 /** Sama dengan `MARGIN_X` di ass.py: lebar bungkus baris = 1080 - 2 x 86 px. */
 export const ASS_MARGIN_X = 86;
-export const WRAP_WIDTH_PCT = ((ASS_PLAY_RES_X - 2 * ASS_MARGIN_X) / ASS_PLAY_RES_X) * 100;
+/** Lebar bungkus baris (% lebar kanvas) = lebar kanvas - 2 x 86 px. */
+export function wrapWidthPct(canvasW: number = ASS_PLAY_RES_X): number {
+  return ((canvasW - 2 * ASS_MARGIN_X) / canvasW) * 100;
+}
+export const WRAP_WIDTH_PCT = wrapWidthPct();
 
 // libass memperlakukan ukuran font sebagai tinggi usWinAscent + usWinDescent, bukan ukuran em
 // seperti CSS. Nilai Montserrat dari fonts/Montserrat.ttf (unitsPerEm 1000, win 1109 + 453).
@@ -32,17 +37,21 @@ export function measureFontHeightEm(fontFamily: string): number | null {
 }
 
 /** Ukuran font CSS (px) yang setara `font_size` ASS pada pratinjau setinggi `frameHeight`. */
-export function previewFontPx(assFontSize: number, frameHeight: number, winEm: number): number {
+export function previewFontPx(
+  assFontSize: number, frameHeight: number, winEm: number, canvasH: number = ASS_PLAY_RES_Y,
+): number {
   // tanpa batas minimum: di pratinjau kecil teks tetap sebanding dengan hasil render
-  return (assFontSize / ASS_PLAY_RES_Y) * frameHeight / winEm;
+  return (assFontSize / canvasH) * frameHeight / winEm;
 }
 
 /**
- * Outline libass (`outline_width` px di kanvas 1920, ScaledBorderAndShadow) sebagai cincin
- * text-shadow 16 arah tanpa blur. Render memakai `shadow=0`, jadi tidak ada bayangan jatuh.
+ * Outline libass (`outline_width` px di kanvas setinggi `canvasH`, ScaledBorderAndShadow) sebagai
+ * cincin text-shadow 16 arah tanpa blur. Render memakai `shadow=0`, jadi tidak ada bayangan jatuh.
  */
-export function outlineShadow(color: string, outlineWidth: number, frameHeight: number): string | undefined {
-  const r = (outlineWidth / ASS_PLAY_RES_Y) * frameHeight;
+export function outlineShadow(
+  color: string, outlineWidth: number, frameHeight: number, canvasH: number = ASS_PLAY_RES_Y,
+): string | undefined {
+  const r = (outlineWidth / canvasH) * frameHeight;
   if (r <= 0) return undefined;
   const steps = 16;
   const ring: string[] = [];
