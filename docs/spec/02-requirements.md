@@ -1,5 +1,5 @@
 # Spesifikasi Kebutuhan: Klipin
-> Versi 1.11 · 2026-11-29 · Status: Draf · Dokumen terkait: 01-prd.md, 07-integrasi.md
+> Versi 1.12 · 2026-12-11 · Status: Draf · Dokumen terkait: 01-prd.md, 07-integrasi.md
 
 ## 1. Kebutuhan Fungsional
 Semua FR dijalankan oleh peran **Pengguna** (satu-satunya peran). Istilah mengikuti Kamus Istilah di 01-prd.md.
@@ -305,6 +305,17 @@ Semua FR dijalankan oleh peran **Pengguna** (satu-satunya peran). Istilah mengik
   - [ ] Given file pustaka dipakai satu Layout Tersimpan, when dihapus dari pustaka, then ditolak `409` dengan jumlah Klip dan layout yang memakainya.
   - [ ] Given "Juga ke semua klip stream ini yang belum dirender" dicentang, when diterapkan, then hanya Klip `candidate`/`approved` lain di stream itu yang ikut berubah.
 
+### FR-031 Klip 16:9
+- **Fitur/Story:** F-21 (permintaan pemilik, keputusan #87)
+- **Peran:** Pengguna
+- **Deskripsi:** Per Klip, Pengguna memilih rasio `9:16` (bawaan) atau `16:9` di editor. Di `16:9` Pengguna menggambar satu **Area tampil** berasio 16:9 di frame sumber (`frame_crop`, pecahan 0..1; `null` = seluruh frame). Render final dan pratinjau 5 detik menghasilkan MP4 1920×1080 + .srt; subtitle, teks bebas, dan lapisan tetap berlaku, posisinya mengikuti kanvas 1920×1080 dan ukuran fontnya sama dengan di 9:16.
+- **Aturan:** Area tampil wajib di dalam frame, lebar & tinggi ≥ 5% frame, dan berasio 16:9 (toleransi 2%) bila ukuran video sumber diketahui; bila tidak diketahui (Mode Ringan) area dipaskan ke 16:9 saat render. Preset Layout dan Region Cam Klip tidak dihapus saat beralih ke 16:9 dan dipakai lagi saat kembali ke 9:16. Rasio & area tidak bisa diubah bila video sumber sudah dihapus (`409 SOURCE_DELETED`). Layout Tersimpan (FR-030) ikut membawa rasio & area; area dipasang ulang ke ukuran sumber Klip tujuan. Manifest Render Klip 9:16 tidak berubah.
+- **Kriteria penerimaan:**
+  - [ ] Given Klip `approved` 16:9 dengan Area tampil kanan-atas, when dirender, then MP4 1920×1080 memperlihatkan area itu dan subtitle ter-burn di kanvas 1920×1080.
+  - [ ] Given area berasio 4:3 dikirim untuk sumber 1920×1080, when PATCH, then `400 VALIDATION_ERROR` "Area tampil harus berasio 16:9.".
+  - [ ] Given Klip 16:9 disimpan sebagai Layout Tersimpan, when diterapkan ke Klip dari sumber 1280×1024, then Klip tujuan 16:9 dengan area berasio 16:9 terhadap 1280×1024.
+  - [ ] Given Klip 16:9 dengan preset `gaming`, when dikembalikan ke 9:16, then preset `gaming` dan Region Cam-nya aktif lagi.
+
 ## 2. Aturan Bisnis
 | ID | Aturan | Berlaku di |
 |---|---|---|
@@ -378,6 +389,7 @@ Semua FR dijalankan oleh peran **Pengguna** (satu-satunya peran). Istilah mengik
 | F-18 Edit berlapis | (permintaan pemilik) | FR-028 |
 | F-19 Editor timeline | (permintaan pemilik) | FR-029 |
 | F-20 Layout Tersimpan | (permintaan pemilik) | FR-030 |
+| F-21 Klip 16:9 | (permintaan pemilik) | FR-031 |
 | F-13 Pengaturan & perkiraan pemakaian | US-014 | FR-021, FR-022 |
 | F-14 Manajemen penyimpanan | — | FR-024 |
 | F-15 Pemantauan Job | US-015 | FR-023 |
@@ -407,6 +419,7 @@ Keputusan yang diambil saat implementasi karena spesifikasi belum merinci; nomor
 ## Riwayat Perubahan
 | Versi | Tanggal | Perubahan |
 |---|---|---|
+| 1.12 | 2026-12-11 | Tambah FR-031 Klip 16:9 (keputusan #87) |
 | 1.11 | 2026-11-29 | Tambah FR-030 Layout Tersimpan, validasi nama layout, dan K-84 (keputusan #84) |
 | 1.10 | 2026-11-28 | BR-006: ambang Skor LLM `score_llm_min` (default 50) untuk jendela yang dinilai LLM (keputusan #83, K-83) |
 | 1.9 | 2026-11-27 | FR-029: susun ulang potongan, kecepatan, transisi fade, teks bebas; BR-004 dari durasi hasil & batas sumber; tambah K-74–K-78 (keputusan #74–#78) |

@@ -1,5 +1,5 @@
 # Rencana Pengujian: Klipin
-> Versi 1.6 · 2026-11-28 · Status: Draf · Dokumen terkait: 02-requirements.md, 03-user-flow.md, 04-arsitektur.md, 05-database.md, 06-api.md, 07-integrasi.md, 08-ui-ux.md
+> Versi 1.7 · 2026-12-11 · Status: Draf · Dokumen terkait: 02-requirements.md, 03-user-flow.md, 04-arsitektur.md, 05-database.md, 06-api.md, 07-integrasi.md, 08-ui-ux.md
 
 ## 1. Strategi
 | Level | Yang diuji | Alat | Alasan |
@@ -88,6 +88,11 @@ Minimal satu kasus sukses + satu kasus gagal per FR prioritas Must; FR Should/Co
 | TC-067 | FR-018 | Manifest Render & `needs_rerender` | Render final Klip → cek `render_manifest` & `needs_rerender`; ubah Gaya Subtitle yang dipakai Klip itu → cek status & `needs_rerender`; render ulang | Setelah render: `render_manifest` ada, `needs_rerender=false`; setelah ubah Gaya Subtitle: status tetap `rendered`, `needs_rerender=true`; setelah render ulang: manifest baru, `needs_rerender=false` |
 | TC-068 | FR-017, FR-018 | QA kontak sheet | `uv run klipin qa-sheet <clip_id>` pada Klip `rendered` | Dua gambar dibuat di `{KLIPIN_HOME}/qa/`: kontak sheet (1 fps + ±100 ms tiap pergantian baris subtitle & pergantian crop/layout) dan versi `360×640` |
 | TC-069 | FR-018 | QA sheet Klip belum dirender | `uv run klipin qa-sheet <clip_id>` pada Klip `approved` yang belum dirender | Keluar dengan pesan error jelas dan tanpa menulis file |
+| TC-077 | FR-031 | Validasi Area tampil | `PATCH /clips/{id}` dengan area di luar frame, < 5%, dan bukan 16:9; lalu pada sumber terhapus | `400 VALIDATION_ERROR` dengan pesan per kasus; `409 SOURCE_DELETED` (`tests/unit/test_frame_crop.py`, `tests/integration/test_api_clip_aspect.py`) |
+| TC-078 | FR-031 | Render 16:9 | Render final & pratinjau 5 detik Klip 16:9 (ukuran sumber diketahui dan tidak); Klip 9:16 dengan crop tersimpan | MP4 1920×1080, `.ass` `PlayResY: 1080`, manifest memuat `inputs.frame`; Klip 9:16 dan hash manifestnya tidak berubah (`tests/integration/test_render_16x9.py`, `tests/unit/test_canvas.py`) |
+| TC-079 | FR-031, FR-030 | Layout Tersimpan membawa rasio | Simpan dari Klip 16:9, terapkan ke Klip sumber sama, sumber 1280×1024, dan sumber terhapus; terapkan layout lama | Rasio & area tersalin; area dipasang ulang; sumber terhapus dilewati dengan peringatan; layout lama menjadikan 9:16 (`tests/integration/test_saved_layouts.py`) |
+| TC-080 | FR-031 | Kotak Area tampil | Pas 16:9, geser, ubah ukuran, tarik sudut pada sumber 16:9 dan 4:3 | Kotak tetap 16:9 dalam piksel sumber, di dalam frame, ≥ 5% (`frontend/tests/frameCrop.test.mjs`, `frontend/tests/subtitleLook.test.mjs`) |
+| TC-081 | FR-031 | Editor 16:9 (E2E) | Pilih Rasio 16:9, geser kotak dengan keyboard, Simpan area, Seluruh frame, kembali ke 9:16 | Pratinjau horizontal; area tersimpan setelah reload; `frame_crop` null; preset sebelumnya aktif lagi (`frontend/e2e/f21_clip_16x9.spec.ts`) |
 
 ## 3. Uji Hak Akses & Keamanan Lokal
 Klipin hanya punya satu peran (Pengguna), jadi uji antar-peran tidak berlaku. Pengujian difokuskan pada perlindungan API lokal (ADR-009) dan penanganan rahasia.
@@ -192,6 +197,7 @@ Keputusan yang diambil saat implementasi karena spesifikasi belum merinci; nomor
 ## Riwayat Perubahan
 | Versi | Tanggal | Perubahan |
 |---|---|---|
+| 1.7 | 2026-12-11 | TC-077 sampai TC-081 untuk Klip 16:9 (FR-031, keputusan #87) |
 | 1.6 | 2026-11-28 | Alat evaluasi `klipin eval` untuk §4.2 & A/B transkripsi (keputusan #81) |
 | 1.5 | 2026-11-27 | TC-028 mengikuti batas BR-004 baru (keputusan #71) |
 | 1.4 | 2026-11-22 | Keputusan implementasi disetujui pemilik (K-53: E2E Playwright & CI) serta catatan NFR-007 Windows 11 lulus (macOS ditunda) |

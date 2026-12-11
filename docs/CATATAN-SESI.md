@@ -4,12 +4,13 @@ Dibaca agent sebelum melanjutkan task di device mana pun. Riwayat percakapan dan
 tidak ikut ter-clone, jadi semua yang penting dicatat di sini. Spesifikasi di `docs/spec/`
 tetap sumber kebenaran; file ini hanya mencatat hal yang belum (atau tidak) masuk ke sana.
 
-Terakhir diperbarui: 2026-12-10, setelah kalibrasi ulang saran Preset Layout untuk T-062 (keputusan #86, disetujui). Sebelumnya: Redesign UI (#85) dan Layout Tersimpan (#84).
+Terakhir diperbarui: 2026-12-11, setelah Klip 16:9 (keputusan #87, branch `feat/klip-16x9`). Sebelumnya: kalibrasi saran Preset Layout T-062 (#86) dan Redesign UI (#85).
 
 ## Posisi kerja
 
 - Fase 0 (T-001–T-007), Fase 1 (T-008–T-020), Fase 2 MVP-1 (T-021–T-050, T-063), Fase 3 MVP-2 (T-051–T-056), serta T-057, T-058, T-059, dan T-060 (khusus Windows 11 + `README.md`; macOS ditunda atas persetujuan pemilik) selesai; Checkpoint 0, 1, 2, dan 3 lulus.
 - Redesign UI (keputusan #85) Fase 0–7 selesai dan di-commit 2026-12-10 (`4cf19b9`). Rencana dan audit: `docs/redesign/fase-0-audit-rencana.md`; spesifikasi UI: `08-ui-ux.md v1.10`. Halaman faceless P-10/P-11 hanya kerangka tanpa backend.
+- Klip 16:9 (keputusan #87, F-21/FR-031, di luar `tasks.md`) selesai 2026-12-11 di branch `feat/klip-16x9`, belum di-merge ke `main`: migrasi `0013`, `layout/frame_crop.py`, kanvas render 1920×1080, `FrameCropEditor.tsx`. Desain & rencana: `docs/superpowers/specs/2026-12-10-klip-16x9-crop-design.md`, `docs/superpowers/plans/2026-12-10-klip-16x9-crop.md`.
 - Layout Tersimpan (keputusan #84, di luar `tasks.md`) selesai 2026-11-29: migrasi `0011`, `saved_layouts.py`, `SavedLayoutPanel.tsx`, tes `tests/integration/test_saved_layouts.py` & `frontend/e2e/f20_saved_layout.spec.ts`.
 - T-061 selesai 2026-11-28 (hanya Deepgram, acuan Gemini; hasil di `07-integrasi.md v2.9`). Sisa Fase 4: **T-062**, belum dicentang.
 - T-062 putaran 1 (2026-11-28/29). Penilainya Claude atas permintaan pemilik, dari transkrip dan frame, tanpa menonton. Laporan lengkap: `{KLIPIN_HOME}/eval/laporan-20261128-172931.md`.
@@ -22,14 +23,14 @@ Terakhir diperbarui: 2026-12-10, setelah kalibrasi ulang saran Preset Layout unt
 - Set Evaluasi (data asli, `D:\web klipin\data`): #9 gaming balap AndhikaTv (komentar Inggris, hanya 1 Kandidat), #10 gaming Roblox AUSTAR, #11 podcast Duo Bahlul, #12 IRL Niceguymo Blok M, #13 just chatting Jacksepticeye (Inggris). Potongan eval di `{KLIPIN_HOME}/eval/stream_{id}_1200000/`.
 - Alat bantu T-061/T-062 siap (keputusan #81). Urutan per potongan: `klipin eval transcribe <stream> --start-ms N --provider deepgram --ya` (ulang untuk `assemblyai`, `--key-env` bila key-nya berbeda), `klipin eval reference <stream> --start-ms N`, koreksi `reference.txt`, `klipin eval score <stream> --start-ms N`; lalu `klipin eval report <id...>`.
 - Satu commit per task, format `T-0xx: ringkasan`. CI GitHub Actions (ubuntu + windows) wajib hijau.
-- Tes: `KLIPIN_PROVIDERS=fake uv run pytest` (642 tes per 2026-12-09); frontend `pnpm lint && pnpm build && pnpm test:unit && pnpm test:e2e`. `pnpm` tidak ada di PATH mesin Windows ini: pakai `node_modules/.bin/*` atau `npx pnpm@12`.
+- Tes: `KLIPIN_PROVIDERS=fake uv run pytest` (675 tes per 2026-12-11); frontend `pnpm lint && pnpm build && pnpm test:unit && pnpm test:e2e`. `pnpm` tidak ada di PATH mesin Windows ini: pakai `node_modules/.bin/*` atau `npx pnpm@12`.
 
 ## Keputusan di luar spesifikasi
 
 Keputusan baru dicatat di sini dengan status **Menunggu** (jangan diubah tanpa bertanya).
 Setelah pemilik menyetujui, isinya dipindah ke dokumen spesifikasi terkait (bagian
 "Keputusan implementasi", versi naik + baris Riwayat Perubahan) dan baris di sini tinggal
-indeks. Per 2026-12-10 keputusan #1–#86 sudah disetujui; nomor berikutnya: #87.
+indeks. Per 2026-12-11 keputusan #1–#87 sudah disetujui; nomor berikutnya: #88.
 
 | # | Ringkas | Status |
 |---|---|---|
@@ -119,6 +120,7 @@ indeks. Per 2026-12-10 keputusan #1–#86 sudah disetujui; nomor berikutnya: #87
 | 84 | Layout Tersimpan (F-20/FR-030): susunan Klip disimpan dengan nama lalu diterapkan ke Klip lain atau semua Klip stream yang belum dirender (migrasi `0011`) | Disetujui pemilik 2026-11-29, isi di `02-requirements.md v1.11` (K-84), `01-prd.md v1.8`, `05-database.md v1.13`, `06-api.md v1.13`, `08-ui-ux.md v1.9` |
 | 85 | Redesign UI gaya FacelessOps (acuan `D:\web klipin\Mockup\design-reference`, rencana `docs/redesign/fase-0-audit-rencana.md`): tema terang shadcn/ui zinc menggantikan palet gelap #1, sidebar kiri, nama tetap Klipin, menu Editor membuka klip terakhir, rasio editor hanya 9:16 aktif, menu faceless "Segera hadir" di balik `VITE_FACELESS`, Jeda antrean (`queue_paused`, migrasi `0012`, Worker berhenti mengambil Job baru) dan `GET /uploads` baca-saja disetujui pemilik 2026-12-09 | Disetujui pemilik 2026-12-09; isi API/DB di `06-api.md v1.14` & `05-database.md v1.14`; UI di `08-ui-ux.md v1.10` (2026-12-10): Fase 0–7 selesai, halaman faceless P-10/P-11 kerangka "Segera hadir" tanpa backend |
 | 86 | Kalibrasi saran Preset Layout T-062 (kestabilan berbasis proporsi dekat median, `podcast` butuh dua wajah stabil, sumber tegak bukan `gaming`) | Disetujui pemilik 2026-12-10, isi lengkap di `04-arsitektur.md v1.14` K-86 |
+| 87 | Klip 16:9 (F-21/FR-031): rasio per Klip 9:16/16:9, satu Area tampil 16:9 (`frame_crop`), render 1920×1080 + .srt, ikut Layout Tersimpan; preset 9:16 tidak diubah (migrasi `0013`). Keputusan pembangun yang belum ditinjau pemilik: (a) ukuran font & outline subtitle/teks **tidak** diperkecil di 16:9, karena hasil skala 0,5625 (±38 px) terlalu kecil di HP; (b) Mode Ringan (ukuran sumber tidak diketahui) → area dipaskan ke 16:9 saat render; (c) Layout Tersimpan memasang ulang area ke ukuran sumber Klip tujuan, Klip yang sumbernya dihapus dilewati dengan peringatan; (d) Rasio & Area tampil disimpan langsung tanpa Urungkan, area lewat tombol "Simpan area"; (e) `klipin qa-sheet` Klip 16:9 memakai ubin 640×360 dan pratinjau HP `clip_{id}_mobile_{w}x{h}.png` | Disetujui pemilik 2026-12-10; isi di `01-prd.md v1.9`, `02-requirements.md v1.12`, `05-database.md v1.15`, `06-api.md v1.15`, `08-ui-ux.md v1.11`, `09-testing.md v1.7` (TC-077–TC-081) |
 
 
 ## Sengaja ditunda ke task tertentu

@@ -1663,8 +1663,8 @@ export default function P04ReviewKlip({ params, mode = "editor" }: {
           </ToggleGroup>
           {stageBody}
           <span className="num rounded-full border border-border bg-card px-3 py-1 text-xs text-neutral-fg">
-            {formatClock(playheadOutMs)} / {formatClock(resultMs)} · 9:16
-            {activePreset ? ` · ${PRESET_LABEL[activePreset.code] ?? activePreset.code}` : ""}
+            {formatClock(playheadOutMs)} / {formatClock(resultMs)} · {wide ? "16:9 · Area tampil" : "9:16"}
+            {!wide && activePreset ? ` · ${PRESET_LABEL[activePreset.code] ?? activePreset.code}` : ""}
           </span>
         </section>
 
