@@ -30,8 +30,10 @@ import {
   useStreamClips,
   useStreamTimeline,
   useStreamTranscript,
+  type AspectRatio,
   type ClipCategory,
   type ClipDetail,
+  type FrameCrop,
   type ClipSummary,
   type SubtitleOverrides,
   type TranslatedLineItem,
@@ -170,6 +172,9 @@ export default function P04ReviewKlip({ params, mode = "editor" }: {
 
   const [actionBusy, setActionBusy] = useState(false);
   const [savingRegions, setSavingRegions] = useState(false);
+  // Area tampil 16:9 yang sedang digeser, belum disimpan (pratinjau langsung)
+  const [frameCropDraft, setFrameCropDraft] = useState<{ clipId: number; crop: FrameCrop | null } | null>(null);
+  const [savingFrameCrop, setSavingFrameCrop] = useState(false);
   const [translating, setTranslating] = useState(false);
   const [renderingAll, setRenderingAll] = useState(false);
   const [rescoring, setRescoring] = useState(false);
@@ -609,6 +614,24 @@ export default function P04ReviewKlip({ params, mode = "editor" }: {
       });
     } finally {
       setSavingRegions(false);
+    }
+  };
+
+  // Rasio & Area tampil (F-21) disimpan langsung, di luar riwayat Urungkan
+  const handleSelectAspect = (aspect: AspectRatio) => {
+    if (!detail || locked || aspect === detail.aspect_ratio) return;
+    setFrameCropDraft(null);
+    void commitPatchFor(detail.id, { aspect_ratio: aspect });
+  };
+
+  const handleCommitFrameCrop = async (crop: FrameCrop | null) => {
+    if (!detail || locked) return;
+    setSavingFrameCrop(true);
+    try {
+      await commitPatchFor(detail.id, { frame_crop: crop });
+      setFrameCropDraft(null);
+    } finally {
+      setSavingFrameCrop(false);
     }
   };
 
@@ -1210,7 +1233,9 @@ export default function P04ReviewKlip({ params, mode = "editor" }: {
               compactStage
               editorMode={showEditor}
               aspectRatio={detail?.aspect_ratio}
-              frameCrop={detail?.frame_crop}
+              frameCrop={
+                detail && frameCropDraft?.clipId === detail.id ? frameCropDraft.crop : detail?.frame_crop
+              }
               streamId={stream.id}
               durationMs={stream.duration_ms}
               sourceAvailable={sourceAvailable}
@@ -1498,10 +1523,15 @@ export default function P04ReviewKlip({ params, mode = "editor" }: {
           </Button>
           <label className="ml-1 flex items-center gap-1.5 text-[13px] text-text-2">
             Rasio
-            {/* render saat ini hanya 9:16 (keputusan #85) */}
-            <select defaultValue="9:16" className="min-h-9 rounded-input border border-input bg-card px-2.5 text-[13px] text-foreground">
+            <select
+              value={detail?.aspect_ratio ?? "9:16"}
+              disabled={!detail || Boolean(locked) || srcGone}
+              title={srcGone ? "Video sumber sudah dihapus" : undefined}
+              onChange={(e) => handleSelectAspect(e.target.value as AspectRatio)}
+              className="min-h-9 rounded-input border border-input bg-card px-2.5 text-[13px] text-foreground"
+            >
               <option value="9:16">9:16 (Reels/Shorts)</option>
-              <option value="16:9" disabled>16:9 (belum didukung render)</option>
+              <option value="16:9">16:9 (YouTube/landscape)</option>
               <option value="1:1" disabled>1:1 (belum didukung render)</option>
             </select>
           </label>
@@ -1677,6 +1707,7 @@ export default function P04ReviewKlip({ params, mode = "editor" }: {
                 }}
               />
               <LayoutEditorPanel
+                key={detail.aspect_ratio === "16:9" ? detail.id : undefined}
                 streamId={detail.source_stream_id}
                 streamChannel={stream.channel}
                 presets={presets}
@@ -1707,6 +1738,11 @@ export default function P04ReviewKlip({ params, mode = "editor" }: {
                   setRegionsDraft({ clipId: detail.id, items, source: regionsSource })
                 }
                 onCommitRegions={(next, opts) => void handleCommitRegions(next, opts)}
+                aspectRatio={detail.aspect_ratio}
+                frameCrop={detail.frame_crop}
+                savingFrameCrop={savingFrameCrop}
+                onDraftFrameCropChange={(crop) => setFrameCropDraft({ clipId: detail.id, crop })}
+                onCommitFrameCrop={(crop) => void handleCommitFrameCrop(crop)}
               />
               </div>
             ) : (

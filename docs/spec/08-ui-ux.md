@@ -1,5 +1,5 @@
 # UI/UX & Daftar Halaman: Klipin
-> Versi 1.10 · 2026-12-10 · Status: Draf · Dokumen terkait: 01-prd.md, 02-requirements.md, 03-user-flow.md, 06-api.md, 07-integrasi.md
+> Versi 1.11 · 2026-12-11 · Status: Draf · Dokumen terkait: 01-prd.md, 02-requirements.md, 03-user-flow.md, 06-api.md, 07-integrasi.md
 
 ## 1. Prinsip Desain
 1. **Review cepat adalah inti.** Pengguna menilai puluhan Kandidat Klip per stream. Setujui/Tolak/putar harus bisa dikerjakan dengan keyboard tanpa membuka halaman lain (target: ≤ 10 detik keputusan per klip).
@@ -103,7 +103,7 @@ Kartu impor memuat isi P-01 Beranda lama (inspect dengan debounce, kartu hasil, 
   - Kanan: kartu keputusan (judul + penghitung, chip skor/kategori/durasi/rentang, peringatan durasi, **Tolak [X] / Setujui [A]**, Render [R], Unggah [U], Buka di editor, Pratinjau render 5 dtk, unduhan, alasan AI, bar sinyal Audio/Chat/LLM, pilihan layout cepat).
   - Footer: jumlah disetujui/ditolak/belum + pintasan.
   - Setelah Setujui/Tolak, kandidat berikutnya yang belum diputuskan otomatis terpilih.
-- Mode `editor` (`/#/streams/:id/editor`) adalah layar penuh tanpa sidebar, menggantikan P-05: header (← Pilih klip, judul, badge Klip, status simpan, Urungkan/Ulangi, Rasio 9:16, Pratinjau render 5 dtk, tombol utama Setujui & render / Render / Unggah), kiri **Aset** (Media / Audio / Teks), tengah pratinjau, kanan **Properti** (Klip / Layout / Subtitle / Caption), bawah Timeline klip atau Timeline stream (heatmap). Isi tab dan aturan di bawah tetap berlaku.
+- Mode `editor` (`/#/streams/:id/editor`) adalah layar penuh tanpa sidebar, menggantikan P-05: header (← Pilih klip, judul, badge Klip, status simpan, Urungkan/Ulangi, Rasio (9:16 atau 16:9), Pratinjau render 5 dtk, tombol utama Setujui & render / Render / Unggah), kiri **Aset** (Media / Audio / Teks), tengah pratinjau, kanan **Properti** (Klip / Layout / Subtitle / Caption), bawah Timeline klip atau Timeline stream (heatmap). Isi tab dan aturan di bawah tetap berlaku.
 - **Elemen:**
   - **Header stream:** judul, Kanal, durasi, bahasa terdeteksi, progres pipeline per tahap (Unduh ✓ · Layout ✓ · Transkripsi 45% · Skor ○). Banner "Menunggu konfirmasi transkripsi" + tombol buka dialog FR-022 bila tertahan.
   - **Kartu Klip:** skor (angka besar, warna sesuai rentang), kategori (chip), durasi, waktu di stream (`01:02:13`), alasan 1 baris, badge asal (Auto / Penanda Live / Manual), badge "skor parsial", badge status (Disetujui/Ditolak/Dirender), badge unggah per platform (ikon + status: ✓ terposting, ⏳ menunggu ditandai, ⚠ gagal, 🔒 private).
@@ -153,6 +153,12 @@ Bagian **Layout tersimpan** di atas kartu Preset Layout:
 - Aksi **Ganti nama** dan **Hapus**. Hapus memakai konfirmasi dua langkah: "Hapus layout \"{nama}\"? Klip yang sudah memakainya tidak berubah."
 - Penerapan tidak bisa di-Urungkan dari editor timeline: riwayat Urungkan Klip itu dikosongkan, dan perubahan yang tertunda disimpan dulu sebelum layout diterapkan.
 - Pustaka di tab Media menampilkan "dipakai N klip · M layout".
+
+### Rasio & Area tampil 16:9 (F-21, FR-031)
+- Dropdown **Rasio** di header editor: "9:16 (Reels/Shorts)" (bawaan) atau "16:9 (YouTube/landscape)"; "1:1" tetap nonaktif. Pilihan langsung disimpan per Klip dan tidak masuk riwayat Urungkan. Nonaktif saat Klip dirender atau video sumber sudah dihapus.
+- Di 16:9 pratinjau berbentuk horizontal ("Pratinjau horizontal 16:9") dan tab Layout hanya berisi panel **Area tampil (16:9)**: frame referensi dengan satu kotak berasio 16:9 terkunci. Kotak bisa diseret, diubah ukurannya lewat sudut, digeser dengan panah (1%, Shift = 5%), dan diperbesar/diperkecil dengan `+`/`−`. Tombol **Simpan area** menyimpan kotak; **Seluruh frame** mengembalikan ke seluruh frame. Pratinjau mengikuti kotak selagi digeser.
+- Preset, Region Cam, dan parameter preset Klip tetap tersimpan dan aktif lagi saat rasio dikembalikan ke 9:16. Subtitle, teks, dan lapisan berlaku di kedua rasio; ukuran font sama dengan 9:16 (tidak diperkecil).
+- Kotak hasil "Pratinjau render 5 dtk" dan "File render final · 1920×1080 MP4" ikut berbentuk 16:9.
 
 ### Tab Media pada editor Klip (FR-028)
 Tab kelima di panel kanan editor (setelah Subtitle). Bagian **File kamu**: tombol pilih file + seret-lepas, daftar pustaka dengan tombol `+ Overlay`, `+ Intro`, `+ Outro`, `+ Suara`, dan Hapus. Bagian **Dipakai di klip ini**: volume suara asli, lalu per lapisan waktu muncul, lama, potong awal file, ukuran/penuhi layar, volume, ulangi, urutan tumpukan, dan Lepas. Lapisan baru mulai di posisi pratinjau saat itu. Di pratinjau 9:16, gambar/video kotak bisa diseret atau digeser dengan tombol panah (Shift = 5%). Intro & outro hanya terlihat di Hasil Ekspor. Perubahan tersimpan otomatis.
@@ -310,6 +316,7 @@ Keputusan yang diambil saat implementasi karena spesifikasi belum merinci; nomor
 ## Riwayat Perubahan
 | Versi | Tanggal | Perubahan |
 |---|---|---|
+| 1.11 | 2026-12-11 | Rasio 16:9 di editor dan panel Area tampil (F-21, keputusan #87) |
 | 1.10 | 2026-12-10 | Redesign FacelessOps terang (keputusan #85): sidebar, P-01 Ringkasan, impor pindah ke P-02 Stream, P-04 Pilih klip + Editor layar penuh (P-05 dialihkan), P-07 sub-navigasi + bar simpan, P-10/P-11 faceless Segera hadir, token §5 baru |
 | 1.9 | 2026-11-29 | Bagian Layout tersimpan di tab Layout, teks error layout (keputusan #84) |
 | 1.8 | 2026-11-27 | Editor timeline: seret potongan, Kecepatan & Transisi, jalur Teks (teks bebas) & Subtitle, gambar mini file, panel Teks, pintasan `T` (keputusan #74–#78) |

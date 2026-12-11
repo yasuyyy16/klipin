@@ -1,5 +1,6 @@
-import type { ClipCropPath } from "../api/clips";
+import type { AspectRatio, ClipCropPath, FrameCrop } from "../api/clips";
 import type { CamRegion, LayoutPresetCode, LayoutPresetInfo } from "../api/streams";
+import { FrameCropEditor } from "./FrameCropEditor";
 import { interpolateCropXPct, type PodcastSpeakerState } from "./Player9x16";
 import { RegionCamEditor } from "./RegionCamEditor";
 
@@ -79,6 +80,12 @@ interface LayoutEditorPanelProps {
     next: CamRegion[],
     opts: { saveAsChannelDefault: boolean; applyToStreamClips: boolean },
   ) => void;
+  /** "16:9": hanya editor Area tampil (F-21); preset & Region Cam tidak dipakai render */
+  aspectRatio: AspectRatio;
+  frameCrop: FrameCrop | null;
+  savingFrameCrop: boolean;
+  onDraftFrameCropChange: (crop: FrameCrop | null) => void;
+  onCommitFrameCrop: (crop: FrameCrop | null) => void;
 }
 
 export function LayoutEditorPanel({
@@ -101,7 +108,30 @@ export function LayoutEditorPanel({
   onChangeFrameMs,
   onDraftRegionsChange,
   onCommitRegions,
+  aspectRatio,
+  frameCrop,
+  savingFrameCrop,
+  onDraftFrameCropChange,
+  onCommitFrameCrop,
 }: LayoutEditorPanelProps) {
+  if (aspectRatio === "16:9") {
+    return (
+      <FrameCropEditor
+        key={JSON.stringify(frameCrop)} // area tersimpan berubah → mulai lagi dari nilai baru
+        streamId={streamId}
+        value={frameCrop}
+        frameMs={frameMs}
+        playheadMs={playheadMs}
+        sourceDeleted={sourceDeleted}
+        disabled={disabled}
+        saving={savingFrameCrop}
+        onChangeFrameMs={onChangeFrameMs}
+        onDraftChange={onDraftFrameCropChange}
+        onCommit={onCommitFrameCrop}
+      />
+    );
+  }
+
   const paramValue = defaultParamValue(activePreset.code, activePreset.params);
   const paramLabel = activePreset.code === "gaming" ? "Tinggi area kamera" : "Tinggi panel atas";
   const paramMin = 25;
