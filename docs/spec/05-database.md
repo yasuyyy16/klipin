@@ -1,5 +1,5 @@
 # Skema Database: Klipin
-> Versi 1.15 · 2026-12-10 · Status: Draf · Dokumen terkait: 01-prd.md, 02-requirements.md, 03-user-flow.md, 04-arsitektur.md
+> Versi 1.16 · 2026-12-12 · Status: Draf · Dokumen terkait: 01-prd.md, 02-requirements.md, 03-user-flow.md, 04-arsitektur.md
 
 Database: **SQLite 3.35+** (butuh `RETURNING`), mode WAL, `PRAGMA foreign_keys = ON`, `PRAGMA busy_timeout = 5000`. Dikelola dengan SQLAlchemy 2 + Alembic. File: `{KLIPIN_HOME}/klipin.db`.
 
@@ -979,7 +979,7 @@ Keputusan yang diambil saat implementasi karena spesifikasi belum merinci; nomor
 - **K-84** Layout Tersimpan: tabel induk + tabel lapisan (bukan satu tabel JSON atau tabel cermin penuh) agar FK `asset_id RESTRICT` menjaga file pustaka. Region Cam & teks disimpan JSON karena CHECK pemilik `cam_regions` tidak bisa ditambah pemilik baru tanpa membangun ulang tabel; validasinya memakai skema server yang sama. Disetujui pemilik 2026-11-29 _(kode: `saved_layouts.py`; migrasi `0011`)_
 
 ## Asumsi & Pertanyaan Terbuka
-- [ASUMSI] SQLite bawaan Python 3.11 di Windows/macOS sudah ≥ 3.35 dengan JSON1 (diperiksa `klipin doctor`).
+- [ASUMSI] SQLite bawaan Python 3.11 di Windows sudah ≥ 3.35 dengan JSON1 (diperiksa `klipin doctor`).
 - [ASUMSI] ±70.000 baris `transcript_words` per jam audio; stream 8 jam ±560.000 baris masih aman di SQLite.
 - [ASUMSI] Nama tampil penonton (`author`) disimpan untuk keperluan tampilan rincian chat saja; bisa dihapus dari skema jika tidak diperlukan.
 - [ASUMSI] Font bawaan (Montserrat) dibundel di folder `fonts/` Klipin agar render konsisten di semua OS; lisensi font perlu dicek.
@@ -988,6 +988,7 @@ Keputusan yang diambil saat implementasi karena spesifikasi belum merinci; nomor
 ## Riwayat Perubahan
 | Versi | Tanggal | Perubahan |
 |---|---|---|
+| 1.16 | 2026-12-12 | Asumsi SQLite hanya untuk Windows (keputusan #89) |
 | 1.15 | 2026-12-10 | Kolom `aspect_ratio` & `frame_crop` di `clips` dan `saved_layouts` (migrasi `0013`, keputusan #87, FR-031) |
 | 1.14 | 2026-12-09 | Tambah kunci pengaturan `queue_paused` (migrasi `0012`, keputusan #85) di §6.2 |
 | 1.13 | 2026-11-29 | Tambah tabel `saved_layouts` & `saved_layout_layers` (migrasi `0011`, keputusan #84, K-84) |

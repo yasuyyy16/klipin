@@ -1,5 +1,5 @@
 # Tasks Implementasi: Klipin
-> Versi 1.1 · 2026-11-22 · Sumber: 01-prd.md (v1.3) s/d 10-roadmap.md (v1.1)
+> Versi 1.3 · 2026-12-12 · Sumber: 01-prd.md (v1.3) s/d 10-roadmap.md (v1.1)
 > Cara pakai: kerjakan berurutan, centang `[x]` saat selesai. Jangan mulai fase baru sebelum checkpoint fase sebelumnya lulus. `[P]` = boleh dikerjakan paralel dengan task lain di fase yang sama.
 > Fase di sini memetakan 10-roadmap.md: Fase 0–1 = M0 Fondasi, Fase 2 = MVP-1, Fase 3 = MVP-2, Fase 4 = pengujian & rilis pribadi. v1.1 (unggah otomatis) ada di bagian "Di luar MVP".
 
@@ -166,14 +166,15 @@
   - Selesai jika: hasil dicatat di `docs/spec/09-testing.md` (Riwayat Perubahan) dan target terpenuhi atau dicatat sebagai item roadmap.
 - [x] **T-060** Smoke test manual Windows 11 + macOS (`klipin doctor`, UF-01, UF-02, UF-03, UF-04 manual) dan README instalasi pengguna (prasyarat, langkah 04-arsitektur.md §8.3, runbook §8.5). _(NFR-007)_
   - Selesai jika: kedua OS lulus; README cukup untuk instalasi dari nol.
-  - Catatan: Windows 11 (`klipin doctor` + suite E2E Chrome) & `README.md` selesai 2026-11-22; smoke test macOS ditunda karena tidak ada perangkat macOS (disetujui pemilik 2026-11-22).
+  - Catatan: Windows 11 (`klipin doctor` + suite E2E Chrome) & `README.md` selesai 2026-11-22; smoke test macOS ditunda karena tidak ada perangkat macOS (disetujui pemilik 2026-11-22). Sejak 2026-12-12 macOS di luar lingkup (keputusan #89).
 - [x] **T-061** A/B penyedia transkripsi (Deepgram vs AssemblyAI) pada Set Evaluasi; tetapkan default `transcriber_provider`; catat hasil di 07-integrasi.md. _(FR-005)_
   - Selesai jika: keputusan & angka tercatat.
   - Catatan: 2026-11-28 hanya Deepgram yang diukur (AssemblyAI tidak tersedia), terhadap acuan Gemini; default tetap Deepgram (disetujui pemilik). Hasil di `07-integrasi.md v2.9` INT-04.
-- [ ] **T-062** Evaluasi kualitas 09-testing.md §4.2 (relevansi kandidat, layout, akurasi subtitle, waktu kerja, penanda live); kalibrasi bobot/ambang default bila perlu. _(FR-006, FR-012, FR-016)_
+- [x] **T-062** Evaluasi kualitas 09-testing.md §4.2 (relevansi kandidat, layout, akurasi subtitle, waktu kerja, penanda live); kalibrasi bobot/ambang default bila perlu. _(FR-006, FR-012, FR-016)_
   - Selesai jika: metrik tercatat; akurasi subtitle ≥ 80% (syarat rilis).
+  - Catatan: dicentang 2026-12-11 atas persetujuan pemilik. Dua putaran (2026-11-28/29 dan 2026-12-11), penilai Claude dari transkrip dan frame. Akurasi subtitle gabungan 81,0% (10 Klip; putaran 2 saja 79,0%). Kandidat relevan 50%, layout tepat 33% di putaran 2 (di bawah target 80%, dicatat di `10-roadmap.md v1.4` §5). Kalibrasi: K-83 (ambang LLM), K-86 dan K-88 (saran Preset Layout). Waktu kerja manual, penanda live, dan keterbacaan di HP belum diukur; harus pemilik, masuk syarat Checkpoint 4.
 
-**Checkpoint 4:** kriteria siap rilis 09-testing.md §6 terpenuhi (tanpa butir mode otomatis).
+**Checkpoint 4:** kriteria siap rilis 09-testing.md §6 terpenuhi (tanpa butir mode otomatis). Lulus 2026-12-12 (hanya Windows, keputusan #89).
 
 ## Di luar MVP (dicatat, belum dikerjakan — fase v1.1 di 10-roadmap.md)
 - **F-07 Analisis live bertahap** (FR-013, TC-064): Job `transcribe` + `score_highlights` per blok 5 menit selama `record_live`.
@@ -197,5 +198,7 @@ Cakupan FR prioritas Must (F-01, F-04, F-05, F-06, F-08, F-09, F-10, F-13, F-15,
 ## Riwayat Perubahan
 | Versi | Tanggal | Perubahan |
 |---|---|---|
+| 1.3 | 2026-12-12 | T-060: macOS di luar lingkup; Checkpoint 4 lulus (keputusan #89) |
+| 1.2 | 2026-12-11 | T-062 dicentang (catatan hasil evaluasi dua putaran) |
 | 1.1 | 2026-11-22 | UBAH: pysubs2, Manifest Render, QA kontak sheet |
 | 1.0 | 2026-11-20 | Draf awal |

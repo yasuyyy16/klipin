@@ -24,11 +24,6 @@ Daftar berikut diperiksa otomatis oleh `klipin doctor`:
    Copy-Item .env.example .env
    ```
 
-   macOS / Linux:
-   ```bash
-   cp .env.example .env
-   ```
-
 2. **Pasang dependensi backend Python**:
    ```bash
    uv sync
@@ -56,7 +51,7 @@ Daftar berikut diperiksa otomatis oleh `klipin doctor`:
    Buka `http://127.0.0.1:8765` di browser. Saat pertama kali dijalankan, database `{KLIPIN_HOME}/klipin.db` otomatis dibuat dan dimigrasi ke skema terbaru.
 
 6. **Isi API key**:
-   Masuk ke halaman **Pengaturan** (`#/settings`) lalu simpan API key penyedia transkripsi (`Deepgram` atau `AssemblyAI`) dan LLM (`Anthropic`, `Google Gemini`, atau `OpenAI-Compatible` seperti 9Router Proxy / server lokal). Key disimpan ke keyring OS (Windows Credential Manager / macOS Keychain). Jika OS tidak memiliki backend keyring yang aktif, isi `TRANSCRIBER_API_KEY` dan `LLM_API_KEY` di `.env`.
+   Masuk ke halaman **Pengaturan** (`#/settings`) lalu simpan API key penyedia transkripsi (`Deepgram` atau `AssemblyAI`) dan LLM (`Anthropic`, `Google Gemini`, atau `OpenAI-Compatible` seperti 9Router Proxy / server lokal). Key disimpan ke keyring OS (Windows Credential Manager). Jika OS tidak memiliki backend keyring yang aktif, isi `TRANSCRIBER_API_KEY` dan `LLM_API_KEY` di `.env`.
 
 ## Konfigurasi Lingkungan (`.env`)
 

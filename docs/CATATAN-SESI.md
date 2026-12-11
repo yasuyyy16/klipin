@@ -4,15 +4,15 @@ Dibaca agent sebelum melanjutkan task di device mana pun. Riwayat percakapan dan
 tidak ikut ter-clone, jadi semua yang penting dicatat di sini. Spesifikasi di `docs/spec/`
 tetap sumber kebenaran; file ini hanya mencatat hal yang belum (atau tidak) masuk ke sana.
 
-Terakhir diperbarui: 2026-12-11, setelah Klip 16:9 (keputusan #87, sudah di `main`). T-062 putaran 2 dijalankan 2026-12-11; perbaikan saran preset gaming (#88) disetujui dan di-commit, T-062 belum dicentang. Sebelumnya: kalibrasi saran Preset Layout T-062 (#86) dan Redesign UI (#85).
+Terakhir diperbarui: 2026-12-12, setelah Klip 16:9 (keputusan #87, sudah di `main`). T-062 putaran 2 dijalankan 2026-12-11; perbaikan saran preset gaming (#88) disetujui; T-062 dicentang pemilik 2026-12-11. Checkpoint 4 lulus 2026-12-12; Klipin hanya untuk Windows (#89). Sebelumnya: kalibrasi saran Preset Layout T-062 (#86) dan Redesign UI (#85).
 
 ## Posisi kerja
 
-- Fase 0 (T-001–T-007), Fase 1 (T-008–T-020), Fase 2 MVP-1 (T-021–T-050, T-063), Fase 3 MVP-2 (T-051–T-056), serta T-057, T-058, T-059, dan T-060 (khusus Windows 11 + `README.md`; macOS ditunda atas persetujuan pemilik) selesai; Checkpoint 0, 1, 2, dan 3 lulus.
+- Fase 0 (T-001–T-007), Fase 1 (T-008–T-020), Fase 2 MVP-1 (T-021–T-050, T-063), Fase 3 MVP-2 (T-051–T-056), serta T-057, T-058, T-059, dan T-060 (Windows 11 + `README.md`; macOS di luar lingkup, keputusan #89) selesai; Checkpoint 0 sampai 4 lulus.
 - Redesign UI (keputusan #85) Fase 0–7 selesai dan di-commit 2026-12-10 (`4cf19b9`). Rencana dan audit: `docs/redesign/fase-0-audit-rencana.md`; spesifikasi UI: `08-ui-ux.md v1.10`. Halaman faceless P-10/P-11 hanya kerangka tanpa backend.
 - Klip 16:9 (keputusan #87, F-21/FR-031, di luar `tasks.md`) selesai 2026-12-11, di-merge ke `main` dan di-push (`3eca5a0`): migrasi `0013`, `layout/frame_crop.py`, kanvas render 1920×1080, `FrameCropEditor.tsx`. Desain & rencana: `docs/superpowers/specs/2026-12-10-klip-16x9-crop-design.md`, `docs/superpowers/plans/2026-12-10-klip-16x9-crop.md`.
 - Layout Tersimpan (keputusan #84, di luar `tasks.md`) selesai 2026-11-29: migrasi `0011`, `saved_layouts.py`, `SavedLayoutPanel.tsx`, tes `tests/integration/test_saved_layouts.py` & `frontend/e2e/f20_saved_layout.spec.ts`.
-- T-061 selesai 2026-11-28 (hanya Deepgram, acuan Gemini; hasil di `07-integrasi.md v2.9`). Sisa Fase 4: **T-062**, belum dicentang.
+- T-061 selesai 2026-11-28 (hanya Deepgram, acuan Gemini; hasil di `07-integrasi.md v2.9`). T-062 dicentang 2026-12-11 (subtitle gabungan 81,0%). Semua task MVP selesai dan Checkpoint 4 lulus 2026-12-12 (`09-testing.md v1.8` §6, tanpa butir mode otomatis).
 - T-062 putaran 1 (2026-11-28/29). Penilainya Claude atas permintaan pemilik, dari transkrip dan frame, tanpa menonton. Laporan lengkap: `{KLIPIN_HOME}/eval/laporan-20261128-172931.md`.
   - Kandidat relevan 36% (12/33), di bawah target 50%. Ditangani #83: 92% pada data yang sama, belum diuji di stream baru.
   - Layout tepat 71% (5/7, penilaian visual), di bawah target 80%.
@@ -23,6 +23,11 @@ Terakhir diperbarui: 2026-12-11, setelah Klip 16:9 (keputusan #87, sudah di `mai
   - Kandidat relevan 50% (4/8), tepat target. Saran preset 2/3 (gaming disarankan `irl`). Layout tepat 1/3 (33%). Akurasi subtitle 79,0% (4 Klip), gabungan putaran 1+2 81,0% (10 Klip).
   - Perbaikan #88: wajah utama = wajah terdekat ke posisi terpadat, bukan wajah terbesar. Diuji ulang pada sampel wajah tersimpan: #11 jadi `gaming` (stable 0,704), saran preset 3/3; #4/#5/#8/#9/#10/#12 tidak berubah. Klip #117/#119 (menit 71–73) tetap salah layout otomatis: facecam pindah ke bawah sejak menit ~65, region cam stream menunjuk posisi lama, jadi perlu digeser di Editor Klip. Region cam tanpa bingkai panel (chroma key) juga cuma sebesar wajah.
   - Proses pertama: semua panggilan LLM gagal 503 (combo `TukangEksekusiDanChatting` di proxy `localhost:20128` menolak rute model gratis sampai pemilik mengonfirmasi data sharing). Evaluasi memakai skor ulang dengan `oc/deepseek-v4.1-flash-free` sementara; pengaturan sudah dikembalikan.
+- Checkpoint 4 (`09-testing.md` §6), diperiksa 2026-12-11, dinyatakan lulus pemilik 2026-12-12:
+  - Lulus: backend 676 tes (termasuk TC-046 dan TC-070–TC-076), frontend lint/build/unit dan E2E 5/5; tidak ada issue GitHub terbuka; NFR-001 dengan data nyata (stream IRL 115 mnt: tahap lokal 151 dtk, proyeksi 3 jam ±236 dtk ≤ 900), NFR-002 (render Klip 10–24 dtk), NFR-004/NFR-005 dari tes; evaluasi T-062 (subtitle gabungan 81,0%); A/B T-061; Tes koneksi Deepgram dan LLM `openai_compat` ok; `klipin doctor` hijau di Windows 11.
+  - `klipin doctor` cukup di Windows karena Klipin hanya untuk Windows (#89).
+  - Belum: metrik manual T-062 (waktu kerja, penanda live, keterbacaan HP) harus diukur pemilik.
+  - Catatan: Tes koneksi LLM hanya mengecek endpoint proxy, bukan rute model. Model penilai `TukangEksekusiDanChatting` masih 503 sampai pemilik mengonfirmasi data sharing di dashboard proxy; selama itu Kandidat memakai skor parsial (label "Skor parsial", sesuai INT-05).
 - Stream Set Evaluasi #9–#13 sudah tidak ada di `klipin.db` sejak 2026-11-30 (id 9 dipakai ulang stream lain); salinannya di `{KLIPIN_HOME}/backups/klipin-20261129.db`, potongan audio di `eval/`. Hanya `streams/13/source.mp4` yang masih tersisa di disk.
 - Set Evaluasi (data asli, `D:\web klipin\data`): #9 gaming balap AndhikaTv (komentar Inggris, hanya 1 Kandidat), #10 gaming Roblox AUSTAR, #11 podcast Duo Bahlul, #12 IRL Niceguymo Blok M, #13 just chatting Jacksepticeye (Inggris). Potongan eval di `{KLIPIN_HOME}/eval/stream_{id}_1200000/`.
 - Alat bantu T-061/T-062 siap (keputusan #81). Urutan per potongan: `klipin eval transcribe <stream> --start-ms N --provider deepgram --ya` (ulang untuk `assemblyai`, `--key-env` bila key-nya berbeda), `klipin eval reference <stream> --start-ms N`, koreksi `reference.txt`, `klipin eval score <stream> --start-ms N`; lalu `klipin eval report <id...>`.
@@ -34,7 +39,7 @@ Terakhir diperbarui: 2026-12-11, setelah Klip 16:9 (keputusan #87, sudah di `mai
 Keputusan baru dicatat di sini dengan status **Menunggu** (jangan diubah tanpa bertanya).
 Setelah pemilik menyetujui, isinya dipindah ke dokumen spesifikasi terkait (bagian
 "Keputusan implementasi", versi naik + baris Riwayat Perubahan) dan baris di sini tinggal
-indeks. Per 2026-12-11 keputusan #1–#88 sudah disetujui; nomor berikutnya: #89.
+indeks. Per 2026-12-12 keputusan #1–#89 sudah disetujui; nomor berikutnya: #90.
 
 | # | Ringkas | Status |
 |---|---|---|
@@ -126,6 +131,7 @@ indeks. Per 2026-12-11 keputusan #1–#88 sudah disetujui; nomor berikutnya: #89
 | 86 | Kalibrasi saran Preset Layout T-062 (kestabilan berbasis proporsi dekat median, `podcast` butuh dua wajah stabil, sumber tegak bukan `gaming`) | Disetujui pemilik 2026-12-10, isi lengkap di `04-arsitektur.md v1.14` K-86 |
 | 87 | Klip 16:9 (F-21/FR-031): rasio per Klip 9:16/16:9, satu Area tampil 16:9 (`frame_crop`), render 1920×1080 + .srt, ikut Layout Tersimpan; preset 9:16 tidak diubah (migrasi `0013`). Keputusan pembangun yang belum ditinjau pemilik: (a) ukuran font & outline subtitle/teks **tidak** diperkecil di 16:9, karena hasil skala 0,5625 (±38 px) terlalu kecil di HP; (b) Mode Ringan (ukuran sumber tidak diketahui) → area dipaskan ke 16:9 saat render; (c) Layout Tersimpan memasang ulang area ke ukuran sumber Klip tujuan, Klip yang sumbernya dihapus dilewati dengan peringatan; (d) Rasio & Area tampil disimpan langsung tanpa Urungkan, area lewat tombol "Simpan area"; (e) `klipin qa-sheet` Klip 16:9 memakai ubin 640×360 dan pratinjau HP `clip_{id}_mobile_{w}x{h}.png` | Disetujui pemilik 2026-12-10; isi di `01-prd.md v1.9`, `02-requirements.md v1.12`, `05-database.md v1.15`, `06-api.md v1.15`, `08-ui-ux.md v1.11`, `09-testing.md v1.7` (TC-077–TC-081) |
 | 88 | Saran preset T-062 putaran 2: wajah utama per sampel = wajah terdekat ke posisi terpadat (pusat wajah dengan tetangga ≤ 4% terbanyak), bukan wajah terbesar, karena wajah karakter saat cutscene game sering lebih besar dari facecam (`layout/regions.py::_main_faces`, tes `test_gaming_with_frequent_cutscene_faces_larger_than_facecam`) | Disetujui pemilik 2026-12-11, isi lengkap di `04-arsitektur.md v1.15` K-88 |
+| 89 | Klipin hanya untuk Windows 10/11; macOS dan Linux di luar lingkup. Kode lintas OS yang sudah ada dibiarkan | Keputusan pemilik 2026-12-12, isi di `02-requirements.md v1.13` NFR-007 dan `09-testing.md v1.8` §6 |
 
 
 ## Sengaja ditunda ke task tertentu

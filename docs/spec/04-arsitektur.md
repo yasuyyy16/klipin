@@ -1,5 +1,5 @@
 # Arsitektur Sistem: Klipin
-> Versi 1.15 · 2026-12-11 · Status: Draf · Dokumen terkait: 01-prd.md, 02-requirements.md, 03-user-flow.md, 07-integrasi.md
+> Versi 1.16 · 2026-12-12 · Status: Draf · Dokumen terkait: 01-prd.md, 02-requirements.md, 03-user-flow.md, 07-integrasi.md
 
 ## 1. Gambaran Umum
 Klipin adalah **monolith lokal** dengan dua proses Python yang berbagi satu database SQLite dan satu folder kerja:
@@ -360,7 +360,7 @@ Keputusan yang diambil saat implementasi karena spesifikasi belum merinci; nomor
 
 ## Asumsi & Pertanyaan Terbuka
 - [ASUMSI] Pengguna memasang FFmpeg sendiri (tidak dibundel) untuk menghindari isu lisensi & ukuran paket.
-- [ASUMSI] MediaPipe Face Detection tersedia untuk Python 3.11 di Windows & macOS; jika ada kendala instalasi, fallback ke detektor wajah OpenCV DNN.
+- [ASUMSI] MediaPipe Face Detection tersedia untuk Python 3.11 di Windows; jika ada kendala instalasi, fallback ke detektor wajah OpenCV DNN.
 - [ASUMSI] Satu slot ringan tambahan di Worker cukup agar Penanda Live tidak tertahan render panjang.
 - [TANYA] Apakah Klipin perlu dibuat installer satu-klik (mis. PyInstaller) atau cukup dijalankan dari repo? (Pengguna)
 - [TERJAWAB] Penyedia default: Deepgram (transkripsi) dan Anthropic Claude API (LLM), 07-integrasi.md.
@@ -368,6 +368,7 @@ Keputusan yang diambil saat implementasi karena spesifikasi belum merinci; nomor
 ## Riwayat Perubahan
 | Versi | Tanggal | Perubahan |
 |---|---|---|
+| 1.16 | 2026-12-12 | Asumsi MediaPipe hanya untuk Windows (keputusan #89) |
 | 1.15 | 2026-12-11 | Wajah utama saran Preset Layout = posisi terpadat, bukan wajah terbesar (keputusan #88, K-88) |
 | 1.14 | 2026-12-10 | Kalibrasi saran Preset Layout untuk T-062: kestabilan wajah berbasis proporsi dekat median, `podcast` mensyaratkan dua wajah stabil, sumber tegak tidak disarankan `gaming` (keputusan #86, K-86) |
 | 1.13 | 2026-11-28 | Halaman Web UI dimuat per chunk dengan `React.lazy` (keputusan #82, K-82) |

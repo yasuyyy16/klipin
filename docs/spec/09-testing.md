@@ -1,5 +1,5 @@
 # Rencana Pengujian: Klipin
-> Versi 1.7 · 2026-12-11 · Status: Draf · Dokumen terkait: 02-requirements.md, 03-user-flow.md, 04-arsitektur.md, 05-database.md, 06-api.md, 07-integrasi.md, 08-ui-ux.md
+> Versi 1.8 · 2026-12-12 · Status: Draf · Dokumen terkait: 02-requirements.md, 03-user-flow.md, 04-arsitektur.md, 05-database.md, 06-api.md, 07-integrasi.md, 08-ui-ux.md
 
 ## 1. Strategi
 | Level | Yang diuji | Alat | Alasan |
@@ -117,7 +117,7 @@ Klipin hanya punya satu peran (Pengguna), jadi uji antar-peran tidak berlaku. Pe
 | NFR-003 | P-04 dengan 200 Klip; ukur tampil daftar & pratinjau frame | ≤ 2 detik |
 | NFR-004 | TC-046 | DB utuh, Job bisa dilanjutkan |
 | NFR-005, NFR-006 | TC-070–TC-075; review layar persetujuan tiap platform (scope minimum) | Lulus semua |
-| NFR-007 | Smoke test manual di Windows 11 + Chrome/Edge, macOS + Chrome/Firefox | Alur UF-01, UF-03, UF-04 (manual) lulus |
+| NFR-007 | Smoke test manual di Windows 11 + Chrome/Edge/Firefox | Alur UF-01, UF-03, UF-04 (manual) lulus |
 | NFR-008 | API key transkripsi salah, jalankan pipeline | `detect_layout` & Sinyal Audio tetap selesai |
 | NFR-009 | Review 10 Klip hanya dengan keyboard; cek kontras dengan alat audit (axe/Lighthouse) | Bisa tanpa mouse; tidak ada pelanggaran kontras AA |
 | NFR-010 | Jalankan aplikasi 2 hari (atau majukan jam sistem) | 2 file backup di `backups/`, maks. 7 disimpan |
@@ -171,14 +171,16 @@ Lingkungan:
 - **Manual:** laptop acuan Pengguna; akun uji terpisah per platform (atau akun utama dengan visibilitas private) untuk smoke test unggah otomatis.
 
 ## 6. Kriteria Siap Rilis
-- [ ] Semua TC untuk FR Must di fase yang dirilis lulus (10-roadmap.md menentukan FR per fase).
-- [ ] TC-070 sampai TC-076 lulus.
-- [ ] Tidak ada bug Kritis/Tinggi terbuka.
-- [ ] NFR-001, NFR-002, NFR-004, NFR-005 terpenuhi di laptop acuan.
-- [ ] Evaluasi kualitas (4.2) dijalankan; metrik di bawah target dicatat sebagai item roadmap, bukan penghalang rilis pribadi, kecuali akurasi subtitle < 80%.
-- [ ] A/B penyedia transkripsi selesai dan default diputuskan.
-- [ ] Smoke test "Tes koneksi" lulus untuk penyedia yang dipakai; jika mode otomatis termasuk rilis, satu unggahan private per platform berhasil.
-- [ ] `klipin doctor` hijau di Windows dan macOS.
+- [x] Semua TC untuk FR Must di fase yang dirilis lulus (10-roadmap.md menentukan FR per fase).
+- [x] TC-070 sampai TC-076 lulus.
+- [x] Tidak ada bug Kritis/Tinggi terbuka.
+- [x] NFR-001, NFR-002, NFR-004, NFR-005 terpenuhi di laptop acuan.
+- [x] Evaluasi kualitas (4.2) dijalankan; metrik di bawah target dicatat sebagai item roadmap, bukan penghalang rilis pribadi, kecuali akurasi subtitle < 80%. (T-062: subtitle 81,0%; waktu kerja manual, penanda live, dan keterbacaan HP belum diukur pemilik.)
+- [x] A/B penyedia transkripsi selesai dan default diputuskan.
+- [x] Smoke test "Tes koneksi" lulus untuk penyedia yang dipakai; jika mode otomatis termasuk rilis, satu unggahan private per platform berhasil.
+- [x] `klipin doctor` hijau di Windows (Klipin hanya untuk Windows, keputusan #89).
+
+Checkpoint 4 (rilis MVP, tanpa mode otomatis) dinyatakan lulus pemilik 2026-12-12; hasil pemeriksaan di `docs/CATATAN-SESI.md`.
 
 ## Keputusan implementasi (disetujui pemilik 2026-11-22 & 2026-11-28)
 Keputusan yang diambil saat implementasi karena spesifikasi belum merinci; nomor K-xx sama dengan riwayat di `docs/CATATAN-SESI.md`.
@@ -197,6 +199,7 @@ Keputusan yang diambil saat implementasi karena spesifikasi belum merinci; nomor
 ## Riwayat Perubahan
 | Versi | Tanggal | Perubahan |
 |---|---|---|
+| 1.8 | 2026-12-12 | Platform hanya Windows (keputusan #89): NFR-007 dan kriteria `klipin doctor`; kriteria §6 dicentang, Checkpoint 4 lulus |
 | 1.7 | 2026-12-11 | TC-077 sampai TC-081 untuk Klip 16:9 (FR-031, keputusan #87) |
 | 1.6 | 2026-11-28 | Alat evaluasi `klipin eval` untuk §4.2 & A/B transkripsi (keputusan #81) |
 | 1.5 | 2026-11-27 | TC-028 mengikuti batas BR-004 baru (keputusan #71) |

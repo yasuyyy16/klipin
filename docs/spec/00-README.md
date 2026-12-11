@@ -1,5 +1,5 @@
 # Klipin: Paket Spesifikasi
-> Versi 1.1 · 2026-11-22 · Dibuat dengan Rancang · Diperbarui dari perubahan spesifikasi
+> Versi 1.2 · 2026-12-12 · Dibuat dengan Rancang · Diperbarui dari perubahan spesifikasi
 
 Klipin adalah aplikasi web lokal untuk satu pengguna yang mengubah livestream YouTube dan Kick (VOD atau live) menjadi klip vertikal 9:16 siap posting. Klipin mentranskripsi audio, mendeteksi posisi cam untuk menyusun layout sesuai jenis stream, dan meranking momen highlight dari gabungan sinyal audio, chat, dan analisis AI. Klip yang disetujui diberi subtitle otomatis, dirender menjadi MP4 + .srt, lalu diunggah manual lewat Paket Unggah atau, mulai v1.1, otomatis ke YouTube, TikTok, Instagram, dan Facebook.
 
@@ -27,7 +27,7 @@ Klipin adalah aplikasi web lokal untuk satu pengguna yang mengubah livestream Yo
 | Transkripsi | Deepgram (default) / AssemblyAI, lewat adapter |
 | LLM | Anthropic Claude API, lewat adapter |
 | Unggah | Paket Unggah manual (MVP); YouTube Data API, TikTok Content Posting API, Instagram Graph API, Facebook Reels Publishing API (v1.1) |
-| Hosting/Deploy | Berjalan di komputer Pengguna (Windows/macOS), `uv run klipin start` |
+| Hosting/Deploy | Berjalan di komputer Pengguna (Windows 10/11), `uv run klipin start` |
 
 ## Daftar Dokumen
 | # | Dokumen | Versi | Isi |
@@ -77,5 +77,6 @@ Klipin adalah aplikasi web lokal untuk satu pengguna yang mengubah livestream Yo
 ## Riwayat Perubahan
 | Versi | Tanggal | Perubahan |
 |---|---|---|
+| 1.2 | 2026-12-12 | Platform hanya Windows 10/11 (keputusan #89) |
 | 1.1 | 2026-11-22 | UBAH: pysubs2, Manifest Render, QA kontak sheet |
 | 1.0 | 2026-11-20 | Draf awal |

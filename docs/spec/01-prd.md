@@ -1,5 +1,5 @@
 # Product Requirements Document: Klipin
-> Versi 1.9 · 2026-12-11 · Status: Draf · Dokumen terkait: semua
+> Versi 1.10 · 2026-12-12 · Status: Draf · Dokumen terkait: semua
 
 ## 1. Ringkasan
 Klipin adalah aplikasi web lokal (berjalan di komputer sendiri, dibuka lewat browser di `localhost`) yang mengubah rekaman livestream YouTube dan Kick menjadi klip vertikal 9:16 siap upload. Klipin mengunduh VOD atau merekam live yang sedang berjalan. Setelah itu, Klipin mentranskripsi audio, mendeteksi posisi kamera/wajah untuk menyusun layout sesuai jenis stream (gaming, podcast, IRL, dll.), dan meranking momen yang berpotensi jadi klip berdasarkan gabungan sinyal audio, chat, dan analisis AI atas transkrip. Klip yang disetujui diberi subtitle otomatis (Indonesia/Inggris) dan dirender menjadi MP4 + .srt. Untuk tiap Klip, Pengguna memilih Mode Unggah: **manual** (Paket Unggah berisi file + caption siap salin) atau **otomatis** lewat API YouTube, TikTok, Instagram, dan Facebook. Pengguna MVP adalah satu orang: pemilik aplikasi yang membuat klip untuk dirinya sendiri.
@@ -152,7 +152,7 @@ Sumber kebenaran untuk nama entitas, peran, dan status. Semua dokumen lain WAJIB
 ## Asumsi & Pertanyaan Terbuka
 - [ASUMSI] Nama produk sementara "Klipin".
 - [ASUMSI] Pembangun aplikasi solo dan nyaman dengan Python.
-- [ASUMSI] Berjalan di satu PC/laptop Windows atau macOS tanpa wajib GPU; FFmpeg terpasang.
+- [ASUMSI] Berjalan di satu PC/laptop Windows 10/11 tanpa wajib GPU (macOS dan Linux di luar lingkup, keputusan #89); FFmpeg terpasang.
 - [ASUMSI] Durasi Stream Sumber maksimal ±8 jam; durasi Klip 15 detik–3 menit (Kandidat otomatis tetap 15–90 detik).
 - [ASUMSI] Pengguna hanya mengklip stream miliknya sendiri atau yang sudah diizinkan pemiliknya.
 - [ASUMSI] Target metrik di bagian 3 adalah perkiraan awal dan akan dikalibrasi setelah uji dengan stream nyata.
@@ -167,6 +167,7 @@ Sumber kebenaran untuk nama entitas, peran, dan status. Semua dokumen lain WAJIB
 ## Riwayat Perubahan
 | Versi | Tanggal | Perubahan |
 |---|---|---|
+| 1.10 | 2026-12-12 | Platform hanya Windows 10/11 (keputusan #89) |
 | 1.9 | 2026-12-11 | Tambah F-21 Klip 16:9; "Klip horizontal 16:9" keluar dari daftar di luar lingkup (keputusan #87) |
 | 1.8 | 2026-11-29 | Tambah F-20 Layout Tersimpan dan istilah Layout Tersimpan (keputusan #84) |
 | 1.7 | 2026-11-27 | F-19 diperluas: susun ulang potongan, kecepatan, transisi fade, teks bebas; di luar lingkup tinggal crossfade, keyframe, filter (keputusan #75–#78) |

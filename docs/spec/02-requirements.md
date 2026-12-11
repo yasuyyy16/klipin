@@ -1,5 +1,5 @@
 # Spesifikasi Kebutuhan: Klipin
-> Versi 1.12 · 2026-12-11 · Status: Draf · Dokumen terkait: 01-prd.md, 07-integrasi.md
+> Versi 1.13 · 2026-12-12 · Status: Draf · Dokumen terkait: 01-prd.md, 07-integrasi.md
 
 ## 1. Kebutuhan Fungsional
 Semua FR dijalankan oleh peran **Pengguna** (satu-satunya peran). Istilah mengikuti Kamus Istilah di 01-prd.md.
@@ -362,7 +362,7 @@ Semua FR dijalankan oleh peran **Pengguna** (satu-satunya peran). Istilah mengik
 | NFR-004 | Ketahanan | Aplikasi ditutup paksa saat Job berjalan tidak merusak database; Job dapat dicoba ulang dari checkpoint terakhir | Uji kill proses di tengah `transcribe` dan `render` |
 | NFR-005 | Keamanan | Server hanya bind ke alamat loopback (`127.0.0.1`, `::1`); API key & token OAuth tidak pernah muncul di log, respons API UI, atau repo | Cek `netstat`; grep log & respons untuk pola key |
 | NFR-006 | Keamanan | Token OAuth semua platform disimpan di keyring OS atau file terenkripsi; tiap platform hanya meminta scope minimum untuk memposting dan membaca identitas akun sendiri (daftar scope di 07-integrasi.md) | Review kode & layar persetujuan tiap platform |
-| NFR-007 | Kompatibilitas | UI berjalan di Chrome/Edge versi stabil terbaru dan Firefox terbaru, layar ≥ 1280×720; backend di Windows 10/11 dan macOS 13+ dengan Python 3.11+ dan FFmpeg 6+ | Uji manual di tiap OS/browser |
+| NFR-007 | Kompatibilitas | UI berjalan di Chrome/Edge versi stabil terbaru dan Firefox terbaru, layar ≥ 1280×720; backend di Windows 10/11 (macOS dan Linux tidak didukung, keputusan #89) dengan Python 3.11+ dan FFmpeg 6+ | Uji manual di Windows 11 dengan tiap browser |
 | NFR-008 | Ketersediaan | Kegagalan satu penyedia API tidak menghentikan tahap lain: deteksi layout & Sinyal Audio tetap selesai walau transkripsi gagal | Uji dengan API key salah |
 | NFR-009 | Aksesibilitas | Semua aksi utama (Setujui, Tolak, Tandai, Putar/Jeda, trim) punya pintasan keyboard; kontras teks UI memenuhi WCAG AA | Uji keyboard-only & cek kontras |
 | NFR-010 | Pencadangan | Database SQLite dicadangkan otomatis harian (simpan 7 salinan terakhir) di folder kerja; tidak mencadangkan file video | Cek folder backup setelah 2 hari pemakaian |
@@ -419,6 +419,7 @@ Keputusan yang diambil saat implementasi karena spesifikasi belum merinci; nomor
 ## Riwayat Perubahan
 | Versi | Tanggal | Perubahan |
 |---|---|---|
+| 1.13 | 2026-12-12 | NFR-007: backend hanya Windows 10/11, macOS dihapus (keputusan #89) |
 | 1.12 | 2026-12-11 | Tambah FR-031 Klip 16:9 (keputusan #87) |
 | 1.11 | 2026-11-29 | Tambah FR-030 Layout Tersimpan, validasi nama layout, dan K-84 (keputusan #84) |
 | 1.10 | 2026-11-28 | BR-006: ambang Skor LLM `score_llm_min` (default 50) untuk jendela yang dinilai LLM (keputusan #83, K-83) |

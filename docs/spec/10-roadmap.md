@@ -1,12 +1,12 @@
 # Roadmap & Milestone: Klipin
-> Versi 1.4 · 2026-12-11 · Status: Draf · Dokumen terkait: 01-prd.md, 02-requirements.md, 04-arsitektur.md, 07-integrasi.md, 09-testing.md
+> Versi 1.5 · 2026-12-12 · Status: Draf · Dokumen terkait: 01-prd.md, 02-requirements.md, 04-arsitektur.md, 07-integrasi.md, 09-testing.md
 
 Ukuran relatif: **S** ≈ 1–3 hari kerja, **M** ≈ 1–2 minggu, **L** ≈ 3–4 minggu untuk satu pengembang solo. Tanggal tidak ditetapkan karena belum diberikan Pengguna.
 
 ## 1. Fase
 | Fase | Isi (F-xx) | Kriteria selesai | Ukuran relatif |
 |---|---|---|---|
-| **M0 Fondasi** | Kerangka proyek (FastAPI + React/Vite + SQLite/Alembic), Worker & tabel `jobs`, token sesi API lokal (ADR-009), keyring, `klipin doctor`, SSE, F-13 (Pengaturan dasar + API key), F-15 (Antrean Job) | `klipin start` jalan di Windows & macOS; Job dummy terlihat progresnya di P-06; TC-041, TC-042, TC-045–TC-047, TC-070–TC-075 lulus | M |
+| **M0 Fondasi** | Kerangka proyek (FastAPI + React/Vite + SQLite/Alembic), Worker & tabel `jobs`, token sesi API lokal (ADR-009), keyring, `klipin doctor`, SSE, F-13 (Pengaturan dasar + API key), F-15 (Antrean Job) | `klipin start` jalan di Windows; Job dummy terlihat progresnya di P-06; TC-041, TC-042, TC-045–TC-047, TC-070–TC-075 lulus | M |
 | **MVP-1 Klip dari VOD** | F-01 Impor VOD, F-04 Transkripsi, F-05 Deteksi cam & Preset Layout, F-06 Deteksi Kandidat Klip, F-08 Review & edit, F-09 Subtitle, F-10 Render, F-16 Mode Unggah **manual** (Paket Unggah + tandai diposting) | Dari URL VOD YouTube sampai MP4 9:16 bersubtitle + Paket Unggah tersalin; TC-001–TC-004, TC-011–TC-043, TC-048, TC-049–TC-055 lulus; A/B transkripsi selesai; evaluasi kualitas putaran 1 | L |
 | **MVP-2 Live & kenyamanan** | F-03 Rekam & pantau live + Penanda Live, F-02 Impor file lokal, F-14 Manajemen penyimpanan, F-17 Draf caption per platform | Rekam live YouTube/Kick, "Klip 60 detik terakhir" jadi Kandidat Klip ≤ 2 menit; TC-005–TC-010, TC-062–TC-063 lulus | M |
 | **v1.1 Otomasi** | F-07 Analisis live bertahap; kerangka `Publisher` + F-12 TikTok (INT-10) → F-12 Instagram (INT-11) → F-12 Facebook (INT-12) → F-11 YouTube (INT-07); INT-03 chat live Kick (eksperimental) | Setiap platform: OAuth terhubung, satu unggahan private berhasil, error audit/token dipetakan ke pesan yang jelas, "Unggah manual saja" berfungsi; TC-056–TC-061, TC-064 lulus | L |
@@ -66,7 +66,7 @@ Alasan urutan:
 - [ ] Endpoint baru sesuai 06-api.md (kode error, token sesi, validasi).
 - [ ] Tidak ada API key/token di log, respons, atau repo (TC-075).
 - [ ] Teks UI sesuai 08-ui-ux.md bagian 7; aksi utama punya pintasan keyboard bila disebut.
-- [ ] Diuji manual di laptop acuan (Windows dan/atau macOS) dengan alur yang terdampak.
+- [ ] Diuji manual di laptop acuan (Windows) dengan alur yang terdampak.
 - [ ] Dokumentasi diperbarui: dokumen spesifikasi terdampak (versi naik + Riwayat Perubahan) dan README instalasi bila ada prasyarat baru.
 
 ## 5. Backlog dari Evaluasi Kualitas
@@ -102,6 +102,7 @@ Metrik `09-testing.md` §4.2 yang di bawah target dicatat di sini (`09-testing.m
 ## Riwayat Perubahan
 | Versi | Tanggal | Perubahan |
 |---|---|---|
+| 1.5 | 2026-12-12 | UBAH: M0 dan Definition of Done hanya Windows (keputusan #89) |
 | 1.4 | 2026-12-11 | TAMBAH: §5 hasil putaran 2 (T-062) |
 | 1.3 | 2026-12-10 | UBAH: §5 baris Layout tepat, saran preset ditangani K-86 |
 | 1.2 | 2026-11-29 | TAMBAH: §5 Backlog dari Evaluasi Kualitas (hasil putaran 1, T-062) |
