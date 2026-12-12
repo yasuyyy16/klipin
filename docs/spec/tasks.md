@@ -1,5 +1,5 @@
 # Tasks Implementasi: Klipin
-> Versi 1.11 · 2026-12-13 · Sumber: 01-prd.md (v1.3) s/d 10-roadmap.md (v1.1)
+> Versi 1.12 · 2026-12-13 · Sumber: 01-prd.md (v1.3) s/d 10-roadmap.md (v1.1)
 > Cara pakai: kerjakan berurutan, centang `[x]` saat selesai. Jangan mulai fase baru sebelum checkpoint fase sebelumnya lulus. `[P]` = boleh dikerjakan paralel dengan task lain di fase yang sama.
 > Fase di sini memetakan 10-roadmap.md: Fase 0–1 = M0 Fondasi, Fase 2 = MVP-1, Fase 3 = MVP-2, Fase 4 = pengujian & rilis pribadi. v1.1 (unggah otomatis) ada di bagian "Di luar MVP".
 
@@ -191,8 +191,10 @@
   - Catatan: adapter dan tes kontrak selesai 2026-12-12 (keputusan #95, K-95 di `07-integrasi.md v2.14`). Smoke test lulus 2026-12-12: satu Klip terunggah private ke kanal pemilik dalam satu percobaan.
 - [x] **Beberapa Akun Unggah per platform** (FR-019, FR-020): migrasi `0014`, akun bawaan, pilih akun di dialog unggah.
   - Catatan: selesai 2026-12-12 (keputusan #96, K-96 di `02-requirements.md v1.17`). TC-082 sampai TC-084 lulus dengan `FakePublisher`; akun kedua lewat platform sungguhan belum dicoba.
+- [x] **F-22 Naskah faceless** (FR-032): migrasi `0015`, tugas LLM `write_script`, P-10 dan P-11.
+  - Catatan: selesai 2026-12-13 (keputusan #98, K-98 di `02-requirements.md v1.19`). TC-086 sampai TC-089 lulus dengan LLM palsu; LLM sungguhan belum dicoba.
 - **INT-03 Chat live Kick (eksperimental)**, mati secara default.
-- v2: transkripsi lokal, penjadwalan posting, klip 16:9, mode review layar penuh, notifikasi desktop.
+- v2: transkripsi lokal, penjadwalan posting, klip 16:9, mode review layar penuh, notifikasi desktop, produksi video faceless (suara, gambar, render).
 
 ## Ringkasan
 | Fase | Jumlah task | FR yang tercakup |
@@ -209,6 +211,7 @@ Cakupan FR prioritas Must (F-01, F-04, F-05, F-06, F-08, F-09, F-10, F-13, F-15,
 ## Riwayat Perubahan
 | Versi | Tanggal | Perubahan |
 |---|---|---|
+| 1.12 | 2026-12-13 | Tambah F-22 Naskah faceless (selesai) (keputusan #98, K-98) |
 | 1.11 | 2026-12-13 | Unggah otomatis TikTok menjadi draf, percobaan Sandbox berhasil (keputusan #97, K-97) |
 | 1.10 | 2026-12-12 | F-11 YouTube dicentang: smoke test unggahan private lulus; beberapa Akun Unggah per platform selesai (keputusan #96) |
 | 1.9 | 2026-12-12 | Adapter YouTube dibuat, smoke test menunggu kredensial (keputusan #95) |

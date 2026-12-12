@@ -14,9 +14,15 @@ from typing import Any, TypeVar
 import httpx
 from pydantic import ValidationError
 
-from klipin.providers.llm import anthropic_captions, anthropic_judge, anthropic_translate
+from klipin.providers.llm import (
+    anthropic_captions,
+    anthropic_judge,
+    anthropic_script,
+    anthropic_translate,
+)
 from klipin.providers.llm.base import (
     MSG_CAPTION_FAILED,
+    MSG_SCRIPT_FAILED,
     MSG_TRANSLATE_FAILED,
     CaptionInput,
     CaptionWriter,
@@ -26,6 +32,10 @@ from klipin.providers.llm.base import (
     JudgeResult,
     JudgeUnavailable,
     PlatformCaptionDraft,
+    ScriptDraft,
+    ScriptInput,
+    ScriptWriter,
+    ScriptWriterError,
     TranslateInput,
     TranslationError,
     Translator,
@@ -53,6 +63,9 @@ CAPTION_TIMEOUT_S = 25.0
 CAPTION_MAX_OUTPUT_TOKENS = 4096
 CAPTION_BACKOFF_S = 1.0
 CAPTION_MAX_RETRY_AFTER_S = 5.0
+
+SCRIPT_TIMEOUT_S = 90.0
+SCRIPT_MAX_OUTPUT_TOKENS = 8192
 
 SHORT_JITTER_S = 0.25
 SHORT_MAX_ATTEMPTS = 2
@@ -406,7 +419,7 @@ def _call_short_task(
             err_detail, _ = _error_info(resp)
             raise error_cls(user_msg, detail=err_detail)
         if resp.status_code == 429 or resp.status_code >= 500:
-            detail = f"HTTP {resp.status_code}"
+            detail, _ = _error_info(resp)
             if attempt < SHORT_MAX_ATTEMPTS:
                 sleep(_retry_delay(resp, backoff_s, max_retry_after_s, SHORT_JITTER_S))
                 continue
@@ -513,6 +526,43 @@ class GeminiCaptionWriter(CaptionWriter):
             parse_text=lambda txt: anthropic_captions.parse_captions_text(txt, inp.platforms),
             error_cls=CaptionWriterError,
             user_msg=MSG_CAPTION_FAILED,
+        )
+
+
+class GeminiScriptWriter(ScriptWriter):
+    """Adapter `write_script` lewat Google Gemini API."""
+
+    name = "gemini"
+
+    def __init__(
+        self,
+        api_key: str,
+        model: str,
+        *,
+        client: httpx.Client | None = None,
+        sleep: Callable[[float], None] = time.sleep,
+    ) -> None:
+        self._api_key = api_key
+        self.model = model
+        self._client = client
+        self._sleep = sleep
+
+    def write(self, inp: ScriptInput) -> ScriptDraft:
+        return _call_short_task(
+            client=self._client,
+            api_key=self._api_key,
+            model=self.model,
+            system_prompt=anthropic_script.SYSTEM_PROMPT,
+            user_prompt=anthropic_script.build_prompt(inp),
+            schema=anthropic_script.OUTPUT_SCHEMA,
+            max_output_tokens=SCRIPT_MAX_OUTPUT_TOKENS,
+            timeout_s=SCRIPT_TIMEOUT_S,
+            backoff_s=CAPTION_BACKOFF_S,
+            max_retry_after_s=CAPTION_MAX_RETRY_AFTER_S,
+            sleep=self._sleep,
+            parse_text=anthropic_script.parse_script_text,
+            error_cls=ScriptWriterError,
+            user_msg=MSG_SCRIPT_FAILED,
         )
 
 

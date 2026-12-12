@@ -1,5 +1,5 @@
 # User Flow & State: Klipin
-> Versi 1.5 · 2026-12-12 · Status: Draf · Dokumen terkait: 01-prd.md, 02-requirements.md
+> Versi 1.6 · 2026-12-13 · Status: Draf · Dokumen terkait: 01-prd.md, 02-requirements.md
 
 ## 1. Peta Alur per Peran
 | Peran | Alur yang dijalankan |
@@ -301,6 +301,19 @@ stateDiagram-v2
 | `uploaded` | Postingan ada di platform (dikonfirmasi API, atau ditandai Pengguna untuk manual) | — | Sistem (auto); Pengguna (manual) |
 | `failed` | `auto` saja: gagal; boleh unggah ulang (BR-009) | — | Sistem |
 
+### 4.5 Naskah (`scripts.status`)
+```mermaid
+stateDiagram-v2
+  [*] --> idea: Simpan ide
+  idea --> review: LLM selesai menulis
+  review --> review: Tulis ulang
+  review --> approved: Setujui (semua tanda cek fakta selesai)
+  review --> rejected: Tolak
+  approved --> review: Buka lagi
+  rejected --> review: Buka lagi / Tulis ulang
+```
+Penulisan yang gagal tidak mengubah status. Naskah di status mana pun bisa dihapus, kecuali sedang ditulis (K-98).
+
 ## Keputusan implementasi (disetujui pemilik 2026-11-21)
 Keputusan yang diambil saat implementasi karena spesifikasi belum merinci; nomor K-xx sama dengan riwayat di `docs/CATATAN-SESI.md`.
 
@@ -316,6 +329,7 @@ Keputusan yang diambil saat implementasi karena spesifikasi belum merinci; nomor
 ## Riwayat Perubahan
 | Versi | Tanggal | Perubahan |
 |---|---|---|
+| 1.6 | 2026-12-13 | Tambah state Naskah di bagian 4.5 (keputusan #98, K-98) |
 | 1.5 | 2026-12-12 | UF-05: beberapa akun per platform, Tambah akun dan Jadikan bawaan (keputusan #96, K-96) |
 | 1.4 | 2026-11-27 | BR-004 dilonggarkan: hasil Klip 15 detik–3 menit, bahan ≤ 10 menit (keputusan #71) |
 | 1.3 | 2026-11-21 | Keputusan implementasi disetujui pemilik (K-2): pembatalan Job pipeline membuat Stream Sumber `failed` |

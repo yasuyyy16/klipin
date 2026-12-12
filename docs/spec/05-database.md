@@ -1,5 +1,5 @@
 # Skema Database: Klipin
-> Versi 1.19 · 2026-12-13 · Status: Draf · Dokumen terkait: 01-prd.md, 02-requirements.md, 03-user-flow.md, 04-arsitektur.md
+> Versi 1.20 · 2026-12-13 · Status: Draf · Dokumen terkait: 01-prd.md, 02-requirements.md, 03-user-flow.md, 04-arsitektur.md
 
 Database: **SQLite 3.35+** (butuh `RETURNING`), mode WAL, `PRAGMA foreign_keys = ON`, `PRAGMA busy_timeout = 5000`. Dikelola dengan SQLAlchemy 2 + Alembic. File: `{KLIPIN_HOME}/klipin.db`.
 
@@ -435,6 +435,28 @@ CREATE INDEX ix_saved_layers_layout ON saved_layout_layers(saved_layout_id, sort
 CREATE INDEX ix_saved_layers_asset ON saved_layout_layers(asset_id);
 ```
 
+### `scripts`: Naskah faceless (FR-032, migrasi `0015`, K-98)
+```sql
+CREATE TABLE scripts (
+  id             INTEGER PRIMARY KEY,
+  topic          TEXT NOT NULL CHECK (length(topic) BETWEEN 1 AND 200),
+  notes          TEXT NOT NULL DEFAULT '' CHECK (length(notes) <= 1000),
+  language       TEXT NOT NULL DEFAULT 'id' CHECK (language IN ('id','en')),
+  target_seconds INTEGER NOT NULL DEFAULT 60 CHECK (target_seconds BETWEEN 15 AND 180),
+  status         TEXT NOT NULL DEFAULT 'idea' CHECK (status IN ('idea','review','approved','rejected')),
+  title          TEXT NOT NULL DEFAULT '' CHECK (length(title) <= 100),
+  scenes         TEXT NOT NULL DEFAULT '[]' CHECK (json_valid(scenes)),
+  writing_since  TEXT,
+  last_error     TEXT,
+  created_at     TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%SZ','now')),
+  updated_at     TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%SZ','now')),
+  CHECK (status = 'idea' OR json_array_length(scenes) >= 1)
+);
+```
+- `scenes`: `[{"narration", "visual", "check", "suggestion", "resolved"}]`. `check` kosong = tidak ada tanda cek fakta.
+- `writing_since`: waktu LLM mulai menulis; NULL = tidak sedang ditulis. Lebih dari 5 menit dianggap basi (server mati di tengah jalan).
+- `last_error`: pesan kegagalan penulisan terakhir dalam Bahasa Indonesia, tanpa isi balasan penyedia.
+
 ## 3. Relasi & Aturan Hapus
 | Relasi | Kardinalitas | ON DELETE | Alasan |
 |---|---|---|---|
@@ -842,6 +864,7 @@ Catatan: CHECK ke-2 di `clips` hanya melarang `live_marker_id` terisi pada Klip 
 | Mode Unggah | `manual`, `auto` | uploads.mode |
 | Status Akun Unggah | `connected`, `needs_reauth`, `disconnected` | upload_accounts.account_status |
 | Visibilitas | `private`, `unlisted`, `public`, `followers` (dipetakan adapter ke nilai tiap platform) | uploads.visibility |
+| Status Naskah | `idea`, `review`, `approved`, `rejected` | scripts.status |
 
 ### 6.2 Seed
 ```sql
@@ -875,6 +898,7 @@ INSERT INTO settings (key, value) VALUES
  ('llm_provider',             '"anthropic"'),
  ('llm_base_url',             'null'),                                    -- ditambah di migrasi 0003 untuk endpoint openai_compat (K-56)
  ('llm_models',               '{"judge_highlight":null,"translate_lines":null,"write_captions":null}'),  -- diisi nama model saat setup (07-integrasi.md INT-05)
+  -- migrasi 0015 menambah kunci write_script, disalin dari write_captions (K-98)
  ('kick_live_chat_enabled',   'false'),                                   -- INT-03 eksperimental
  ('default_subtitle_style',   '"Highlight Kata"'),
  ('output_dir',               '"output"'),
@@ -992,6 +1016,7 @@ Keputusan yang diambil saat implementasi karena spesifikasi belum merinci; nomor
 ## Riwayat Perubahan
 | Versi | Tanggal | Perubahan |
 |---|---|---|
+| 1.20 | 2026-12-13 | Tabel `scripts` dan kunci `llm_models.write_script` (migrasi `0015`) (keputusan #98, K-98) |
 | 1.19 | 2026-12-13 | Arti `uploads.platform_publish_id` pada Unggahan `manual`: draf sudah terkirim (keputusan #97, K-97) |
 | 1.18 | 2026-12-12 | `upload_accounts.is_default` dan index `ux_accounts_one_default` menggantikan `ux_accounts_one_connected` (migrasi `0014`) (keputusan #96, K-96) |
 | 1.17 | 2026-12-12 | `uploads.resumable_session_url` dipertahankan saat `failed` agar Coba lagi tidak memposting dobel; arti `posted_as_private` diperjelas (keputusan #95) |

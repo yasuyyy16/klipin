@@ -3,6 +3,7 @@ import {
   CalendarDays, Clapperboard, FileText, LayoutDashboard, Lightbulb, ListOrdered, MonitorPlay,
   Scissors, Settings, type LucideIcon,
 } from "lucide-react";
+import { useScripts } from "@/api/scripts";
 import { useStreams } from "@/api/streams";
 import { Badge } from "@/components/ui/badge";
 import { FACELESS_ENABLED } from "@/lib/flags";
@@ -27,6 +28,14 @@ function useCandidateCount(): number | null {
   const { data } = useStreams(200);
   if (!data) return null;
   return data.items.reduce((sum, s) => sum + (s.clip_counts.candidate ?? 0), 0);
+}
+
+function CountBadge({ count, label }: { count: number; label: string }) {
+  return (
+    <Badge tone="neutral" aria-label={`${count} ${label}`}>
+      <span className="num">{count}</span>
+    </Badge>
+  );
 }
 
 function NavLink({ item, path }: { item: Item; path: string }) {
@@ -68,11 +77,11 @@ function Group({ label, children }: { label: string; children: ReactNode }) {
 export function AppSidebar() {
   const { path } = useLocation();
   const candidates = useCandidateCount();
-  const soon = <Badge tone="neutral" className="px-1.5 text-[11px]">Segera</Badge>;
+  const toReview = useScripts().data?.items.filter((s) => s.status === "review").length ?? 0;
 
   const buat: Item[] = [
     ...(FACELESS_ENABLED
-      ? [{ href: "#/ide", label: "Ide & naskah", icon: Lightbulb, source: "faceless" as const, badge: soon,
+      ? [{ href: "#/ide", label: "Ide & naskah", icon: Lightbulb, source: "faceless" as const,
           active: (p: string) => p === "/ide" }]
       : []),
     { href: "#/streams", label: "Stream", icon: MonitorPlay, source: "klip",
@@ -80,15 +89,12 @@ export function AppSidebar() {
   ];
   const review: Item[] = [
     ...(FACELESS_ENABLED
-      ? [{ href: "#/naskah", label: "Cek naskah", icon: FileText, source: "faceless" as const, badge: soon,
-          active: (p: string) => p === "/naskah" }]
+      ? [{ href: "#/naskah", label: "Cek naskah", icon: FileText, source: "faceless" as const,
+          active: (p: string) => p === "/naskah",
+          badge: toReview > 0 ? <CountBadge count={toReview} label="naskah perlu dicek" /> : undefined }]
       : []),
     { href: "#/review", label: "Pilih klip", icon: Scissors, source: "klip", active: isReview,
-      badge: candidates ? (
-        <Badge tone="neutral" aria-label={`${candidates} kandidat belum diputuskan`}>
-          <span className="num">{candidates}</span>
-        </Badge>
-      ) : undefined },
+      badge: candidates ? <CountBadge count={candidates} label="kandidat belum diputuskan" /> : undefined },
   ];
   const produksi: Item[] = [
     { href: "#/editor", label: "Editor", icon: Clapperboard,

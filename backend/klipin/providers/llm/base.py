@@ -25,6 +25,9 @@ MSG_TRANSLATE_FAILED = "Terjemahan gagal, subtitle memakai bahasa asli."
 MSG_CAPTION_NO_KEY = "API key LLM belum diisi."
 MSG_CAPTION_NO_MODEL = "Model LLM untuk menulis caption belum dipilih di Pengaturan."
 MSG_CAPTION_FAILED = "Draf otomatis tidak tersedia."
+MSG_SCRIPT_NO_KEY = "API key LLM belum diisi. Buka Pengaturan untuk mengisi API key."
+MSG_SCRIPT_NO_MODEL = "Model LLM untuk menulis naskah belum dipilih di Pengaturan."
+MSG_SCRIPT_FAILED = "Naskah gagal ditulis."
 
 
 @dataclass(frozen=True)
@@ -187,3 +190,51 @@ class CaptionWriter(ABC):
     @abstractmethod
     def write(self, inp: CaptionInput) -> dict[str, PlatformCaptionDraft]:
         """Buat draf judul/caption/hashtag per platform yang diminta."""
+
+
+@dataclass(frozen=True)
+class SceneDraft:
+    """Satu adegan naskah; `check` kosong = tidak ada yang perlu dicek."""
+
+    narration: str
+    visual: str
+    check: str
+    suggestion: str
+
+
+@dataclass(frozen=True)
+class ScriptDraft:
+    title: str
+    scenes: list[SceneDraft]
+
+
+@dataclass(frozen=True)
+class ScriptInput:
+    """Payload `write_script`; `current` diisi saat menulis ulang (keputusan #98)."""
+
+    topic: str
+    notes: str
+    language: str
+    target_seconds: int
+    current: ScriptDraft | None = None
+    revision_note: str = ""
+
+
+class ScriptWriterUnavailable(Exception):
+    """LLM penulis naskah belum dikonfigurasi (API key/model kosong)."""
+
+
+class ScriptWriterError(Exception):
+    """Penulisan naskah gagal setelah batas percobaan; `detail` hanya untuk log."""
+
+    def __init__(self, message: str = MSG_SCRIPT_FAILED, detail: str = "") -> None:
+        super().__init__(message)
+        self.detail = detail
+
+
+class ScriptWriter(ABC):
+    name: str
+
+    @abstractmethod
+    def write(self, inp: ScriptInput) -> ScriptDraft:
+        """Tulis naskah per adegan dari satu ide, atau tulis ulang `inp.current`."""

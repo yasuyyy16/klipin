@@ -1,5 +1,5 @@
 # UI/UX & Daftar Halaman: Klipin
-> Versi 1.15 · 2026-12-13 · Status: Draf · Dokumen terkait: 01-prd.md, 02-requirements.md, 03-user-flow.md, 06-api.md, 07-integrasi.md
+> Versi 1.16 · 2026-12-13 · Status: Draf · Dokumen terkait: 01-prd.md, 02-requirements.md, 03-user-flow.md, 06-api.md, 07-integrasi.md
 
 ## 1. Prinsip Desain
 1. **Review cepat adalah inti.** Pengguna menilai puluhan Kandidat Klip per stream. Setujui/Tolak/putar harus bisa dikerjakan dengan keyboard tanpa membuka halaman lain (target: ≤ 10 detik keputusan per klip).
@@ -24,8 +24,8 @@ flowchart TD
   S --> P06[P-06 Antrean & render]
   S --> KAL[Kalender publish]
   S --> P07[P-07 Pengaturan]
-  S -.->|Segera hadir| P10[P-10 Ide & naskah]
-  S -.->|Segera hadir| P11[P-11 Cek naskah]
+  S --> P10[P-10 Ide & naskah]
+  S --> P11[P-11 Cek naskah]
 ```
 
 Routing SPA memakai hash (`/#/...`):
@@ -56,11 +56,11 @@ P-08 dan P-09 adalah modal.
 | P-04 | Pilih klip + Editor | Pengguna | Header stream + progres pipeline, timeline heatmap Sinyal, daftar Klip (kartu skor/kategori/alasan/badge unggah), pratinjau 9:16, tombol Setujui/Tolak/Edit/Render/Unggah, buat Klip manual dari timeline, Hitung ulang skor | FR-012, FR-014, FR-018 |
 | P-05 | Editor Klip (dialihkan ke Editor P-04) | Pengguna | Pratinjau 9:16 besar, trim dengan jepret ke batas kalimat, pemilih Preset Layout, editor Region Cam di atas frame sumber, editor subtitle per kata/baris, pemilih Gaya Subtitle & Bahasa Tampil, judul, Pratinjau render 5 detik | FR-007, FR-008, FR-015, FR-016, FR-017 |
 | P-06 | Antrean & render | Pengguna | Daftar Job aktif (progres, tahap) & riwayat, filter jenis/status, detail log, Batalkan / Coba lagi / Konfirmasi pemakaian | FR-023, FR-022 |
-| P-07 | Pengaturan | Pengguna | Sub-navigasi: Umum, AI & 9Router, Klip dari stream, Video faceless (Segera hadir), Subtitle & caption, Sistem; bar simpan sticky | FR-019, FR-021, FR-008, FR-017, FR-027 |
+| P-07 | Pengaturan | Pengguna | Sub-navigasi: Umum, AI & 9Router, Klip dari stream, Video faceless, Subtitle & caption, Sistem; bar simpan sticky | FR-019, FR-021, FR-008, FR-017, FR-027 |
 | P-08 | Dialog Unggah (modal) | Pengguna | Daftar Platform Tujuan + status, toggle Mode Unggah manual/otomatis, editor judul/caption/hashtag per platform, visibilitas (otomatis), Paket Unggah, Tandai sudah diposting | FR-020, FR-025, FR-026, FR-027 |
 | P-09 | Penjelajah File (modal) | Pengguna | Navigasi folder lokal, daftar file video + ukuran, opsi salin ke folder kerja | FR-002 |
-| P-10 | Ide & naskah (Segera hadir) | Pengguna | Alur faceless 4 langkah + kondisi kosong; tanpa backend | — |
-| P-11 | Cek naskah (Segera hadir) | Pengguna | Tabel adegan (#, Narasi, Visual) kosong + aturan keputusan cek fakta; tanpa backend | — |
+| P-10 | Ide & naskah | Pengguna | Formulir Ide (topik, arahan, bahasa, target durasi) dan daftar Ide dengan status, Tulis naskah / Ubah / Hapus | FR-032 |
+| P-11 | Cek naskah | Pengguna | Editor judul dan adegan (narasi, visual), tanda cek fakta, kartu Keputusan (Setujui, Tolak, Buka lagi, Salin narasi, Tulis ulang), daftar semua naskah | FR-032 |
 
 Setiap FR di 02-requirements.md punya minimal satu halaman. FR-005, FR-006, FR-009, FR-010, FR-011 berjalan otomatis di latar belakang; hasilnya tampil di P-04 dan progresnya di P-06.
 
@@ -69,8 +69,8 @@ Setiap FR di 02-requirements.md punya minimal satu halaman. FR-005, FR-006, FR-0
 ### P-01 Ringkasan
 - **Tujuan:** melihat posisi semua konten dan apa yang perlu dikerjakan sekarang.
 - **Elemen:**
-  - Header: filter sumber **Semua / Faceless / Klip** (mengubah semua panel), **Jeda antrean** (`settings.queue_paused`), **+ Buat konten** (Dari stream → P-02; Dari ide → P-10, Segera hadir).
-  - 4 angka: Terbit minggu ini (Unggahan `uploaded` sejak Senin, dari `GET /uploads`), Menunggu review (Kandidat Klip), Job gagal, Kuota ("Belum ada data" sampai ada sumber data kuota).
+  - Header: filter sumber **Semua / Faceless / Klip** (mengubah semua panel), **Jeda antrean** (`settings.queue_paused`), **+ Buat konten** (Dari stream → P-02; Dari ide → P-10).
+  - 4 angka: Terbit minggu ini (Unggahan `uploaded` sejak Senin, dari `GET /uploads`), Menunggu review (Kandidat Klip + Naskah `review`), Job gagal, Kuota ("Belum ada data" sampai ada sumber data kuota).
   - Papan tahap per kolom (`<section>` berlabel): Bahan (stream diproses), Review (stream dengan kandidat), Render, Terjadwal (Unggahan `pending`/`uploading`), Terbit (Unggahan `uploaded` + tautan postingan). Klip dikelompokkan per stream.
   - Panel antrean ringkas (sama dengan baris P-06) dan Kalender publish.
   - Token & kuota serta Performa: kondisi kosong jujur, tanpa angka contoh.
@@ -194,7 +194,7 @@ Sub-navigasi kiri; bagian khusus satu sumber diberi titik warna + teks. Setiap f
 | Umum (`umum`) | Folder output, mode unggah (manual), Job berat paralel, Jeda/Lanjutkan antrean | FR-021 |
 | AI & 9Router (`ai`) | API key transkripsi & LLM (termasking, Tes koneksi, Hapus), penyedia, endpoint, model per tugas, konfirmasi pemakaian > N menit, batas audio per Job, tautan harga | FR-021, FR-022 |
 | Klip dari stream (`klip`) | Bobot Audio/Chat/LLM (badge total), ambang skor, Skor LLM minimum, Jeda Chat, mode transkripsi, Klip N detik terakhir, segmen & blok live, kata reaksi chat, chat live Kick (eksperimental) | FR-021, FR-010 |
-| Video faceless (`faceless`) | Segera hadir; hanya jika `VITE_FACELESS` bukan `off` | — |
+| Video faceless (`faceless`) | Tautan ke pilihan model dan ke P-10, serta keterangan bahwa pengaturan suara dan gaya visual belum ada; hanya jika `VITE_FACELESS` bukan `off` | FR-032 |
 | Subtitle & caption (`subtitle`) | Gaya Subtitle (tersimpan langsung, tidak lewat bar simpan), template caption & URL halaman upload per platform | FR-017, FR-027, FR-025 |
 | Sistem (`sistem`) | Hasil `system/health`, Perbarui yt-dlp, cookies YouTube, folder kerja, backup | FR-021 |
 | Akun Unggah (`accounts`) | Status per platform (Belum dikonfigurasi / Belum terhubung / Terhubung / Bermasalah: hubungkan ulang), Hubungkan / Tambah akun, lalu per akun Hubungkan ulang / Jadikan bawaan / Putuskan, pilih Halaman Facebook atau akun Instagram, catatan bila Klip dikirim sebagai draf | FR-019 |
@@ -206,8 +206,11 @@ Sub-navigasi kiri; bagian khusus satu sumber diberi titik warna + teks. Setiap f
 - Aksi per baris: Batalkan / Coba lagi / Konfirmasi pemakaian (dialog berisi durasi audio, perkiraan jendela LLM, pilihan "proses semua" atau "rentang tertentu").
 - State kosong: "Tidak ada Job berjalan."
 
-### P-10 Ide & naskah, P-11 Cek naskah (Segera hadir)
-Kerangka tata letak faceless tanpa data dan tanpa kontrol yang belum bisa bekerja: header dengan badge Faceless + "Segera hadir", isi yang menjelaskan alur (P-10) atau tabel adegan kosong + aturan "Setujui baru aktif setelah semua tanda cek fakta selesai" (P-11), dan tautan "Buat klip dari stream". Disembunyikan bersama menu sidebar-nya dengan `VITE_FACELESS=off`. Backend faceless belum ada.
+### P-10 Ide & naskah, P-11 Cek naskah (FR-032, K-98)
+- **P-10:** formulir "Ide baru" di kiri, "Daftar ide" di kanan. Ide yang belum ditulis punya tombol Tulis naskah; yang lain membuka P-11. Selama AI menulis, baris menampilkan "AI sedang menulis naskah" dan daftar dimuat ulang tiap 3 detik. Kegagalan terakhir tetap tampil di barisnya.
+- **P-11:** `?id=` memilih Naskah; tanpa itu dibuka Naskah pertama yang perlu dicek. Setujui nonaktif selama ada tanda cek fakta atau narasi kosong. Keputusan menyimpan edit lebih dulu, dan edit yang belum disimpan ikut disimpan saat pindah halaman. Tulis ulang selalu minta konfirmasi. Naskah yang sudah diputuskan hanya bisa dibaca sampai dibuka lagi.
+- **Di tempat lain:** badge "Cek naskah" di sidebar = jumlah Naskah `review`. Papan Ringkasan memuat Ide di Bahan, Naskah `review` di Review, dan Naskah `approved` di Render dengan keterangan "produksi belum tersedia".
+- Kedua halaman menampilkan bahwa suara, gambar, dan render belum tersedia. Disembunyikan bersama menunya dengan `VITE_FACELESS=off`.
 
 ### P-09 Penjelajah File (ringkas)
 - Breadcrumb path, daftar folder + file video (ikon, nama, ukuran, tanggal).
@@ -308,6 +311,7 @@ Keputusan yang diambil saat implementasi karena spesifikasi belum merinci; nomor
 - **K-95** (disetujui pemilik 2026-12-12) P-07 menampilkan pesan tersendiri untuk `error=no_permission`, `api_disabled`, dan `no_yt_channel`. P-08 menawarkan Private (default), Tidak publik, dan Publik untuk YouTube; teks paksa private kini hanya untuk TikTok yang belum diaudit. "Diposting sebagai private oleh platform." hanya tampil bila platform yang memaksa _(kode: `TabAkunUnggah.tsx`, `UploadDialog.tsx`)_
 - **K-96** (disetujui pemilik 2026-12-12) P-07 menampilkan daftar akun di tiap platform: label "Bawaan" hanya bila akunnya lebih dari satu, tombol "Tambah akun", "Jadikan bawaan", "Putuskan". P-08 mode Otomatis: satu akun tampil sebagai teks "Akun: {nama}", lebih dari satu menjadi pilihan yang awalnya akun bawaan; pilihan tetap tampil bila akun terpilih bermasalah supaya bisa diganti. Nama akun ikut tampil di progres, hasil, dan kartu gagal. Label status Unggahan di daftar Klip ikut berubah saat Unggahan selesai; Unggahan `auto` yang antre berlabel "Antre diunggah", bukan "Menunggu ditandai" _(kode: `TabAkunUnggah.tsx`, `UploadDialog.tsx`, `PilihKlipView.tsx`, `api/events.ts`)_
 - **K-97** (disetujui pemilik 2026-12-13) Draf TikTok di UI. P-08 mode Otomatis menampilkan penjelasan draf, tanpa pilihan visibilitas. Setelah terkirim, kartu "Menunggu ditandai" menyebut akunnya dan memuat caption siap salin serta "Tandai sudah diposting", tanpa tombol unduh dan halaman upload karena videonya sudah ada di TikTok. P-07 memberi catatan draf di tiap akun TikTok _(kode: `UploadDialog.tsx`, `TabAkunUnggah.tsx`)_
+- **K-98** (disetujui pemilik 2026-12-13) P-10 dan P-11 menggantikan kerangka "Segera hadir" dari keputusan #85. Rincian di 02-requirements.md K-98.
 
 ## Asumsi & Pertanyaan Terbuka
 - Tema terang saja sejak versi 1.10 (keputusan #85); tema gelap tidak dipertahankan.
@@ -320,6 +324,7 @@ Keputusan yang diambil saat implementasi karena spesifikasi belum merinci; nomor
 ## Riwayat Perubahan
 | Versi | Tanggal | Perubahan |
 |---|---|---|
+| 1.16 | 2026-12-13 | P-10 dan P-11 berfungsi dengan data sungguhan, label Segera hadir dihapus (keputusan #98, K-98) |
 | 1.15 | 2026-12-13 | Draf TikTok di P-07 dan P-08 menggantikan teks paksa private (keputusan #97, K-97) |
 | 1.14 | 2026-12-12 | Daftar akun per platform di P-07 dan pilihan akun di P-08 (keputusan #96, K-96) |
 | 1.13 | 2026-12-12 | Pesan koneksi akun baru dan visibilitas YouTube (keputusan #95, K-95) |

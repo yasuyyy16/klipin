@@ -1,5 +1,5 @@
 # Rencana Pengujian: Klipin
-> Versi 1.10 · 2026-12-13 · Status: Draf · Dokumen terkait: 02-requirements.md, 03-user-flow.md, 04-arsitektur.md, 05-database.md, 06-api.md, 07-integrasi.md, 08-ui-ux.md
+> Versi 1.11 · 2026-12-13 · Status: Draf · Dokumen terkait: 02-requirements.md, 03-user-flow.md, 04-arsitektur.md, 05-database.md, 06-api.md, 07-integrasi.md, 08-ui-ux.md
 
 ## 1. Strategi
 | Level | Yang diuji | Alat | Alasan |
@@ -97,6 +97,10 @@ Minimal satu kasus sukses + satu kasus gagal per FR prioritas Must; FR Should/Co
 | TC-083 | FR-020 | Pilih akun saat mengunggah | `upload_account_id` akun kedua; tanpa pilihan; akun platform lain | Diunggah ke akun terpilih; ke akun bawaan; 400 |
 | TC-084 | FR-020 | Coba lagi ke akun semula | Unggahan akun kedua gagal → retry; lalu akun diputus → retry | Retry ke akun kedua; 409 `AUTO_NOT_AVAILABLE` |
 | TC-085 | FR-020 | Draf TikTok | Aplikasi belum diaudit, kirim `auto`; ulangi dengan `publish_id` yang sudah `SEND_TO_USER_INBOX` | Unggahan `manual` `pending` dengan `draft_sent`, bisa ditandai diposting; draf tidak dikirim dua kali |
+| TC-086 | FR-032 | Alur Naskah (API) | Simpan Ide, tulis, setujui dengan dan tanpa tanda cek fakta selesai, tolak, buka lagi, tulis ulang dengan catatan | Status sesuai 03-user-flow.md §4.5; transisi lain 409 (`tests/integration/test_api_scripts.py`) |
+| TC-087 | FR-032 | LLM gagal atau server mati saat menulis | 503, 429, 401, timeout, balasan rusak, API key kosong, kunci `writing_since` basi | Pesan menurut sebabnya, Naskah lama utuh, sebab asli hanya di log, bisa ditulis lagi |
+| TC-088 | FR-032 | Adapter `write_script` | Tiga penyedia dengan respons sah, rusak, 401, 503 | Satu hasil yang sama; coba ulang 1 kali kecuali 401 (`tests/contract/test_script_writers.py`) |
+| TC-089 | FR-032 | P-10 dan P-11 (E2E) | Ide sampai disetujui, gagal 503, edit belum disimpan lalu pindah halaman, daftar gagal dimuat | Semua kondisi tampil dan bisa dilanjutkan (`frontend/e2e/faceless_naskah.spec.ts`) |
 
 ## 3. Uji Hak Akses & Keamanan Lokal
 Klipin hanya punya satu peran (Pengguna), jadi uji antar-peran tidak berlaku. Pengujian difokuskan pada perlindungan API lokal (ADR-009) dan penanganan rahasia.
@@ -203,6 +207,7 @@ Keputusan yang diambil saat implementasi karena spesifikasi belum merinci; nomor
 ## Riwayat Perubahan
 | Versi | Tanggal | Perubahan |
 |---|---|---|
+| 1.11 | 2026-12-13 | TC-086 sampai TC-089 untuk Naskah faceless (keputusan #98, K-98) |
 | 1.10 | 2026-12-13 | TC-085 untuk draf TikTok (keputusan #97, K-97) |
 | 1.9 | 2026-12-12 | TC-082 sampai TC-084 untuk beberapa Akun Unggah per platform (keputusan #96, K-96) |
 | 1.8 | 2026-12-12 | Platform hanya Windows (keputusan #89): NFR-007 dan kriteria `klipin doctor`; kriteria §6 dicentang, Checkpoint 4 lulus |

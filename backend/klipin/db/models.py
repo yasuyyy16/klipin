@@ -317,6 +317,24 @@ class SavedLayoutLayer(Base):
     loop: Mapped[int] = flag()
 
 
+class Script(Base):
+    """Naskah faceless (keputusan #98); status `idea` = baru topik, belum punya adegan."""
+
+    __tablename__ = "scripts"
+    id: Mapped[int] = pk()
+    topic: Mapped[str] = mapped_column(Text, nullable=False)
+    notes: Mapped[str] = mapped_column(Text, nullable=False, server_default=text("''"))
+    language: Mapped[str] = mapped_column(Text, nullable=False, server_default=text("'id'"))
+    target_seconds: Mapped[int] = mapped_column(Integer, nullable=False, server_default=text("60"))
+    status: Mapped[str] = mapped_column(Text, nullable=False, server_default=text("'idea'"))
+    title: Mapped[str] = mapped_column(Text, nullable=False, server_default=text("''"))
+    scenes: Mapped[Any] = mapped_column(JsonText, nullable=False, server_default=text("'[]'"))
+    writing_since: Mapped[str | None] = mapped_column(Text)
+    last_error: Mapped[str | None] = mapped_column(Text)
+    created_at: Mapped[str] = created()
+    updated_at: Mapped[str] = updated()
+
+
 class UploadAccount(Base):
     __tablename__ = "upload_accounts"
     __table_args__ = (

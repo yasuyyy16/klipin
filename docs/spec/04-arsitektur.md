@@ -1,5 +1,5 @@
 # Arsitektur Sistem: Klipin
-> Versi 1.19 · 2026-12-13 · Status: Draf · Dokumen terkait: 01-prd.md, 02-requirements.md, 03-user-flow.md, 07-integrasi.md
+> Versi 1.20 · 2026-12-13 · Status: Draf · Dokumen terkait: 01-prd.md, 02-requirements.md, 03-user-flow.md, 07-integrasi.md
 
 ## 1. Gambaran Umum
 Klipin adalah **monolith lokal** dengan dua proses Python yang berbagi satu database SQLite dan satu folder kerja:
@@ -42,7 +42,7 @@ flowchart LR
 | Analis Layout | Sampling frame, deteksi wajah, pengelompokan posisi, saran Preset Layout, jalur crop (IRL/podcast) | OpenCV, MediaPipe Face Detection, NumPy |
 | Analis Highlight | Sinyal Audio (loudness), Sinyal Chat, pra-seleksi, panggilan LLM, gabung skor, buat Kandidat Klip | NumPy, FFmpeg `ebur128`/`astats`, adapter LLM |
 | Adapter Transkripsi | Antarmuka `Transcriber.transcribe(audio_chunk) -> words, segments, language, speakers`; implementasi per penyedia | Python `Protocol` + `httpx`; penyedia dipilih di 07-integrasi.md |
-| Adapter LLM | Antarmuka `HighlightJudge.score(window)` dan `Translator.translate(lines)`; validasi JSON | Python `Protocol` + SDK penyedia + Pydantic |
+| Adapter LLM | Antarmuka `HighlightJudge.score(window)` `Translator.translate(lines)`, `CaptionWriter.write(inp)`, dan `ScriptWriter.write(inp)` (K-98); validasi JSON | Python `Protocol` + SDK penyedia + Pydantic |
 | Perender | Bangun filtergraph FFmpeg per Preset Layout, buat file ASS dari subtitle Klip, render MP4 1080×1920 + .srt | FFmpeg (libx264, libass), pysubs2 |
 | Pengunggah | Antarmuka `Publisher` per Platform Tujuan: `limits()` (durasi/ukuran/caption/visibilitas yang diizinkan), `start_oauth()`/`finish_oauth()`, `publish(clip, upload)` (unggah + tunggu status publikasi), `revoke()`. Implementasi: `YouTubePublisher`, `TikTokPublisher`, `InstagramPublisher`, `FacebookPublisher` (07-integrasi.md) | `httpx` (semua platform, tanpa pustaka klien resmi) |
 | Paket Unggah | Menyusun Paket Unggah manual: path MP4/.srt, caption + hashtag + template, tautan halaman upload resmi platform | Modul `publishing/manual.py` (tanpa jaringan) |
@@ -369,6 +369,7 @@ Keputusan yang diambil saat implementasi karena spesifikasi belum merinci; nomor
 ## Riwayat Perubahan
 | Versi | Tanggal | Perubahan |
 |---|---|---|
+| 1.20 | 2026-12-13 | Antarmuka `ScriptWriter` di Adapter LLM dan modul `scripts.py` (keputusan #98, K-98) |
 | 1.19 | 2026-12-13 | Arti baru `TIKTOK_APP_AUDITED`: `false` mengirim draf (keputusan #97, K-97) |
 | 1.18 | 2026-12-12 | Adapter YouTube memakai `httpx` langsung; YouTube tidak lagi mengunci video project yang belum diaudit ke private sejak 2026-11-02 (keputusan #95) |
 | 1.17 | 2026-12-12 | Env `TIKTOK_APP_AUDITED` (keputusan #92) |

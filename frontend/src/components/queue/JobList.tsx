@@ -84,7 +84,7 @@ function JobRow({ job, now, compact, busy, onCancel, onRetry, onConfirm }: {
       <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-2">
         <div className="flex min-w-0 flex-[1_1_220px] flex-col gap-1">
           <span className="flex min-w-0 items-center gap-1.5 text-[13px] font-medium">
-            {/* semua Job saat ini berasal dari Klip; faceless belum punya backend */}
+            {/* semua Job saat ini berasal dari Klip; naskah faceless tidak memakai Job */}
             <SourceDot source="klip" />
             <span className="truncate">{type} · {target}</span>
           </span>

@@ -46,7 +46,7 @@ def test_patch_saves_and_returns_full_settings(api):
     resp = api.patch("/api/v1/settings", json={
         "chat_delay_ms": 12000, "max_heavy_jobs": 2, "chat_reaction_words": [" wkwk ", "gg"],
         "llm_models": {"judge_highlight": "model-a", "translate_lines": None,
-                       "write_captions": None},
+                       "write_captions": None, "write_script": None},
         "default_subtitle_style": "Sederhana", "kick_live_chat_enabled": True,
     })
     assert resp.status_code == 200

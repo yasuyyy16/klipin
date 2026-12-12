@@ -35,6 +35,7 @@ class LlmModels(BaseModel):
     judge_highlight: str | None
     translate_lines: str | None
     write_captions: str | None
+    write_script: str | None
 
 
 class SettingsPatchRequest(BaseModel):

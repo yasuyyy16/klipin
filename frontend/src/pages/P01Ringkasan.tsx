@@ -1,5 +1,6 @@
 import { useState, type ReactNode } from "react";
 import { JOB_TYPE_LABEL, useActiveJobs, useJobs } from "@/api/jobs";
+import { useScripts, type Script } from "@/api/scripts";
 import { useStreams, type Stream } from "@/api/streams";
 import { PLATFORM_FULL_LABEL, useAllUploads, type UploadListItem } from "@/api/uploads";
 import { QueuePauseButton } from "@/components/queue/QueuePauseButton";
@@ -30,7 +31,7 @@ function Kpi({ label, value, sub }: { label: string; value: ReactNode; sub: stri
 /** Nilai yang belum punya sumber data: teks jujur, bukan angka (R-17). */
 const NoData = () => <span className="font-sans text-base font-medium text-muted-foreground">Belum ada data</span>;
 
-type PipeCard = { key: string; title: string; meta: string; href: string; cta?: string; external?: boolean };
+type PipeCard = { key: string; title: string; meta: string; href: string; cta?: string; external?: boolean; source?: Source };
 
 /** Senin 00.00 minggu berjalan (waktu lokal). */
 function weekStart(now = new Date()) {
@@ -74,7 +75,7 @@ function Column({ name, hint, cards, empty, total }: {
           <span className="line-clamp-2 text-[13px] font-medium">{c.title}</span>
           <span className="text-xs text-muted-foreground">{c.meta}</span>
           <div className="flex items-center justify-between gap-1.5">
-            <SourceBadge source="klip" />
+            <SourceBadge source={c.source ?? "klip"} />
             {c.cta && (
               <a
                 href={c.href}
@@ -90,6 +91,13 @@ function Column({ name, hint, cards, empty, total }: {
     </section>
   );
 }
+
+const PIPE_FACELESS_MAX = 6;
+const scriptCards = (scripts: Script[], status: Script["status"], meta: (s: Script) => string, cta: string) =>
+  scripts.filter((s) => s.status === status).map((s): PipeCard => ({
+    key: `s${s.id}`, title: s.title || s.topic, meta: s.writing ? "AI sedang menulis naskah" : meta(s),
+    href: status === "idea" ? "#/ide" : `#/naskah?id=${s.id}`, cta, source: "faceless",
+  }));
 
 function pipeline(streams: Stream[], running: Map<number, string>) {
   const bahan: PipeCard[] = [];
@@ -144,6 +152,11 @@ export default function P01Ringkasan() {
   const since = weekStart();
   const publishedThisWeek = published.filter((u) => u.uploaded_at && Date.parse(u.uploaded_at) >= since).length;
   const facelessOnly = filter === "faceless";
+  const scriptsQuery = useScripts();
+  const scripts = FACELESS_ENABLED && filter !== "klip" ? scriptsQuery.data?.items ?? [] : [];
+  const ideas = scriptCards(scripts, "idea", () => "Ide belum ditulis jadi naskah", "Buka");
+  const scriptsToReview = scriptCards(scripts, "review", (s) => `Naskah ${s.scenes.length} adegan perlu dicek`, "Cek");
+  const scriptsApproved = scriptCards(scripts, "approved", () => "Naskah disetujui, produksi belum tersedia", "Buka");
 
   const streams = streamsQuery.data?.items ?? [];
   const running = new Map<number, string>();
@@ -152,7 +165,7 @@ export default function P01Ringkasan() {
       running.set(j.source_stream_id, `${JOB_TYPE_LABEL[j.job_type] ?? j.job_type} ${j.progress_pct}%`);
     }
   }
-  const pipe = pipeline(streams, running);
+  const pipe = facelessOnly ? { bahan: [], review: [], render: [] } : pipeline(streams, running);
   const candidates = streams.reduce((n, s) => n + (s.clip_counts.candidate ?? 0), 0);
   const failedTotal = failedQuery.data?.total;
   const queueJobs = [
@@ -192,8 +205,8 @@ export default function P01Ringkasan() {
             <a href="#/ide" className="flex items-start gap-3 rounded-card border border-border bg-card p-4 hover:bg-secondary">
               <SourceBadge source="faceless" />
               <span className="flex flex-col gap-0.5">
-                <span className="font-semibold">Dari ide <Badge className="ml-1">Segera hadir</Badge></span>
-                <span className="text-[13px] text-muted-foreground">Tulis topik, AI membuat naskah, suara, dan animasi.</span>
+                <span className="font-semibold">Dari ide</span>
+                <span className="text-[13px] text-muted-foreground">Tulis topik, AI membuat naskah per adegan. Videonya belum dibuat di Klipin.</span>
               </span>
             </a>
           )}
@@ -214,21 +227,34 @@ export default function P01Ringkasan() {
         </div>
       )}
 
+      {scriptsQuery.isError && filter !== "klip" && (
+        <div role="alert" className="flex flex-wrap items-center gap-3 rounded-input border border-danger-bg bg-danger-bg px-4 py-3 text-[13px] text-danger-fg">
+          <p>Naskah faceless gagal dimuat, jadi belum ikut dihitung.</p>
+          <Button variant="outline" onClick={() => scriptsQuery.refetch()}>Coba lagi</Button>
+        </div>
+      )}
+
       <section aria-label="Angka utama" className="grid grid-cols-[repeat(auto-fit,minmax(200px,1fr))] gap-4">
         <Kpi
           label="Terbit minggu ini"
           value={facelessOnly || uploadsQuery.isError ? <NoData /> : uploadsQuery.isLoading ? "…" : publishedThisWeek}
-          sub={facelessOnly ? "Faceless segera hadir." : uploadsQuery.isError ? "Riwayat unggahan gagal dimuat." : "klip ditandai terposting sejak Senin"}
+          sub={facelessOnly ? "Video faceless belum bisa diproduksi." : uploadsQuery.isError ? "Riwayat unggahan gagal dimuat." : "klip ditandai terposting sejak Senin"}
         />
         <Kpi
           label="Menunggu review"
-          value={facelessOnly ? <NoData /> : streamsQuery.isLoading ? "…" : candidates}
-          sub={facelessOnly ? "Naskah faceless segera hadir." : "kandidat klip belum dipilih"}
+          value={facelessOnly
+            ? (scriptsQuery.isLoading ? "…" : scriptsToReview.length)
+            : streamsQuery.isLoading ? "…" : candidates + scriptsToReview.length}
+          sub={facelessOnly
+            ? "naskah perlu dicek"
+            : scriptsToReview.length > 0
+              ? `${candidates} kandidat klip, ${scriptsToReview.length} naskah`
+              : "kandidat klip belum dipilih"}
         />
         <Kpi
           label="Job gagal"
           value={facelessOnly ? <NoData /> : failedTotal ?? "…"}
-          sub={facelessOnly ? "Faceless belum punya antrean." : "lihat di Antrean & render"}
+          sub={facelessOnly ? "Naskah ditulis tanpa antrean." : "lihat di Antrean & render"}
         />
         <Kpi label="Kuota terpakai" value={<NoData />} sub="Pemakaian token belum dicatat." />
       </section>
@@ -239,33 +265,47 @@ export default function P01Ringkasan() {
             <CardTitle id="pipeline-title">Pipeline konten</CardTitle>
             <CardDescription>Klip dikelompokkan per stream. Faceless dan klip melewati tahap yang sama.</CardDescription>
           </div>
-          <a href="#/review" className={buttonVariants({ variant: "outline" })}>Buka antrean review</a>
+          <a href={facelessOnly ? "#/naskah" : "#/review"} className={buttonVariants({ variant: "outline" })}>
+            {facelessOnly ? "Buka Cek naskah" : "Buka antrean review"}
+          </a>
         </div>
-        {facelessOnly ? (
-          <p className="rounded-input border border-dashed border-border px-4 py-5 text-[13px] text-text-2">
-            Konten faceless segera hadir. Pilih Klip atau Semua untuk melihat pipeline klip dari stream.
-          </p>
-        ) : (
-          <div className="grid grid-cols-[repeat(auto-fit,minmax(190px,1fr))] gap-3">
-            <Column name="Bahan" hint="Diunduh, ditranskripsi, dan dinilai." cards={pipe.bahan} empty="Tidak ada stream yang sedang diproses." />
-            <Column name="Review" hint="Menunggu kamu pilih." cards={pipe.review} empty="Tidak ada kandidat yang menunggu." />
-            <Column name="Render" hint="Disetujui, siap atau sedang dirender." cards={pipe.render} empty="Belum ada klip yang disetujui." />
-            <Column
-              name="Terjadwal"
-              hint="Paket unggah siap, menunggu diposting."
-              cards={scheduled.slice(0, 6).map(uploadCard)}
-              total={scheduled.length}
-              empty="Belum ada paket unggah yang menunggu."
-            />
-            <Column
-              name="Terbit"
-              hint="Ditandai terposting di platform."
-              cards={published.slice(0, 6).map(uploadCard)}
-              total={published.length}
-              empty="Belum ada klip yang ditandai terposting."
-            />
-          </div>
-        )}
+        <div className="grid grid-cols-[repeat(auto-fit,minmax(190px,1fr))] gap-3">
+          <Column
+            name="Bahan"
+            hint="Stream sedang diproses dan ide yang belum ditulis."
+            cards={[...pipe.bahan, ...ideas.slice(0, PIPE_FACELESS_MAX)]}
+            total={pipe.bahan.length + ideas.length}
+            empty={facelessOnly ? "Belum ada ide yang menunggu ditulis." : "Tidak ada stream yang sedang diproses."}
+          />
+          <Column
+            name="Review"
+            hint="Menunggu keputusanmu."
+            cards={[...pipe.review, ...scriptsToReview.slice(0, PIPE_FACELESS_MAX)]}
+            total={pipe.review.length + scriptsToReview.length}
+            empty={facelessOnly ? "Tidak ada naskah yang perlu dicek." : "Tidak ada kandidat yang menunggu."}
+          />
+          <Column
+            name="Render"
+            hint="Sudah disetujui."
+            cards={[...pipe.render, ...scriptsApproved.slice(0, PIPE_FACELESS_MAX)]}
+            total={pipe.render.length + scriptsApproved.length}
+            empty={facelessOnly ? "Belum ada naskah yang disetujui." : "Belum ada klip yang disetujui."}
+          />
+          <Column
+            name="Terjadwal"
+            hint="Paket unggah siap, menunggu diposting."
+            cards={facelessOnly ? [] : scheduled.slice(0, 6).map(uploadCard)}
+            total={facelessOnly ? 0 : scheduled.length}
+            empty={facelessOnly ? "Video faceless belum bisa diproduksi." : "Belum ada paket unggah yang menunggu."}
+          />
+          <Column
+            name="Terbit"
+            hint="Ditandai terposting di platform."
+            cards={facelessOnly ? [] : published.slice(0, 6).map(uploadCard)}
+            total={facelessOnly ? 0 : published.length}
+            empty={facelessOnly ? "Video faceless belum bisa diproduksi." : "Belum ada klip yang ditandai terposting."}
+          />
+        </div>
       </Card>
 
       <div className="grid grid-cols-[repeat(auto-fit,minmax(min(380px,100%),1fr))] gap-4">
@@ -276,7 +316,7 @@ export default function P01Ringkasan() {
           </div>
           {activeQuery.isError && <p role="alert" className="text-[13px] text-destructive">Antrean gagal dimuat.</p>}
           {facelessOnly ? (
-            <p className="border-t border-border py-5 text-[13px] text-muted-foreground">Faceless belum punya Job.</p>
+            <p className="border-t border-border py-5 text-[13px] text-muted-foreground">Naskah faceless ditulis langsung, tidak lewat antrean.</p>
           ) : queueJobs.length === 0 && activeQuery.data ? (
             <p className="border-t border-border py-5 text-[13px] text-muted-foreground">
               Antrean kosong dan tidak ada Job gagal.

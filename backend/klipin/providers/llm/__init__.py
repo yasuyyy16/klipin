@@ -17,6 +17,8 @@ from klipin.providers.llm.base import (
     MSG_CAPTION_NO_MODEL,
     MSG_NO_KEY,
     MSG_NO_MODEL,
+    MSG_SCRIPT_NO_KEY,
+    MSG_SCRIPT_NO_MODEL,
     MSG_TRANSLATE_NO_KEY,
     MSG_TRANSLATE_NO_MODEL,
     CaptionInput,
@@ -29,6 +31,12 @@ from klipin.providers.llm.base import (
     JudgeUnavailable,
     PlatformCaptionDraft,
     PlatformLimit,
+    SceneDraft,
+    ScriptDraft,
+    ScriptInput,
+    ScriptWriter,
+    ScriptWriterError,
+    ScriptWriterUnavailable,
     TranslateInput,
     TranslateLineInput,
     TranslationError,
@@ -36,7 +44,12 @@ from klipin.providers.llm.base import (
     TranslatorUnavailable,
     WindowInput,
 )
-from klipin.providers.llm.fake import FakeCaptionWriter, FakeJudge, FakeTranslator
+from klipin.providers.llm.fake import (
+    FakeCaptionWriter,
+    FakeJudge,
+    FakeScriptWriter,
+    FakeTranslator,
+)
 
 __all__ = [
     "CaptionInput",
@@ -45,6 +58,7 @@ __all__ = [
     "CaptionWriterUnavailable",
     "FakeCaptionWriter",
     "FakeJudge",
+    "FakeScriptWriter",
     "FakeTranslator",
     "HighlightJudge",
     "JudgeResult",
@@ -52,6 +66,12 @@ __all__ = [
     "Judgement",
     "PlatformCaptionDraft",
     "PlatformLimit",
+    "SceneDraft",
+    "ScriptDraft",
+    "ScriptInput",
+    "ScriptWriter",
+    "ScriptWriterError",
+    "ScriptWriterUnavailable",
     "TranslateInput",
     "TranslateLineInput",
     "TranslationError",
@@ -60,6 +80,7 @@ __all__ = [
     "WindowInput",
     "get_caption_writer",
     "get_judge",
+    "get_script_writer",
     "get_translator",
     "judge_all",
 ]
@@ -159,6 +180,34 @@ def get_caption_writer(engine: Engine) -> CaptionWriter:
             raise CaptionWriterUnavailable(MSG_NO_BASE_URL)
         return OpenAICompatCaptionWriter(key, model, base_url)
     raise CaptionWriterUnavailable(f"Penyedia LLM {provider} belum tersedia di versi ini.")
+
+
+def get_script_writer(engine: Engine) -> ScriptWriter:
+    """Pilih adapter penulis naskah dari `llm_provider` dan `llm_models.write_script`."""
+    key = secrets.get_secret(SECRET)
+    if not key:
+        raise ScriptWriterUnavailable(MSG_SCRIPT_NO_KEY)
+    if get_config().klipin_providers == "fake":
+        return FakeScriptWriter()
+    provider, models, base_url = _resolve_llm_config(engine)
+    model = models.get("write_script")
+    if not model:
+        raise ScriptWriterUnavailable(MSG_SCRIPT_NO_MODEL)
+    if provider == "anthropic":
+        from klipin.providers.llm.anthropic_script import AnthropicScriptWriter
+
+        return AnthropicScriptWriter(key, model)
+    if provider == "gemini":
+        from klipin.providers.llm.gemini import GeminiScriptWriter
+
+        return GeminiScriptWriter(key, model)
+    if provider == "openai_compat":
+        from klipin.providers.llm.openai_compat import OpenAICompatScriptWriter
+
+        if not base_url:
+            raise ScriptWriterUnavailable(MSG_NO_BASE_URL)
+        return OpenAICompatScriptWriter(key, model, base_url)
+    raise ScriptWriterUnavailable(f"Penyedia LLM {provider} belum tersedia di versi ini.")
 
 
 def judge_all(judge: HighlightJudge, windows: Sequence[WindowInput], *,

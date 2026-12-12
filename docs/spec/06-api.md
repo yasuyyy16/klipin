@@ -1,5 +1,5 @@
 # Spesifikasi API: Klipin
-> Versi 1.20 · 2026-12-13 · Status: Draf · Dokumen terkait: 02-requirements.md, 03-user-flow.md, 04-arsitektur.md, 05-database.md, 07-integrasi.md
+> Versi 1.21 · 2026-12-13 · Status: Draf · Dokumen terkait: 02-requirements.md, 03-user-flow.md, 04-arsitektur.md, 05-database.md, 07-integrasi.md
 
 API ini hanya dipakai oleh Web UI Klipin sendiri (React SPA) di komputer yang sama. API tidak dirancang untuk publik.
 
@@ -82,6 +82,10 @@ Semua dipakai peran **Pengguna**.
 | PATCH | `/saved-layouts/{id}` | Ganti nama / timpa dari Klip | FR-030 |
 | DELETE | `/saved-layouts/{id}` | Hapus Layout Tersimpan | FR-030 |
 | POST | `/clips/{id}/apply-layout` | Terapkan Layout Tersimpan ke Klip (+ opsi semua Klip stream) | FR-030 |
+| GET, POST | `/scripts` | Daftar Naskah faceless / simpan Ide | FR-032 |
+| PATCH, DELETE | `/scripts/{id}` | Ubah / hapus Naskah | FR-032 |
+| POST | `/scripts/{id}/write` | LLM menulis atau menulis ulang Naskah | FR-032 |
+| POST | `/scripts/{id}/approve`, `/reject`, `/reopen` | Keputusan Naskah | FR-032 |
 | GET | `/subtitle-styles` | Daftar Gaya Subtitle | FR-017 |
 | POST | `/subtitle-styles` | Buat/gandakan Gaya Subtitle | FR-017 |
 | PATCH | `/subtitle-styles/{id}` | Ubah Gaya Subtitle (non-bawaan) | FR-017 |
@@ -379,7 +383,7 @@ Untuk `language = id` (`mode = sentence`), `words` kosong dan setiap baris punya
   "live_segment_seconds": 10, "live_block_minutes": 5, "live_last_n_default_s": 60,
   "max_heavy_jobs": 1, "confirm_usage_over_min": 30, "max_audio_minutes_per_job": 600,
   "transcriber_provider": "deepgram", "llm_provider": "anthropic",
-  "llm_models": { "judge_highlight": null, "translate_lines": null, "write_captions": null },
+  "llm_models": { "judge_highlight": null, "translate_lines": null, "write_captions": null, "write_script": null },
   "kick_live_chat_enabled": false, "queue_paused": false,
   "upload_default_mode": "manual", "upload_platforms_enabled": ["youtube", "tiktok", "instagram", "facebook"],
   "caption_templates": { "youtube": "", "tiktok": "", "instagram": "", "facebook": "" },
@@ -548,6 +552,16 @@ Untuk `language = id` (`mode = sentence`), `words` kosong dan setiap baris punya
 - `POST /api/v1/clips/{id}/apply-layout` body `{ "saved_layout_id", "apply_to_stream_clips": false }` → `{ "clip": rincian Klip, "affected_clip_ids": [56, 58], "warnings": ["2 lapisan di luar durasi klip tidak dipasang."] }`. Disimpan atomik untuk semua Klip. Mengganti preset; override Region Cam (layout tanpa region → override dihapus); lapisan; teks; `source_volume_pct`; `subtitle_style_id` (bila layout punya); serta posisi & aktif subtitle di `subtitle_overrides` (kunci `words`/`line_breaks_after_word_ids` tetap). Juga `aspect_ratio` & `frame_crop` (F-21): crop dipasang ulang lewat aturan pas 16:9 bila ukuran video sumber Klip tujuan diketahui, disimpan apa adanya bila tidak; Klip yang video sumbernya sudah dihapus tidak diubah rasionya dan respons memuat peringatan "Rasio & area tampil tidak diterapkan ke {n} klip karena video sumbernya sudah dihapus." Lapisan & teks dipasang relatif awal hasil Klip; yang mulai di/sesudah durasi hasil dibuang, yang melewatinya dipotong, sisa < 100 ms dibuang; intro/outro dan lapisan `duration_ms = null` tidak dipotong. `apply_to_stream_clips` → juga Klip lain di stream yang sama berstatus `candidate`/`approved` (`affected_clip_ids`). Klip yang dibuka `rendering` → `409 INVALID_STATE`; `rendered`/`render_failed` → `approved`. `404` bila layout/Klip tidak ada.
 - `DELETE /api/v1/assets/{id}` juga ditolak `409 INVALID_STATE` bila file dipakai Layout Tersimpan: "File masih dipakai di {n} klip dan {m} layout tersimpan. Lepas dari klip itu serta hapus atau timpa layout itu dulu." (bagian yang nol tidak disebut; hanya layout → "Hapus atau timpa layout itu dulu."). `GET /assets` menambah `saved_layout_count`.
 
+### Naskah faceless (FR-032, K-98)
+Objek Naskah: `{ "id", "topic", "notes", "language", "target_seconds", "status", "title", "scenes": [{ "narration", "visual", "check", "suggestion", "resolved" }], "writing", "last_error", "created_at", "updated_at" }`. `writing` = LLM sedang menulis.
+- `GET /api/v1/scripts` → `{ "items": [Naskah] }`, terbaru dulu.
+- `POST /api/v1/scripts` body `{ "topic", "notes"?, "language"?, "target_seconds"? }` → 201 Naskah `idea`.
+- `PATCH /api/v1/scripts/{id}` body subset field Ide, `title`, dan `scenes` (daftar lengkap) → Naskah. `approved`/`rejected`, atau `title`/`scenes` pada `idea` → `409 INVALID_STATE`.
+- `POST /api/v1/scripts/{id}/write` body `{ "note"? }` → Naskah `review`. Sinkron, bisa sampai beberapa menit. `409 SECRET_MISSING` bila API key atau model belum diisi; `502 UPSTREAM_ERROR` bila LLM gagal (pesan juga tersimpan di `last_error`); `approved` → 409.
+- `POST /api/v1/scripts/{id}/approve` · `/reject` · `/reopen` → Naskah. Transisi di 03-user-flow.md §4.5; `approve` dengan tanda cek fakta yang belum selesai → 409.
+- `DELETE /api/v1/scripts/{id}` → `{ "deleted": true }`.
+- Selama `writing`, semua perubahan ditolak `409 INVALID_STATE`.
+
 ## 4. Webhook
 Tidak berlaku: tidak ada layanan luar yang memanggil Klipin selain redirect OAuth (`/oauth/callback/{platform}`). Status publikasi asinkron TikTok/Instagram/Facebook diperiksa dengan polling dari Worker, bukan webhook. Penyedia transkripsi dipanggil secara sinkron per potongan, bukan dengan callback, karena Klipin tidak punya URL publik.
 
@@ -597,6 +611,7 @@ Keputusan yang diambil saat implementasi karena spesifikasi belum merinci; nomor
 ## Riwayat Perubahan
 | Versi | Tanggal | Perubahan |
 |---|---|---|
+| 1.21 | 2026-12-13 | Endpoint Naskah faceless (`/scripts`) dan `llm_models.write_script` (keputusan #98, K-98) |
 | 1.20 | 2026-12-13 | Field `draft` menggantikan `forced_private`/`forced_private_reason`, `draft_sent` di Unggahan (keputusan #97, K-97) |
 | 1.19 | 2026-12-12 | `accounts[]` di `GET /upload-accounts` dan `upload-dialog`, `POST /upload-accounts/{id}/default`, `upload_account_id` saat mengunggah, `account_name` di Unggahan (keputusan #96, K-96) |
 | 1.18 | 2026-12-12 | Visibilitas YouTube, kode error callback OAuth, render ditolak saat Klip diunggah, retry membawa sesi unggah (keputusan #95, K-95) |

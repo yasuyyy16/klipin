@@ -23,7 +23,7 @@ export interface Settings {
   transcribe_mode: "candidates" | "full";
   llm_provider: "anthropic" | "gemini" | "openai_compat";
   llm_base_url: string | null;
-  llm_models: { judge_highlight: string | null; translate_lines: string | null; write_captions: string | null };
+  llm_models: { judge_highlight: string | null; translate_lines: string | null; write_captions: string | null; write_script: string | null };
   kick_live_chat_enabled: boolean;
   /** keputusan #85: true = Worker tidak mengambil Job baru */
   queue_paused: boolean;

@@ -18,6 +18,7 @@ from klipin.api.routes import markers as markers_routes
 from klipin.api.routes import media as media_routes
 from klipin.api.routes import oauth as oauth_routes
 from klipin.api.routes import saved_layouts as saved_layouts_routes
+from klipin.api.routes import scripts as scripts_routes
 from klipin.api.routes import secrets as secrets_routes
 from klipin.api.routes import settings as settings_routes
 from klipin.api.routes import streams as streams_routes
@@ -45,7 +46,8 @@ def create_app(token: str | None = None, dist_dir: Path = DIST_DIR,
                    streams_routes.router, layouts_routes.router, styles_routes.router,
                    media_routes.router, clips_routes.router, markers_routes.router,
                    uploads_routes.router, assets_routes.router, saved_layouts_routes.router,
-                   oauth_routes.router, oauth_routes.callback_router):
+                   scripts_routes.router, oauth_routes.router,
+                   oauth_routes.callback_router):
         app.include_router(router)
 
     @app.get("/", include_in_schema=False)

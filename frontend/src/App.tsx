@@ -22,8 +22,8 @@ const P04PilihKlip = lazy(() =>
 const P05EditorKlip = lazy(() => import("./pages/P05EditorKlip"));
 const P06AntreanJob = lazy(() => import("./pages/P06AntreanJob"));
 const P07Pengaturan = lazy(() => import("./pages/P07Pengaturan"));
-const P10IdeNaskah = lazy(() => import("./pages/P10Faceless").then((m) => ({ default: m.P10IdeNaskah })));
-const P11CekNaskah = lazy(() => import("./pages/P10Faceless").then((m) => ({ default: m.P11CekNaskah })));
+const P10IdeNaskah = lazy(() => import("./pages/P10IdeNaskah"));
+const P11CekNaskah = lazy(() => import("./pages/P11CekNaskah"));
 
 // Rute 08-ui-ux.md §2; urutan penting (pola spesifik dulu).
 const ROUTES: [string, ComponentType<{ params: Record<string, string> }>][] = [

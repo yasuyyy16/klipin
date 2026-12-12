@@ -18,6 +18,10 @@ from klipin.providers.llm.base import (
     Judgement,
     JudgeResult,
     PlatformCaptionDraft,
+    SceneDraft,
+    ScriptDraft,
+    ScriptInput,
+    ScriptWriter,
     TranslateInput,
     TranslationError,
     Translator,
@@ -156,3 +160,22 @@ class FakeCaptionWriter(CaptionWriter):
                 hashtags=tags,
             )
         return out
+
+
+class FakeScriptWriter(ScriptWriter):
+    """Penulis naskah palsu deterministik; adegan kedua selalu punya tanda cek fakta."""
+
+    name = "fake"
+
+    def __init__(self) -> None:
+        self.calls: list[ScriptInput] = []
+
+    def write(self, inp: ScriptInput) -> ScriptDraft:
+        self.calls.append(inp)
+        note = f" ({inp.revision_note})" if inp.revision_note else ""
+        return ScriptDraft(title=f"{inp.topic}{note}"[:100], scenes=[
+            SceneDraft(f"Pernah kepikiran soal {inp.topic}?", "Judul besar di tengah layar", "", ""),
+            SceneDraft("Sembilan dari sepuluh orang salah menjawabnya.", "Grafik lingkaran",
+                       "Angka ini tidak punya sumber.", "Banyak orang salah menjawabnya."),
+            SceneDraft("Sekarang kamu tahu jawabannya.", "Ringkasan tiga poin", "", ""),
+        ])

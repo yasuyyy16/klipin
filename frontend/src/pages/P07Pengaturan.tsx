@@ -359,11 +359,12 @@ function TabAi({ s }: { s: Settings }) {
                       ? `${fetchedModels.length} model terbaca dari endpoint. Pilih model lalu Simpan.`
                       : "Endpoint tidak mengembalikan daftar model. Kamu bisa klik Ketik manual."}
           </p>
-          <div className="grid gap-5 sm:grid-cols-3">
+          <div className="grid gap-5 sm:grid-cols-2">
             {([
               ["judge_highlight", "Menilai highlight"],
               ["translate_lines", "Menerjemahkan subtitle"],
               ["write_captions", "Menulis caption"],
+              ["write_script", "Menulis naskah faceless"],
             ] as const).map(([k, label]) => {
               const cur = form.llm_models[k] ?? "";
               const hasCurInList = cur !== "" && fetchedModels.some((m) => m.id === cur);
@@ -668,13 +669,15 @@ function TabSubtitle({ s }: { s: Settings }) {
 function TabFaceless() {
   return (
     <Card className="flex flex-col gap-3">
-      <div className="flex items-center gap-2">
-        <h2 className="text-base font-semibold">Video faceless</h2>
-        <Badge>Segera hadir</Badge>
-      </div>
+      <h2 className="text-base font-semibold">Video faceless</h2>
+      <p className="text-[13px] text-text-2">
+        Model AI untuk menulis naskah dipilih di{" "}
+        <a href="#/settings?tab=ai" className="font-medium text-foreground underline">AI &amp; 9Router</a>.
+        Bahasa dan durasi diatur per ide di{" "}
+        <a href="#/ide" className="font-medium text-foreground underline">Ide &amp; naskah</a>.
+      </p>
       <p className="rounded-input border border-dashed border-border px-4 py-5 text-[13px] text-text-2">
-        Durasi default, gaya visual, suara narator, target per minggu, dan cek fakta wajib akan diatur di sini
-        setelah backend faceless tersedia.
+        Pengaturan suara narator dan gaya visual belum ada, karena Klipin belum bisa memproduksi video faceless.
       </p>
     </Card>
   );
