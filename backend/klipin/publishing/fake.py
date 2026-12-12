@@ -21,7 +21,7 @@ GB = 1024**3
 FAKE_CODE = "fake-code"
 LIMITS = {
     "youtube": Limits(180, 256 * GB, 5000, 100, ["private", "unlisted", "public"]),
-    "tiktok": Limits(600, 4 * GB, 2000, None, ["private"], "Aplikasi TikTok kamu belum diaudit"),
+    "tiktok": Limits(600, 4 * GB, 2000, None, [], draft=True),
     "instagram": Limits(900, 1 * GB, 2000, None, []),
     "facebook": Limits(90, 1 * GB, 2000, None, []),
 }
@@ -72,7 +72,7 @@ class FakePublisher:
         post_id = f"fake-{self.platform}-{request.upload_id}"
         return PublishResult(external_post_id=post_id,
                              external_url=POST_URLS[self.platform].format(id=post_id),
-                             posted_as_private=LIMITS[self.platform].forced_private_reason is not None)
+                             posted_as_private=False, draft=LIMITS[self.platform].draft)
 
     def revoke(self, store: TokenStore) -> None:
         return None

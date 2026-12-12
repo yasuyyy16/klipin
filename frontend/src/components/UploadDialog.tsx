@@ -30,10 +30,10 @@ const VISIBILITY_LABEL: Record<UploadVisibility, string> = {
 function withAccount(info: UploadPlatformInfo, accountId: number | undefined): UploadPlatformInfo & { accountId?: number } {
   const account = info.accounts.find((a) => a.id === accountId) ?? info.accounts[0];
   if (!account) return info;
-  const { auto_available, auto_blockers, visibility_options, forced_private, forced_private_reason, limits } = account;
+  const { auto_available, auto_blockers, visibility_options, draft, limits } = account;
   return {
     ...info, accountId: account.id,
-    auto_available, auto_blockers, visibility_options, forced_private, forced_private_reason, limits,
+    auto_available, auto_blockers, visibility_options, draft, limits,
   };
 }
 
@@ -279,11 +279,17 @@ function PackageCard({
         <p className="font-medium text-warning">
           <span aria-hidden="true">◔ </span>Menunggu ditandai
         </p>
-        <span className="text-xs text-muted">Klip ini sudah/sedang diunggah ke {label}.</span>
+        <span className="text-xs text-muted">
+          {upload.draft_sent
+            ? `Draf terkirim${upload.account_name ? ` ke ${upload.account_name}` : ""}.`
+            : `Klip ini sudah/sedang diunggah ke ${label}.`}
+        </span>
       </div>
 
       <p className="rounded-input border border-border bg-surface px-3 py-2 text-xs text-text">
-        Paket siap. Unduh video, salin caption, lalu posting di {label}. Jangan lupa tandai sudah diposting.
+        {upload.draft_sent
+          ? `Buka notifikasi draf di Kotak masuk aplikasi ${label}, tempel caption ini, pilih siapa yang bisa melihat, lalu posting. Jangan lupa tandai sudah diposting.`
+          : `Paket siap. Unduh video, salin caption, lalu posting di ${label}. Jangan lupa tandai sudah diposting.`}
       </p>
 
       {pkg && (
@@ -314,33 +320,35 @@ function PackageCard({
             </pre>
           </div>
 
-          <div className="flex flex-wrap gap-2">
-            <a
-              href={clipVideoUrl(clipId, true)}
-              download
-              className="inline-flex min-h-9 items-center justify-center rounded-input border border-border bg-surface-2 px-3 py-1.5 text-xs font-medium text-text transition hover:border-muted"
-            >
-              Unduh MP4
-            </a>
-            <a
-              href={clipSrtUrl(clipId)}
-              download
-              className="inline-flex min-h-9 items-center justify-center rounded-input border border-border bg-surface-2 px-3 py-1.5 text-xs font-medium text-text transition hover:border-muted"
-            >
-              Unduh .srt
-            </a>
-            <a
-              href={pkg.upload_page_url}
-              target="_blank"
-              rel="noreferrer"
-              className="inline-flex min-h-9 items-center justify-center rounded-input border border-border bg-surface-2 px-3 py-1.5 text-xs font-medium text-text transition hover:border-muted"
-            >
-              Buka halaman upload {label}
-            </a>
-            <Button className="min-h-9 text-xs" disabled={busy} onClick={() => void handleOpenFolder()}>
-              Buka folder
-            </Button>
-          </div>
+          {!upload.draft_sent && (
+            <div className="flex flex-wrap gap-2">
+              <a
+                href={clipVideoUrl(clipId, true)}
+                download
+                className="inline-flex min-h-9 items-center justify-center rounded-input border border-border bg-surface-2 px-3 py-1.5 text-xs font-medium text-text transition hover:border-muted"
+              >
+                Unduh MP4
+              </a>
+              <a
+                href={clipSrtUrl(clipId)}
+                download
+                className="inline-flex min-h-9 items-center justify-center rounded-input border border-border bg-surface-2 px-3 py-1.5 text-xs font-medium text-text transition hover:border-muted"
+              >
+                Unduh .srt
+              </a>
+              <a
+                href={pkg.upload_page_url}
+                target="_blank"
+                rel="noreferrer"
+                className="inline-flex min-h-9 items-center justify-center rounded-input border border-border bg-surface-2 px-3 py-1.5 text-xs font-medium text-text transition hover:border-muted"
+              >
+                Buka halaman upload {label}
+              </a>
+              <Button className="min-h-9 text-xs" disabled={busy} onClick={() => void handleOpenFolder()}>
+                Buka folder
+              </Button>
+            </div>
+          )}
         </div>
       )}
 
@@ -528,14 +536,12 @@ function PlatformDraftRow({
               <option key={v} value={v}>{VISIBILITY_LABEL[v]}</option>
             ))}
           </select>
-          {info.forced_private && (
-            <p className="w-full text-muted">
-              <span aria-hidden="true">🔒 </span>
-              {label} akan memposting sebagai private karena aplikasimu belum diaudit
-              {info.forced_private_reason ? ` (${info.forced_private_reason})` : ""}.
-            </p>
-          )}
         </div>
+      )}
+      {mode === "auto" && info.draft && (
+        <p className="text-xs text-muted">
+          Klip dikirim sebagai draf ke Kotak masuk {label}. Setelah itu salin caption dari sini, lalu pilih visibilitas dan posting di aplikasi {label}.
+        </p>
       )}
 
       {checked && (

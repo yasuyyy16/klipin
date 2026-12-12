@@ -20,7 +20,7 @@ export interface UploadAccount {
     caption_max: number;
     title_max: number | null;
     visibility_options: UploadVisibility[];
-    forced_private_reason: string | null;
+    draft: boolean;
   } | null;
 }
 

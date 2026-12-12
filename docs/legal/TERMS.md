@@ -13,7 +13,7 @@ Klipin (registered on TikTok for Developers as "Klipinboii") is a desktop tool t
 
 ## Connected accounts
 
-Klipin uploads only when you start an upload. You can disconnect an account in Settings at any time. Disconnecting does not delete videos that are already posted.
+Klipin uploads only when you start an upload. On TikTok it sends a draft, and you post it yourself in the TikTok app. You can disconnect an account in Settings at any time. Disconnecting does not delete videos that are already posted.
 
 ## Third-party services
 

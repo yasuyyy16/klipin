@@ -77,10 +77,9 @@ def test_dialog_reports_auto_availability_and_visibility(api, rendered):
     by_p = {p["platform"]: p for p in api.get("/api/v1/clips/1/upload-dialog").json()["platforms"]}
     yt = by_p["youtube"]
     assert yt["auto_available"] is True and yt["auto_blockers"] == []
-    assert yt["visibility_options"] == ["private", "unlisted", "public"] and yt["forced_private"] is False
+    assert yt["visibility_options"] == ["private", "unlisted", "public"] and yt["draft"] is False
     tt = by_p["tiktok"]
-    assert tt["visibility_options"] == ["private"] and tt["forced_private"] is True
-    assert tt["forced_private_reason"] == "Aplikasi TikTok kamu belum diaudit"
+    assert tt["visibility_options"] == [] and tt["draft"] is True
     assert by_p["facebook"]["auto_blockers"] == ["PLATFORM_NOT_CONFIGURED"]
 
 
@@ -115,6 +114,30 @@ def test_visibility_outside_options_rejected(api, rendered):
     assert res.status_code == 400
     assert res.json()["error"]["fields"] == {
         "items[0].visibility": "Visibilitas ini tidak diizinkan untuk TikTok."}
+
+
+def test_sent_draft_waits_for_user_to_post(api, rendered):
+    """Draf di Kotak masuk TikTok belum terposting: caption disalin dan ditandai seperti Unggahan manual."""
+    uid = _send(api, _auto("tiktok")).json()["uploads"][0]["id"]
+    _run_queued(rendered)
+    assert _job_for(rendered, uid)["status"] == "succeeded"
+    tt = api.get("/api/v1/clips/1/upload-dialog").json()["platforms"][1]["existing_upload"]
+    assert (tt["id"], tt["mode"], tt["status"], tt["draft_sent"]) == (uid, "manual", "pending", True)
+    assert tt["account_name"] == "Akun tiktok" and tt["package"]["caption_full"] == "Caption\n\n#horor"
+    done = api.post(f"/api/v1/uploads/{uid}/mark-posted", json={})
+    assert done.status_code == 200 and done.json()["status"] == "uploaded"
+
+
+def test_plain_manual_upload_is_not_a_draft(api, rendered):
+    res = _send(api, {"platform": "tiktok", "mode": "manual", "caption": "x", "hashtags": []})
+    assert res.json()["uploads"][0]["draft_sent"] is False
+
+
+def test_failed_draft_switched_to_manual_is_not_a_sent_draft(api, rendered, monkeypatch):
+    _fail_after_session(monkeypatch)
+    uid = _send(api, _auto("tiktok")).json()["uploads"][0]["id"]
+    _run_queued(rendered)
+    assert api.post(f"/api/v1/uploads/{uid}/switch-manual").json()["draft_sent"] is False
 
 
 def test_tc058_parallel_auto_uploads_fail_independently(api, rendered):
@@ -171,7 +194,7 @@ def test_transient_errors_retried_until_success(api, rendered, monkeypatch):
         return real(self, request, toks, hooks)
 
     monkeypatch.setattr(FakePublisher, "publish", flaky)
-    uid = _send(api, _auto("tiktok")).json()["uploads"][0]["id"]
+    uid = _send(api, _auto("youtube")).json()["uploads"][0]["id"]
     _run_queued(rendered)
     row = _upload(rendered, uid)
     assert row["status"] == "uploaded" and row["attempts"] == 3

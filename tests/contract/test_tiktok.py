@@ -83,7 +83,7 @@ def video(tmp_path):
     return make
 
 
-def publisher(audited: bool = False) -> tiktok.TikTokPublisher:
+def publisher(audited: bool = True) -> tiktok.TikTokPublisher:
     return tiktok.TikTokPublisher("ck-uji", "cs-uji", audited=audited)
 
 
@@ -98,6 +98,7 @@ def mock_api(*, creator="creator_private", status=("status_complete_private",)) 
     return {
         "creator": respx.post(f"{API}/post/publish/creator_info/query/").mock(return_value=ok(creator)),
         "init": respx.post(f"{API}/post/publish/video/init/").mock(return_value=ok("init")),
+        "draft": respx.post(f"{API}/post/publish/inbox/video/init/").mock(return_value=ok("init")),
         "put": respx.put(url__startswith=UPLOAD).mock(return_value=httpx.Response(201)),
         "status": respx.post(f"{API}/post/publish/status/fetch/").mock(side_effect=[ok(s) for s in status]),
     }
@@ -105,13 +106,14 @@ def mock_api(*, creator="creator_private", status=("status_complete_private",)) 
 
 # --- OAuth -------------------------------------------------------------------
 
-def test_authorize_url_uses_hex_pkce_challenge():
+@pytest.mark.parametrize(("audited", "scope"), [(True, "video.publish"), (False, "video.upload")])
+def test_authorize_url_uses_hex_pkce_challenge(audited, scope):
     digest = hashlib.sha256(b"verifier").digest()
     challenge = urlsafe_b64encode(digest).rstrip(b"=").decode()
-    url = urlsplit(publisher().authorize_url("st4te", challenge, REDIRECT))
+    url = urlsplit(publisher(audited).authorize_url("st4te", challenge, REDIRECT))
     assert f"{url.scheme}://{url.netloc}{url.path}" == "https://www.tiktok.com/v2/auth/authorize/"
     assert {k: v[0] for k, v in parse_qs(url.query).items()} == {
-        "client_key": "ck-uji", "response_type": "code", "scope": "user.info.basic,video.publish",
+        "client_key": "ck-uji", "response_type": "code", "scope": f"user.info.basic,{scope}",
         "redirect_uri": REDIRECT, "state": "st4te", "code_challenge": digest.hex(),
         "code_challenge_method": "S256"}
 
@@ -134,11 +136,13 @@ def test_finish_oauth_exchanges_code_and_reads_name():
 
 
 @respx.mock
-def test_finish_oauth_without_posting_scope_is_rejected():
+@pytest.mark.parametrize(("audited", "granted"), [
+    (True, "user.info.basic"), (False, "user.info.basic,video.publish")])
+def test_finish_oauth_without_needed_scope_is_rejected(audited, granted):
     respx.post(f"{API}/oauth/token/").mock(
-        return_value=httpx.Response(200, json={**fixture("token"), "scope": "user.info.basic"}))
-    with pytest.raises(PublisherSetupError, match="izin memposting") as exc:
-        publisher().finish_oauth("kode", "verifier", REDIRECT)
+        return_value=httpx.Response(200, json={**fixture("token"), "scope": granted}))
+    with pytest.raises(PublisherSetupError, match="izin mengirim video") as exc:
+        publisher(audited).finish_oauth("kode", "verifier", REDIRECT)
     assert exc.value.code == "no_permission"
 
 
@@ -201,15 +205,22 @@ def test_revoke_sends_access_token():
 # --- limits ------------------------------------------------------------------
 
 @respx.mock
-def test_limits_unaudited_forces_private_and_caches_creator_info():
+def test_limits_cache_creator_info():
     creator = mock_api(creator="creator_public")["creator"]
     store = Store().as_store()
     for _ in range(2):
         lim = publisher().limits(store)
     assert creator.call_count == 1
     assert lim.max_duration_s == 300 and lim.max_bytes == 4 * 10**9 and lim.caption_max == 2200
-    assert lim.visibility_options == ["private"]
-    assert lim.forced_private_reason.startswith("Aplikasi TikTok kamu belum diaudit")
+
+
+@respx.mock
+def test_limits_unaudited_is_draft_without_network():
+    """Visibilitas draf dipilih di aplikasi TikTok; info kreator butuh izin video.publish."""
+    creator = mock_api()["creator"]
+    lim = publisher(audited=False).limits(Store().as_store())
+    assert lim.draft is True and lim.visibility_options == [] and lim.max_duration_s == 600
+    assert not creator.called
 
 
 @respx.mock
@@ -218,7 +229,7 @@ def test_limits_unaudited_forces_private_and_caches_creator_info():
 def test_limits_audited_follow_creator_options(creator, options):
     mock_api(creator=creator)
     lim = publisher(audited=True).limits(Store().as_store())
-    assert lim.visibility_options == options and lim.forced_private_reason is None
+    assert lim.visibility_options == options and lim.draft is False
 
 
 # --- publish -----------------------------------------------------------------
@@ -241,7 +252,7 @@ def test_publish_small_file_private(video):
     assert put.headers["Content-Range"] == f"bytes 0-{3 * MB - 1}/{3 * MB}"
     assert put.headers["Content-Type"] == "video/mp4" and put.content == path.read_bytes()
     # Postingan private tidak punya ID publik: publish_id dipakai sebagai external_post_id.
-    assert (result.external_post_id, result.external_url, result.posted_as_private) == (PUBLISH_ID, None, True)
+    assert (result.external_post_id, result.external_url, result.draft) == (PUBLISH_ID, None, False)
     assert hooks.state == {"platform_publish_id": PUBLISH_ID, "resumable_session_url": UPLOAD_URL}
 
 
@@ -382,6 +393,64 @@ def test_cancel_after_upload_warns_about_possible_post(video):
     routes["status"].mock(side_effect=processing)
     with pytest.raises(PublisherError, match="tetap bisa terposting"):
         publisher().publish(request(video(1000)), Store().as_store(), hooks.as_hooks())
+
+
+# --- draf (aplikasi belum diaudit) --------------------------------------------
+
+def send_draft(path, hooks=None, **over):
+    return publisher(audited=False).publish(request(path, visibility=None, **over), Store().as_store(),
+                                            (hooks or Hooks()).as_hooks())
+
+
+@respx.mock
+def test_unaudited_sends_draft_to_inbox(video):
+    routes = mock_api(status=("status_processing", "status_inbox"))
+    path = video(3 * MB)
+    hooks = Hooks()
+    # Caption tidak ikut dikirim, jadi panjangnya tidak menghalangi.
+    result = send_draft(path, hooks, description="a" * 3000)
+    assert json.loads(routes["draft"].calls.last.request.content) == {
+        "source_info": {"source": "FILE_UPLOAD", "video_size": 3 * MB, "chunk_size": 3 * MB,
+                        "total_chunk_count": 1}}
+    assert routes["put"].calls.last.request.content == path.read_bytes()
+    assert (result.draft, result.external_post_id, result.external_url, result.posted_as_private) == (
+        True, PUBLISH_ID, None, False)
+    assert hooks.state["platform_publish_id"] == PUBLISH_ID
+    assert not routes["init"].called and not routes["creator"].called
+
+
+@respx.mock
+def test_retry_of_delivered_draft_does_not_send_twice(video):
+    routes = mock_api(status=("status_inbox",))
+    result = send_draft(video(1000), platform_publish_id="v_inbox_lama")
+    assert result.draft is True and result.external_post_id == "v_inbox_lama"
+    assert not routes["draft"].called and not routes["put"].called
+
+
+@respx.mock
+def test_draft_longer_than_ten_minutes_is_rejected_before_init(video):
+    routes = mock_api()
+    with pytest.raises(PublisherError, match=r"\(600 detik\)"):
+        send_draft(video(1000), duration_ms=601_000)
+    assert not routes["draft"].called
+
+
+@respx.mock
+def test_too_many_pending_drafts_message(video):
+    routes = mock_api()
+    routes["draft"].mock(return_value=httpx.Response(403, json={
+        "error": {"code": "spam_risk_too_many_pending_share", "message": "x"}}))
+    with pytest.raises(PublisherError, match="5 draf"):
+        send_draft(video(1000))
+
+
+@respx.mock
+def test_draft_timeout_warns_about_possible_draft(video, monkeypatch):
+    routes = mock_api()
+    routes["status"].mock(return_value=ok("status_processing"))
+    monkeypatch.setattr(tiktok, "PUBLISH_TIMEOUT_S", -1)
+    with pytest.raises(PublisherError, match="masuk sebagai draf"):
+        send_draft(video(1000))
 
 
 # --- melanjutkan tanpa memposting dobel ---------------------------------------

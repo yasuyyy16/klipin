@@ -1,5 +1,5 @@
 # Arsitektur Sistem: Klipin
-> Versi 1.18 · 2026-12-12 · Status: Draf · Dokumen terkait: 01-prd.md, 02-requirements.md, 03-user-flow.md, 07-integrasi.md
+> Versi 1.19 · 2026-12-13 · Status: Draf · Dokumen terkait: 01-prd.md, 02-requirements.md, 03-user-flow.md, 07-integrasi.md
 
 ## 1. Gambaran Umum
 Klipin adalah **monolith lokal** dengan dua proses Python yang berbagi satu database SQLite dan satu folder kerja:
@@ -296,7 +296,7 @@ Paket ini tidak punya dokumen Deployment terpisah karena aplikasi hanya berjalan
 | `GOOGLE_OAUTH_CLIENT_SECRET` | `xxxx` | Untuk YouTube `auto` | API, Worker | Untuk client Desktop, secret ini tidak dianggap rahasia kuat; tetap jangan di-commit |
 | `TIKTOK_CLIENT_KEY` | `awxxxxxxxx` | Untuk TikTok `auto` (F-12) | API, Worker | Dari aplikasi di TikTok for Developers (Login Kit + Content Posting API, Direct Post aktif) |
 | `TIKTOK_CLIENT_SECRET` | `xxxx` | Untuk TikTok `auto` | API, Worker | Rahasia; simpan di keyring bila memungkinkan |
-| `TIKTOK_APP_AUDITED` | `false` | Tidak | API, Worker | `true` hanya jika aplikasi TikTok sudah lolos audit. Selama `false` semua unggahan TikTok dikirim private (07-integrasi.md K-92) |
+| `TIKTOK_APP_AUDITED` | `false` | Tidak | API, Worker | `true` hanya jika aplikasi TikTok sudah lolos audit. Selama `false` Klip dikirim sebagai draf ke Kotak masuk TikTok (07-integrasi.md K-97) |
 | `META_APP_ID` | `1234567890` | Untuk Instagram/Facebook `auto` (F-12) | API, Worker | Aplikasi Meta (Facebook Login + Instagram/Pages API) |
 | `META_APP_SECRET` | `xxxx` | Untuk Instagram/Facebook `auto` | API, Worker | Rahasia; simpan di keyring bila memungkinkan |
 | `KLIPIN_OAUTH_REDIRECT_BASE` | `http://localhost:8765` | Tidak | API | Basis redirect URI yang didaftarkan di tiap platform: `{base}/oauth/callback/{platform}` |
@@ -369,6 +369,7 @@ Keputusan yang diambil saat implementasi karena spesifikasi belum merinci; nomor
 ## Riwayat Perubahan
 | Versi | Tanggal | Perubahan |
 |---|---|---|
+| 1.19 | 2026-12-13 | Arti baru `TIKTOK_APP_AUDITED`: `false` mengirim draf (keputusan #97, K-97) |
 | 1.18 | 2026-12-12 | Adapter YouTube memakai `httpx` langsung; YouTube tidak lagi mengunci video project yang belum diaudit ke private sejak 2026-11-02 (keputusan #95) |
 | 1.17 | 2026-12-12 | Env `TIKTOK_APP_AUDITED` (keputusan #92) |
 | 1.16 | 2026-12-12 | Asumsi MediaPipe hanya untuk Windows (keputusan #89) |

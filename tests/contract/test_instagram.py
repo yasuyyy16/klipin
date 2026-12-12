@@ -158,7 +158,7 @@ def test_revoke_only_drops_instagram_permissions():
 def test_limits_have_no_visibility_choice():
     assert publisher().limits(STORE).as_dict() == {
         "max_duration_s": 900, "max_bytes": 300_000_000, "caption_max": 2200, "title_max": None,
-        "visibility_options": [], "forced_private_reason": None}
+        "visibility_options": [], "draft": False}
 
 
 # --- publish -----------------------------------------------------------------

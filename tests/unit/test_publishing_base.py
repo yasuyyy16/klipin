@@ -118,4 +118,4 @@ def test_limits_shape():
     lim = FakePublisher("youtube").limits(None).as_dict()
     assert lim == {"max_duration_s": 180, "max_bytes": 256 * 1024**3, "caption_max": 5000,
                    "title_max": 100, "visibility_options": ["private", "unlisted", "public"],
-                   "forced_private_reason": None}
+                   "draft": False}

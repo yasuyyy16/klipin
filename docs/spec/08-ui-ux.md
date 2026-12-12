@@ -1,11 +1,11 @@
 # UI/UX & Daftar Halaman: Klipin
-> Versi 1.14 · 2026-12-12 · Status: Draf · Dokumen terkait: 01-prd.md, 02-requirements.md, 03-user-flow.md, 06-api.md, 07-integrasi.md
+> Versi 1.15 · 2026-12-13 · Status: Draf · Dokumen terkait: 01-prd.md, 02-requirements.md, 03-user-flow.md, 06-api.md, 07-integrasi.md
 
 ## 1. Prinsip Desain
 1. **Review cepat adalah inti.** Pengguna menilai puluhan Kandidat Klip per stream. Setujui/Tolak/putar harus bisa dikerjakan dengan keyboard tanpa membuka halaman lain (target: ≤ 10 detik keputusan per klip).
 2. **Pratinjau 9:16 selalu terlihat.** Setiap perubahan layout, Region Cam, atau subtitle langsung tampil di pratinjau vertikal, tanpa harus render dulu (ADR-005). Ada "Pratinjau render 5 detik" untuk hasil yang persis.
 3. **Proses panjang tidak menghalangi kerja.** Unduh, transkripsi, dan render berjalan di latar belakang. Progres selalu terlihat di header, dan Pengguna tetap bisa mereview stream lain.
-4. **Jujur soal biaya & batasan.** Durasi audio yang akan dikirim ke API, skor parsial, dan batasan platform (mis. "dipaksa private") ditampilkan apa adanya, tidak disembunyikan.
+4. **Jujur soal biaya & batasan.** Durasi audio yang akan dikirim ke API, skor parsial, dan batasan platform (mis. "dikirim sebagai draf") ditampilkan apa adanya, tidak disembunyikan.
 5. **Layar desktop, tema terang.** Dipakai di laptop/PC (≥ 1280×720). Gaya acuan FacelessOps: terang, shadcn/ui palet zinc, sidebar kiri (keputusan #85, `Mockup/design-reference/README.md`). Area video tetap berlatar hitam.
 6. **Dua sumber konten, satu alur.** Faceless (ungu `#7c3aed`) dan Klip (biru `#0284c7`) melewati tahap Bahan → Review → Render → Terjadwal → Terbit. Warna sumber selalu ditemani teks.
 
@@ -173,7 +173,7 @@ Area bawah punya dua tampilan: **Editor klip** (default) dan **Timeline stream**
     - Centang platform. Platform dengan Unggahan aktif/berhasil tidak bisa dicentang dan menampilkan statusnya + tautan postingan.
     - Toggle segmented **Manual | Otomatis**. Otomatis nonaktif jika ada `auto_blockers`, dengan teks alasan dan tautan: "Hubungkan akun", "Isi kredensial aplikasi (panduan)", "Durasi melebihi batas platform".
     - Editor teks: judul (YouTube saja, penghitung 0/100), caption (penghitung sesuai batas platform), chip hashtag (tambah/hapus), template tetap (baca saja, dari Pengaturan).
-    - Visibilitas (hanya Otomatis): opsi dari `visibility_options`; jika dipaksa private tampil 🔒 + alasan (mis. "Aplikasi TikTok kamu belum diaudit").
+    - Visibilitas (hanya Otomatis): opsi dari `visibility_options`; tidak tampil bila platform menerima draf (K-97).
     - Tombol "Buat ulang draf" (FR-027).
   - Tombol utama **"Siapkan & Kirim"** (label menyesuaikan: "Siapkan paket" jika semua manual).
   - **Setelah dikirim, per platform:**
@@ -197,7 +197,7 @@ Sub-navigasi kiri; bagian khusus satu sumber diberi titik warna + teks. Setiap f
 | Video faceless (`faceless`) | Segera hadir; hanya jika `VITE_FACELESS` bukan `off` | — |
 | Subtitle & caption (`subtitle`) | Gaya Subtitle (tersimpan langsung, tidak lewat bar simpan), template caption & URL halaman upload per platform | FR-017, FR-027, FR-025 |
 | Sistem (`sistem`) | Hasil `system/health`, Perbarui yt-dlp, cookies YouTube, folder kerja, backup | FR-021 |
-| Akun Unggah (`accounts`) | Status per platform (Belum dikonfigurasi / Belum terhubung / Terhubung / Bermasalah: hubungkan ulang), Hubungkan / Tambah akun, lalu per akun Hubungkan ulang / Jadikan bawaan / Putuskan, pilih Halaman Facebook atau akun Instagram, catatan bila platform memaksa private | FR-019 |
+| Akun Unggah (`accounts`) | Status per platform (Belum dikonfigurasi / Belum terhubung / Terhubung / Bermasalah: hubungkan ulang), Hubungkan / Tambah akun, lalu per akun Hubungkan ulang / Jadikan bawaan / Putuskan, pilih Halaman Facebook atau akun Instagram, catatan bila Klip dikirim sebagai draf | FR-019 |
 
 ### P-06 Antrean & render (ringkas)
 - Filter status (segmented) dan jenis Job; tombol Jeda/Lanjutkan antrean di header.
@@ -277,7 +277,8 @@ Warna platform hanya dipakai pada ikon platform (logo resmi tidak diubah). Font 
 | Konfirmasi hapus video sumber | "Hapus video sumber (6,0 GB)? 3 klip belum dirender dan tidak bisa dirender setelah ini. Klip yang sudah dirender tetap aman." |
 | Konfirmasi hapus stream | "Hapus stream ini beserta transkrip dan semua klipnya? File di folder output tidak ikut terhapus." |
 | Unggah: otomatis tidak tersedia | "Hubungkan akun {Platform} dulu untuk unggah otomatis." |
-| Unggah: dipaksa private | "🔒 {Platform} akan memposting sebagai private karena aplikasimu belum diaudit." |
+| Unggah: draf | "Klip dikirim sebagai draf ke Kotak masuk {Platform}. Setelah itu salin caption dari sini, lalu pilih visibilitas dan posting di aplikasi {Platform}." |
+| Unggah: draf terkirim | "Buka notifikasi draf di Kotak masuk aplikasi {Platform}, tempel caption ini, pilih siapa yang bisa melihat, lalu posting. Jangan lupa tandai sudah diposting." |
 | Unggah: sudah ada | "Klip ini sudah/sedang diunggah ke {Platform}." |
 | Paket Unggah siap | "Paket siap. Unduh video, salin caption, lalu posting di {Platform}. Jangan lupa tandai sudah diposting." |
 | Caption tersalin | "Tersalin" |
@@ -306,6 +307,7 @@ Keputusan yang diambil saat implementasi karena spesifikasi belum merinci; nomor
 - **K-91** (disetujui pemilik 2026-12-12) Unggah otomatis di UI. P-07 tab Akun Unggah (`?tab=accounts`): hasil callback dibaca dari query `connected`/`error`/`select_page`/`select_ig`; Putuskan memakai konfirmasi. P-08: toggle Manual/Otomatis aktif bila tidak ada penghalang (alasan + tautan "Buka Akun Unggah" bila ada); pilihan visibilitas dengan teks paksa private; baris progres Unggahan `auto` aktif; kartu gagal "Coba lagi" / "Unggah manual saja"; tombol kirim "Siapkan & Kirim" bila ada platform `auto`. Ini menggantikan catatan K-45 bahwa tab Akun Unggah ditunda _(kode: `TabAkunUnggah.tsx`, `UploadDialog.tsx`, `P07Pengaturan.tsx`, `api/uploadAccounts.ts`)_
 - **K-95** (disetujui pemilik 2026-12-12) P-07 menampilkan pesan tersendiri untuk `error=no_permission`, `api_disabled`, dan `no_yt_channel`. P-08 menawarkan Private (default), Tidak publik, dan Publik untuk YouTube; teks paksa private kini hanya untuk TikTok yang belum diaudit. "Diposting sebagai private oleh platform." hanya tampil bila platform yang memaksa _(kode: `TabAkunUnggah.tsx`, `UploadDialog.tsx`)_
 - **K-96** (disetujui pemilik 2026-12-12) P-07 menampilkan daftar akun di tiap platform: label "Bawaan" hanya bila akunnya lebih dari satu, tombol "Tambah akun", "Jadikan bawaan", "Putuskan". P-08 mode Otomatis: satu akun tampil sebagai teks "Akun: {nama}", lebih dari satu menjadi pilihan yang awalnya akun bawaan; pilihan tetap tampil bila akun terpilih bermasalah supaya bisa diganti. Nama akun ikut tampil di progres, hasil, dan kartu gagal. Label status Unggahan di daftar Klip ikut berubah saat Unggahan selesai; Unggahan `auto` yang antre berlabel "Antre diunggah", bukan "Menunggu ditandai" _(kode: `TabAkunUnggah.tsx`, `UploadDialog.tsx`, `PilihKlipView.tsx`, `api/events.ts`)_
+- **K-97** (disetujui pemilik 2026-12-13) Draf TikTok di UI. P-08 mode Otomatis menampilkan penjelasan draf, tanpa pilihan visibilitas. Setelah terkirim, kartu "Menunggu ditandai" menyebut akunnya dan memuat caption siap salin serta "Tandai sudah diposting", tanpa tombol unduh dan halaman upload karena videonya sudah ada di TikTok. P-07 memberi catatan draf di tiap akun TikTok _(kode: `UploadDialog.tsx`, `TabAkunUnggah.tsx`)_
 
 ## Asumsi & Pertanyaan Terbuka
 - Tema terang saja sejak versi 1.10 (keputusan #85); tema gelap tidak dipertahankan.
@@ -318,6 +320,7 @@ Keputusan yang diambil saat implementasi karena spesifikasi belum merinci; nomor
 ## Riwayat Perubahan
 | Versi | Tanggal | Perubahan |
 |---|---|---|
+| 1.15 | 2026-12-13 | Draf TikTok di P-07 dan P-08 menggantikan teks paksa private (keputusan #97, K-97) |
 | 1.14 | 2026-12-12 | Daftar akun per platform di P-07 dan pilihan akun di P-08 (keputusan #96, K-96) |
 | 1.13 | 2026-12-12 | Pesan koneksi akun baru dan visibilitas YouTube (keputusan #95, K-95) |
 | 1.12 | 2026-12-12 | P-07 tab Akun Unggah dan mode Otomatis di P-08 (keputusan #91, K-91) |

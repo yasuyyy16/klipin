@@ -131,7 +131,7 @@ def test_revoke_keeps_permissions_shared_with_instagram():
 
 def test_limits():
     lim = publisher().limits(STORE)
-    assert lim.max_duration_s == 90 and lim.visibility_options == [] and lim.forced_private_reason is None
+    assert lim.max_duration_s == 90 and lim.visibility_options == [] and lim.draft is False
 
 
 # --- publish -----------------------------------------------------------------

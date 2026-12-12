@@ -82,9 +82,9 @@ function AccountItem({ account, single }: { account: UploadAccount; single: bool
             Koneksi kedaluwarsa atau dicabut. Hubungkan ulang dengan akun ini supaya unggah otomatis jalan lagi.
           </p>
         )}
-        {account.limits?.forced_private_reason && (
+        {account.limits?.draft && (
           <p className="text-xs text-muted-foreground">
-            Unggahan otomatis dipaksa private: {account.limits.forced_private_reason}.
+            Klip dikirim sebagai draf ke Kotak masuk {PLATFORM_FULL_LABEL[account.platform]}. Kamu yang memposting dari aplikasinya.
           </p>
         )}
       </div>

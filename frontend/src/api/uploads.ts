@@ -36,6 +36,8 @@ export interface UploadRecord {
   external_post_id: string | null;
   external_url: string | null;
   posted_as_private: boolean;
+  /** Unggahan manual yang drafnya sudah ada di Kotak masuk platform. */
+  draft_sent: boolean;
   error_message: string | null;
   uploaded_at: string | null;
   created_at: string;
@@ -49,8 +51,8 @@ export interface AutoReadiness {
   auto_available: boolean;
   auto_blockers: string[];
   visibility_options: UploadVisibility[];
-  forced_private: boolean;
-  forced_private_reason: string | null;
+  /** Klip masuk sebagai draf; Pengguna memposting sendiri dari aplikasi platform. */
+  draft: boolean;
   limits: {
     caption_max: number;
     title_max?: number;

@@ -31,7 +31,7 @@ from klipin.publishing.http import send
 AUTHORIZE_URL = "https://www.tiktok.com/v2/auth/authorize/"
 BASE_URL = "https://open.tiktokapis.com/v2"
 POST_SCOPE = "video.publish"
-SCOPES = ("user.info.basic", POST_SCOPE)
+DRAFT_SCOPE = "video.upload"
 
 CHUNK_TIMEOUT_S = 120.0
 REFRESH_MARGIN_S = 300
@@ -43,19 +43,24 @@ PUBLISH_TIMEOUT_S = 15 * 60
 CHUNK_BYTES = 10_000_000
 MAX_BYTES = 4 * 10**9
 MIN_DURATION_S = 180  # semua kreator boleh mengunggah 3 menit
+DRAFT_MAX_S = 600
 CAPTION_MAX = 2200  # satuan UTF-16
 
 PRIVACY = {"public": "PUBLIC_TO_EVERYONE", "followers": "FOLLOWER_OF_CREATOR", "private": "SELF_ONLY"}
 VISIBILITY = {v: k for k, v in PRIVACY.items()}
 
-UNAUDITED_REASON = "Aplikasi TikTok kamu belum diaudit: akun TikTok harus private saat posting"
+DELIVERED = ("PUBLISH_COMPLETE", "SEND_TO_USER_INBOX")
 MSG_VISIBILITY = "Visibilitas ini tidak diizinkan akun TikTok kamu. Pilih visibilitas lain."
 MSG_MAYBE_POSTED = ("Video sudah terkirim ke TikTok dan tetap bisa terposting. "
                     "Cek aplikasi TikTok sebelum mengunggah lagi.")
+MSG_MAYBE_DRAFT = ("Video sudah terkirim ke TikTok dan tetap bisa masuk sebagai draf. "
+                   "Cek Kotak masuk di aplikasi TikTok sebelum mengirim lagi.")
 MESSAGES = {
     "unaudited_client_can_only_post_to_private_accounts":
         "Aplikasi TikTok kamu belum diaudit: akun harus private, atau pakai unggah manual.",
     "spam_risk_too_many_posts": "Batas posting harian TikTok tercapai. Coba lagi besok atau unggah manual.",
+    "spam_risk_too_many_pending_share":
+        "TikTok hanya menerima 5 draf tertunda dalam 24 jam. Posting dulu draf yang ada, atau unggah manual.",
     "spam_risk_user_banned_from_posting":
         "TikTok memblokir akun ini dari memposting. Cek notifikasi di aplikasi TikTok.",
     "reached_active_user_cap": "Kuota pengguna harian aplikasi TikTok kamu tercapai. Coba lagi besok.",
@@ -117,16 +122,20 @@ class TikTokPublisher:
 
     def __init__(self, client_key: str, client_secret: str, *, audited: bool = False) -> None:
         self._credentials = {"client_key": client_key, "client_secret": client_secret}
-        self.audited = audited
+        self.audited = audited  # tanpa audit, posting langsung hanya bisa private: kirim draf saja
 
     # --- OAuth & token ---------------------------------------------------------
+
+    @property
+    def _scope(self) -> str:
+        return POST_SCOPE if self.audited else DRAFT_SCOPE
 
     def authorize_url(self, state: str, code_challenge: str, redirect_uri: str) -> str:
         # Login Kit desktop memakai SHA-256 heksadesimal, bukan base64url seperti RFC 7636.
         digest = base64.urlsafe_b64decode(code_challenge + "=" * (-len(code_challenge) % 4))
         return AUTHORIZE_URL + "?" + urlencode({
             "client_key": self._credentials["client_key"], "response_type": "code",
-            "scope": ",".join(SCOPES), "redirect_uri": redirect_uri, "state": state,
+            "scope": f"user.info.basic,{self._scope}", "redirect_uri": redirect_uri, "state": state,
             "code_challenge": digest.hex(), "code_challenge_method": "S256"})
 
     def _request_token(self, **form: str) -> dict[str, Any]:
@@ -146,8 +155,8 @@ class TikTokPublisher:
         tokens = self._request_token(code=code, grant_type="authorization_code",
                                      redirect_uri=redirect_uri, code_verifier=code_verifier)
         scopes = tokens.pop("scope").split(",")
-        if POST_SCOPE not in scopes:
-            raise PublisherSetupError("Akun TikTok tidak memberi izin memposting video.", "no_permission")
+        if self._scope not in scopes:
+            raise PublisherSetupError("Akun TikTok tidak memberi izin mengirim video.", "no_permission")
         user = _data(send("GET", f"{BASE_URL}/user/info/", params={"fields": "open_id,display_name"},
                            headers={"Authorization": f"Bearer {tokens['access_token']}"})).get("user") or {}
         expires = datetime.fromtimestamp(tokens["refresh_expires_at"], UTC)
@@ -210,12 +219,13 @@ class TikTokPublisher:
         return info
 
     def limits(self, store: TokenStore) -> Limits:
+        if not self.audited:
+            return Limits(DRAFT_MAX_S, MAX_BYTES, CAPTION_MAX, None, [], draft=True)
         info = self._creator(store, cached=True)
         options = [VISIBILITY[o] for o in info.get("privacy_level_options") or [] if o in VISIBILITY]
         return Limits(max_duration_s=int(info.get("max_video_post_duration_sec") or MIN_DURATION_S), max_bytes=MAX_BYTES,
                       caption_max=CAPTION_MAX, title_max=None,
-                      visibility_options=options if self.audited else ["private"],
-                      forced_private_reason=None if self.audited else UNAUDITED_REASON)
+                      visibility_options=options)
 
     # --- Posting -----------------------------------------------------------------
 
@@ -223,14 +233,14 @@ class TikTokPublisher:
         publish_id, upload_url, offset = request.platform_publish_id, request.resumable_session_url, 0
         if publish_id:
             state = self._status(store, publish_id)
-            if state.get("status") == "PUBLISH_COMPLETE":
+            if state.get("status") in DELIVERED:
                 return self._result(request, store, publish_id, state)
             offset = state.get("uploaded_bytes") or 0
             unfinished = offset < request.file_bytes and not upload_url
             if state.get("status") in (None, "FAILED") or unfinished:
                 publish_id = None
         if publish_id is None:
-            publish_id, upload_url = self._init(request, store)
+            publish_id, upload_url = (self._init if self.audited else self._init_draft)(request, store)
             hooks.save_state(platform_publish_id=publish_id, resumable_session_url=upload_url)
             offset = 0
         if offset < request.file_bytes:
@@ -248,16 +258,25 @@ class TikTokPublisher:
         privacy = PRIVACY.get(request.visibility or "private")
         if privacy not in (info.get("privacy_level_options") or []):
             raise PublisherError(MSG_VISIBILITY)
-        chunk, count = self._chunks(request.file_bytes)
-        data = self._post(store, "/post/publish/video/init/", {
+        return self._open_upload(request, store, "/post/publish/video/init/", {
             "post_info": {
                 "title": request.description, "privacy_level": privacy,
                 "disable_comment": bool(info.get("comment_disabled")),
                 "disable_duet": bool(info.get("duet_disabled")),
                 "disable_stitch": bool(info.get("stitch_disabled")),
-                "brand_content_toggle": False, "brand_organic_toggle": False},
-            "source_info": {"source": "FILE_UPLOAD", "video_size": request.file_bytes,
-                            "chunk_size": chunk, "total_chunk_count": count}})
+                "brand_content_toggle": False, "brand_organic_toggle": False}})
+
+    def _init_draft(self, request: PublishRequest, store: TokenStore) -> tuple[str, str]:
+        if request.duration_ms > DRAFT_MAX_S * 1000:
+            raise PublisherError(f"Durasi klip melebihi batas draf TikTok ({DRAFT_MAX_S} detik).")
+        return self._open_upload(request, store, "/post/publish/inbox/video/init/", {})
+
+    def _open_upload(self, request: PublishRequest, store: TokenStore, path: str,
+                     body: dict[str, Any]) -> tuple[str, str]:
+        chunk, count = self._chunks(request.file_bytes)
+        data = self._post(store, path, {**body, "source_info": {
+            "source": "FILE_UPLOAD", "video_size": request.file_bytes,
+            "chunk_size": chunk, "total_chunk_count": count}})
         try:
             return data["publish_id"], data["upload_url"]
         except KeyError as exc:
@@ -284,7 +303,7 @@ class TikTokPublisher:
                                           "Content-Range": f"bytes {start}-{end - 1}/{total}"})
                     if resp.status_code in (403, 404, 416):
                         state = self._status(store, publish_id)
-                        if (state.get("status") == "PUBLISH_COMPLETE"
+                        if (state.get("status") in DELIVERED
                                 or (state.get("uploaded_bytes") or 0) >= total):
                             return
                         hooks.save_state(platform_publish_id=None, resumable_session_url=None)
@@ -309,13 +328,13 @@ class TikTokPublisher:
                 state = self._status(store, publish_id)
             except PublisherTransientError:
                 state = {}
-            if state.get("status") == "PUBLISH_COMPLETE":
+            if state.get("status") in DELIVERED:
                 return self._result(request, store, publish_id, state)
             if state.get("status") == "FAILED":
                 hooks.save_state(platform_publish_id=None, resumable_session_url=None)
                 raise _error(str(state.get("fail_reason") or ""))
             if hooks.should_cancel() or monotonic() > deadline:
-                raise PublisherError(MSG_MAYBE_POSTED)
+                raise PublisherError(MSG_MAYBE_POSTED if self.audited else MSG_MAYBE_DRAFT)
             hooks.progress(90, "TikTok memproses video")
             sleep(POLL_S)
 
@@ -332,4 +351,5 @@ class TikTokPublisher:
                 username = None
             url = f"https://www.tiktok.com/@{username}/video/{post_id}" if username else None
         return PublishResult(external_post_id=str(post_id or publish_id), external_url=url,
-                             posted_as_private=not self.audited or request.visibility is None)
+                             posted_as_private=self.audited and request.visibility is None,
+                             draft=state.get("status") == "SEND_TO_USER_INBOX")

@@ -1,4 +1,5 @@
 import logging
+import os
 
 import keyring
 import pytest
@@ -11,10 +12,15 @@ from sqlalchemy.orm import Session
 from klipin import secrets
 from klipin.api.app import create_app
 from klipin.api.deps import get_db, get_db_engine
-from klipin.config import get_config
+from klipin.config import Config, get_config
 from klipin.db.migrate import upgrade
 from klipin.db.session import make_engine
 from klipin.logging import setup_logging
+
+# Tes tidak boleh memakai kredensial sungguhan dari `.env`; hanya lokasi FFmpeg yang diteruskan.
+if _ffmpeg := Config().klipin_ffmpeg_path:
+    os.environ.setdefault("KLIPIN_FFMPEG_PATH", str(_ffmpeg))
+Config.model_config["env_file"] = None
 
 TOKEN = "tok-uji-123"
 PORT = 8765

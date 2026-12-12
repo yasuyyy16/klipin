@@ -12,7 +12,7 @@ Klipin (registered on TikTok for Developers as "Klipinboii") is a desktop tool t
 
 ## What Klipin sends, and to whom
 
-- **The platform you upload to** (YouTube, TikTok, Instagram, or Facebook) receives the clip, caption, hashtags, and visibility setting, only when you start an upload.
+- **The platform you upload to** (YouTube, TikTok, Instagram, or Facebook) receives the clip and its posting details (caption, hashtags, visibility), only when you start an upload. TikTok receives the clip only, because you add the caption and visibility in the TikTok app.
 - **The speech-to-text service you configure** (Deepgram or AssemblyAI) receives audio from the videos you import.
 - **The language model service you configure** receives transcript text and related video details, to suggest highlights and draft captions.
 
@@ -23,7 +23,7 @@ These services handle that data under their own privacy policies. YouTube upload
 Klipin asks for two TikTok permissions:
 
 - `user.info.basic`, to show which account is connected.
-- `video.publish`, to read the posting options of the account and post the clips you choose.
+- `video.upload`, to send the clips you choose to your TikTok inbox as drafts. You review each draft and post it yourself in the TikTok app.
 
 TikTok account data is used only for these purposes and is not sent to the speech-to-text or language model services.
 

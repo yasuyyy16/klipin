@@ -1,5 +1,5 @@
 # Product Requirements Document: Klipin
-> Versi 1.12 · 2026-12-12 · Status: Draf · Dokumen terkait: semua
+> Versi 1.13 · 2026-12-13 · Status: Draf · Dokumen terkait: semua
 
 ## 1. Ringkasan
 Klipin adalah aplikasi web lokal (berjalan di komputer sendiri, dibuka lewat browser di `localhost`) yang mengubah rekaman livestream YouTube dan Kick menjadi klip vertikal 9:16 siap upload. Klipin mengunduh VOD atau merekam live yang sedang berjalan. Setelah itu, Klipin mentranskripsi audio, mendeteksi posisi kamera/wajah untuk menyusun layout sesuai jenis stream (gaming, podcast, IRL, dll.), dan meranking momen yang berpotensi jadi klip berdasarkan gabungan sinyal audio, chat, dan analisis AI atas transkrip. Klip yang disetujui diberi subtitle otomatis (Indonesia/Inggris) dan dirender menjadi MP4 + .srt. Untuk tiap Klip, Pengguna memilih Mode Unggah: **manual** (Paket Unggah berisi file + caption siap salin) atau **otomatis** lewat API YouTube, TikTok, Instagram, dan Facebook. Pengguna MVP adalah satu orang: pemilik aplikasi yang membuat klip untuk dirinya sendiri.
@@ -142,7 +142,7 @@ Sumber kebenaran untuk nama entitas, peran, dan status. Semua dokumen lain WAJIB
 | yt-dlp rusak karena perubahan situs YouTube/Kick | Tinggi (impor gagal) | Tinggi (sering terjadi) | yt-dlp dipasang sebagai dependensi yang mudah di-update; tombol "Perbarui yt-dlp" di Pengaturan; pesan error jelas |
 | Chat replay Kick tidak bisa diambil | Sedang (skor kurang akurat) | Sedang | Skor tetap jalan tanpa Sinyal Chat; bobot dibagi ulang (BR di 02-requirements.md) |
 | Biaya API transkripsi/LLM membengkak untuk stream panjang | Sedang | Sedang | Perkiraan durasi audio sebelum Job; LLM hanya menilai jendela yang lolos pra-seleksi audio/chat; batas durasi per Job di Pengaturan |
-| Kebijakan platform soal aplikasi yang belum diaudit bisa berubah: YouTube mencabut kunci private sejak 2026-11-02, TikTok masih memaksa private (07-integrasi.md) | Sedang | Sedang | F-11 diturunkan ke Could; Mode Unggah `manual` (F-16) sebagai jalur utama; audit opsional |
+| Kebijakan platform soal aplikasi yang belum diaudit bisa berubah: YouTube mencabut kunci private sejak 2026-11-02, TikTok masih memaksa private untuk posting langsung, sehingga Klipin mengirim draf (07-integrasi.md K-97) | Sedang | Sedang | F-11 diturunkan ke Could; Mode Unggah `manual` (F-16) sebagai jalur utama; audit opsional |
 | API TikTok, Instagram, dan Facebook butuh aplikasi developer milik Pengguna, jenis akun tertentu, dan review/audit sebelum bisa memposting publik. Ketentuannya bisa berubah | Sedang (F-12 terbatas/tertunda) | Tinggi | F-12 berprioritas Could; adapter per platform; Mode Unggah `manual` selalu tersedia; ketentuan terbaru dicek di 07-integrasi.md |
 | Token OAuth beberapa platform kedaluwarsa/dicabut | Rendah | Sedang | Status Akun Unggah ditampilkan di Pengaturan; Unggahan `failed` dengan pesan hubungkan ulang; fallback manual |
 | Deteksi wajah salah (avatar/VTuber, cam gelap, banyak wajah) | Sedang | Sedang | Region Cam bisa dikoreksi manual dan disimpan per Kanal; preset `center_crop` sebagai fallback |
@@ -167,6 +167,7 @@ Sumber kebenaran untuk nama entitas, peran, dan status. Semua dokumen lain WAJIB
 ## Riwayat Perubahan
 | Versi | Tanggal | Perubahan |
 |---|---|---|
+| 1.13 | 2026-12-13 | Unggah otomatis TikTok tanpa audit memakai draf (keputusan #97, K-97) |
 | 1.12 | 2026-12-12 | Beberapa Akun Unggah per Platform Tujuan; yang tetap di luar lingkup hanya mengunggah Klip yang sama ke banyak akun di satu platform (keputusan #96, K-96) |
 | 1.11 | 2026-12-12 | YouTube tidak lagi mengunci video project yang belum diaudit ke private sejak 2026-11-02 (keputusan #95) |
 | 1.10 | 2026-12-12 | Platform hanya Windows 10/11 (keputusan #89) |

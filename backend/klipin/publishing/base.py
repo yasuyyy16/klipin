@@ -32,7 +32,7 @@ class Limits:
     caption_max: int
     title_max: int | None
     visibility_options: list[str]
-    forced_private_reason: str | None = None
+    draft: bool = False  # Klip masuk sebagai draf; Pengguna menyelesaikan posting di aplikasi platform
 
     def as_dict(self) -> dict[str, Any]:
         return asdict(self)
@@ -96,6 +96,7 @@ class PublishResult:
     external_post_id: str
     external_url: str | None
     posted_as_private: bool  # platform yang memaksa, bukan pilihan Pengguna
+    draft: bool = False
 
 
 class Publisher(Protocol):

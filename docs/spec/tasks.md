@@ -1,5 +1,5 @@
 # Tasks Implementasi: Klipin
-> Versi 1.10 · 2026-12-12 · Sumber: 01-prd.md (v1.3) s/d 10-roadmap.md (v1.1)
+> Versi 1.11 · 2026-12-13 · Sumber: 01-prd.md (v1.3) s/d 10-roadmap.md (v1.1)
 > Cara pakai: kerjakan berurutan, centang `[x]` saat selesai. Jangan mulai fase baru sebelum checkpoint fase sebelumnya lulus. `[P]` = boleh dikerjakan paralel dengan task lain di fase yang sama.
 > Fase di sini memetakan 10-roadmap.md: Fase 0–1 = M0 Fondasi, Fase 2 = MVP-1, Fase 3 = MVP-2, Fase 4 = pengujian & rilis pribadi. v1.1 (unggah otomatis) ada di bagian "Di luar MVP".
 
@@ -181,8 +181,8 @@
   - Catatan: selesai 2026-12-12 (keputusan #90, K-90 di `02-requirements.md v1.14`). TC-064 lulus dengan segmen simulasi; belum dicoba di live sungguhan.
 - [x] **Kerangka unggah otomatis** (FR-019, FR-020): antarmuka `Publisher`, OAuth bersama (`/oauth/{platform}/start`, `/oauth/callback/{platform}`, `/oauth/{platform}/targets`), `GET /upload-accounts`, P-07 tab Akun Unggah, handler Job `upload`, `retry`/`switch-manual`, toggle Otomatis aktif di P-08 (TC-056–TC-061).
   - Catatan: selesai 2026-12-12 dengan `FakePublisher` (keputusan #91, K-91 di `02-requirements.md v1.15`). TC-056, TC-057, TC-058, TC-061 lulus; TC-059 dan TC-060 lulus bersama adapter TikTok dan Instagram. Di mode `real` platform tampil "belum tersedia" sampai adapternya dibuat.
-- [ ] **F-12 TikTok** (INT-10): adapter + tes kontrak + smoke test unggahan private.
-  - Catatan: adapter dan tes kontrak selesai 2026-12-12 (keputusan #92, K-92 di `07-integrasi.md v2.11`), TC-059 lulus. Belum dicentang karena smoke test menunggu `TIKTOK_CLIENT_KEY` & `TIKTOK_CLIENT_SECRET` pemilik.
+- [ ] **F-12 TikTok** (INT-10): adapter + tes kontrak + smoke test draf.
+  - Catatan: adapter dan tes kontrak selesai 2026-12-12 (keputusan #92, K-92 di `07-integrasi.md v2.11`), TC-059 lulus. Diubah menjadi draf 2026-12-13 (keputusan #97, K-97 di `07-integrasi.md v2.16`), TC-085 lulus. Satu draf sampai ke Kotak masuk TikTok lewat Sandbox 2026-12-12 dengan skrip percobaan. Belum dicentang: kirim dari dialog unggah dan postingan publiknya belum diperiksa.
 - [ ] **F-12 Instagram** (INT-11): adapter + tes kontrak + smoke test ke akun percobaan (Reel selalu publik).
   - Catatan: adapter dan tes kontrak selesai 2026-12-12 (keputusan #93, K-93 di `07-integrasi.md v2.12`), TC-060 lulus. Belum dicentang karena smoke test menunggu `META_APP_ID` & `META_APP_SECRET` pemilik.
 - [ ] **F-12 Facebook** (INT-12): adapter + tes kontrak + smoke test ke Halaman percobaan.
@@ -209,6 +209,7 @@ Cakupan FR prioritas Must (F-01, F-04, F-05, F-06, F-08, F-09, F-10, F-13, F-15,
 ## Riwayat Perubahan
 | Versi | Tanggal | Perubahan |
 |---|---|---|
+| 1.11 | 2026-12-13 | Unggah otomatis TikTok menjadi draf, percobaan Sandbox berhasil (keputusan #97, K-97) |
 | 1.10 | 2026-12-12 | F-11 YouTube dicentang: smoke test unggahan private lulus; beberapa Akun Unggah per platform selesai (keputusan #96) |
 | 1.9 | 2026-12-12 | Adapter YouTube dibuat, smoke test menunggu kredensial (keputusan #95) |
 | 1.8 | 2026-12-12 | Adapter Facebook dibuat, smoke test menunggu kredensial (keputusan #94) |

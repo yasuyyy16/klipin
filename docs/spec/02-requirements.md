@@ -1,5 +1,5 @@
 # Spesifikasi Kebutuhan: Klipin
-> Versi 1.17 · 2026-12-12 · Status: Draf · Dokumen terkait: 01-prd.md, 07-integrasi.md
+> Versi 1.18 · 2026-12-13 · Status: Draf · Dokumen terkait: 01-prd.md, 07-integrasi.md
 
 ## 1. Kebutuhan Fungsional
 Semua FR dijalankan oleh peran **Pengguna** (satu-satunya peran). Istilah mengikuti Kamus Istilah di 01-prd.md.
@@ -196,7 +196,8 @@ Semua FR dijalankan oleh peran **Pengguna** (satu-satunya peran). Istilah mengik
 - **Kriteria penerimaan:**
   - [ ] Given Klip `rendered` dan Akun Unggah YouTube & TikTok terhubung, when Pengguna memilih keduanya dengan mode `auto` dan menekan "Kirim", then terbentuk 2 Unggahan dan 2 Job `upload` yang berjalan terpisah; kegagalan satu tidak membatalkan yang lain.
   - [ ] Given Unggahan selesai, when platform mengonfirmasi publikasi, then Status Unggahan `uploaded` dan URL postingan tampil dan bisa diklik.
-  - [ ] Given visibilitas yang dipilih tidak diizinkan untuk aplikasi Pengguna (mis. publik pada aplikasi TikTok yang belum diaudit), when dialog dibuka, then opsi itu dinonaktifkan dengan keterangan, atau setelah unggah tampil peringatan "Diposting sebagai private oleh platform".
+  - [ ] Given visibilitas yang dipilih tidak diizinkan untuk aplikasi Pengguna oleh platform, when dialog dibuka, then opsi itu tidak ditawarkan, atau setelah unggah tampil peringatan "Diposting sebagai private oleh platform".
+  - [ ] Given aplikasi TikTok belum diaudit, when Pengguna mengirim Klip ke TikTok dengan mode `auto`, then Klip masuk sebagai draf ke Kotak masuk TikTok, caption bisa disalin, dan Unggahan menunggu Pengguna memposting sendiri lalu menandainya (K-97 di 07-integrasi.md).
   - [ ] Given Klip melanggar batas platform (mis. durasi/ukuran), when Pengguna mencentang platform itu, then muncul pesan validasi dan platform tidak bisa dipilih untuk `auto` (mode `manual` tetap bisa).
   - [ ] Given koneksi putus di tengah unggah, when tersambung lagi, then unggah dilanjutkan bila platform mendukung resumable, maksimal 3 kali sebelum `failed`.
   - [ ] Given Unggahan `failed`, when Pengguna menekan "Unggah manual saja", then dibuat Unggahan baru `mode = manual` untuk platform yang sama (FR-025).
@@ -423,6 +424,7 @@ Keputusan yang diambil saat implementasi karena spesifikasi belum merinci; nomor
 ## Riwayat Perubahan
 | Versi | Tanggal | Perubahan |
 |---|---|---|
+| 1.18 | 2026-12-13 | FR-020: unggah otomatis TikTok tanpa audit mengirim draf (keputusan #97, K-97) |
 | 1.17 | 2026-12-12 | Beberapa Akun Unggah per platform dengan satu akun bawaan, akun dipilih saat mengunggah, rincian di K-96 (keputusan #96, K-96) |
 | 1.16 | 2026-12-12 | YouTube tidak lagi mengunci video project yang belum diaudit ke private sejak 2026-11-02 (keputusan #95) |
 | 1.15 | 2026-12-12 | Kerangka unggah otomatis FR-019/FR-020 diterapkan, rincian di K-91 (keputusan #91) |

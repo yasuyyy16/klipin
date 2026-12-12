@@ -1,5 +1,5 @@
 # Skema Database: Klipin
-> Versi 1.18 · 2026-12-12 · Status: Draf · Dokumen terkait: 01-prd.md, 02-requirements.md, 03-user-flow.md, 04-arsitektur.md
+> Versi 1.19 · 2026-12-13 · Status: Draf · Dokumen terkait: 01-prd.md, 02-requirements.md, 03-user-flow.md, 04-arsitektur.md
 
 Database: **SQLite 3.35+** (butuh `RETURNING`), mode WAL, `PRAGMA foreign_keys = ON`, `PRAGMA busy_timeout = 5000`. Dikelola dengan SQLAlchemy 2 + Alembic. File: `{KLIPIN_HOME}/klipin.db`.
 
@@ -300,7 +300,7 @@ Boleh banyak akun `connected` per platform, dengan paling banyak satu `is_defaul
 | hashtags | TEXT | tidak | `[]` | CHECK json_valid | Array string berawalan `#` |
 | visibility | TEXT | ya | | CHECK IN (`private`,`unlisted`,`public`,`followers`) | Hanya `auto`; nilai yang diizinkan per platform dipetakan adapter |
 | resumable_session_url | TEXT | ya | | | Sesi unggah lanjutan (YouTube / platform lain yang mendukung) |
-| platform_publish_id | TEXT | ya | | | ID proses publikasi asinkron (mis. publish/container ID) untuk cek status |
+| platform_publish_id | TEXT | ya | | | ID proses publikasi asinkron (mis. publish/container ID) untuk cek status. Terisi pada Unggahan `manual` = drafnya sudah ada di Kotak masuk platform (K-97) |
 | attempts | INTEGER | tidak | 0 | CHECK 0–3 | |
 | external_post_id | TEXT | ya | | | ID postingan di platform; wajib saat `auto` + `uploaded` |
 | external_url | TEXT | ya | | | URL postingan (otomatis untuk `auto`, diisi Pengguna untuk `manual`) |
@@ -992,6 +992,7 @@ Keputusan yang diambil saat implementasi karena spesifikasi belum merinci; nomor
 ## Riwayat Perubahan
 | Versi | Tanggal | Perubahan |
 |---|---|---|
+| 1.19 | 2026-12-13 | Arti `uploads.platform_publish_id` pada Unggahan `manual`: draf sudah terkirim (keputusan #97, K-97) |
 | 1.18 | 2026-12-12 | `upload_accounts.is_default` dan index `ux_accounts_one_default` menggantikan `ux_accounts_one_connected` (migrasi `0014`) (keputusan #96, K-96) |
 | 1.17 | 2026-12-12 | `uploads.resumable_session_url` dipertahankan saat `failed` agar Coba lagi tidak memposting dobel; arti `posted_as_private` diperjelas (keputusan #95) |
 | 1.16 | 2026-12-12 | Asumsi SQLite hanya untuk Windows (keputusan #89) |

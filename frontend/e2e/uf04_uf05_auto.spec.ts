@@ -56,6 +56,7 @@ test("UF-05 hubungkan akun, UF-04 unggah otomatis, gagal lalu manual, putuskan",
 
   // ── UF-04 otomatis ──
   await renderedClip(page, "e2eAutoUp01", "Momen Unggah Otomatis");
+  const clipPage = page.url();
   await page.getByRole("button", { name: /^Unggah/ }).click();
   const dialog = page.getByRole("dialog");
   await expect(dialog).toBeVisible();
@@ -95,10 +96,29 @@ test("UF-05 hubungkan akun, UF-04 unggah otomatis, gagal lalu manual, putuskan",
   // Label di daftar Klip mengikuti tanpa memuat ulang halaman.
   await expect(page.getByText("YT: Terposting")).toBeVisible();
 
+  // ── TikTok: draf terkirim, caption disalin, lalu ditandai setelah diposting sendiri ──
+  await page.goto("/#/settings?tab=accounts");
+  await page.getByRole("button", { name: "Hubungkan TikTok" }).click();
+  await expect(page.getByText("Akun TikTok terhubung.")).toBeVisible();
+  await expect(page.getByText(/dikirim sebagai draf ke Kotak masuk TikTok/)).toBeVisible();
+  await page.goto(clipPage);
+  await page.getByRole("button", { name: /^Unggah/ }).click();
+  await dialog.getByRole("checkbox", { name: "TikTok" }).check();
+  await dialog.getByRole("group", { name: "Mode unggah TikTok" }).getByRole("button", { name: "Otomatis" }).click();
+  await expect(dialog.getByText(/pilih visibilitas dan posting di aplikasi TikTok/)).toBeVisible();
+  await expect(dialog.getByLabel("Visibilitas")).toHaveCount(0);
+  await dialog.getByRole("button", { name: "Siapkan & Kirim" }).click();
+  await expect(dialog.getByText("Draf terkirim ke akun_palsu_tiktok.")).toBeVisible({ timeout: 30_000 });
+  const draft = dialog.locator("div").filter({ has: page.getByRole("heading", { name: "TikTok" }) }).last();
+  await expect(draft.getByRole("link", { name: "Unduh MP4" })).toHaveCount(0);
+  await draft.getByRole("button", { name: "Tandai sudah diposting" }).click();
+  await expect(dialog.getByText("Terposting ke TikTok")).toBeVisible();
+  await dialog.getByRole("button", { name: "Tutup", exact: true }).click();
+
   // ── Putuskan YouTube ──
   await page.goto("/#/settings?tab=accounts");
   await ytRow.getByRole("button", { name: "Putuskan Kanal Palsu" }).click();
-  await page.getByRole("button", { name: "Putuskan akun" }).click();
+  await page.getByRole("button", { name: "Putuskan akun", exact: true }).click();
   await expect(ytRow.getByText("Belum terhubung")).toBeVisible();
 
   expect(pageErrors).toEqual([]);

@@ -129,6 +129,11 @@ def run(ctx: JobContext) -> None:
         _update_upload(ctx, status="uploaded", uploaded_at=utcnow(), resumable_session_url=None)
         return
     result = _publish_with_retry(ctx, upload, account, request)
+    if result.draft:  # belum terposting: Pengguna menyelesaikannya, lalu menandai seperti Unggahan manual
+        _update_upload(ctx, mode="manual", status="pending", visibility=None, resumable_session_url=None,
+                       platform_publish_id=result.external_post_id, error_message=None)
+        ctx.log(f"Draf masuk ke Kotak masuk {registry.PLATFORM_NAMES[upload.platform]}.")
+        return
     _update_upload(ctx, status="uploaded", external_post_id=result.external_post_id,
                    external_url=result.external_url, posted_as_private=int(result.posted_as_private),
                    uploaded_at=utcnow(), resumable_session_url=None, error_message=None)

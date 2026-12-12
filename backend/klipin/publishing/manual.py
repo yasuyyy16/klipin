@@ -121,8 +121,7 @@ def _auto_info(cfg: Config, platform: str, clip: Clip, account: UploadAccount | 
         "auto_available": not blockers,
         "auto_blockers": blockers,
         "visibility_options": lim["visibility_options"] if lim else [],
-        "forced_private": bool(lim and lim["forced_private_reason"]),
-        "forced_private_reason": lim["forced_private_reason"] if lim else None,
+        "draft": bool(lim and lim["draft"]),
         "limits": limits,
     }
 
@@ -220,6 +219,7 @@ def _upload_dict(
         "external_post_id": upload.external_post_id,
         "external_url": upload.external_url,
         "posted_as_private": bool(upload.posted_as_private),
+        "draft_sent": upload.mode == "manual" and upload.platform_publish_id is not None,
         "error_message": upload.error_message,
         "uploaded_at": upload.uploaded_at,
         "created_at": upload.created_at,

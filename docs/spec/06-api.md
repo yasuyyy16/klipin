@@ -1,5 +1,5 @@
 # Spesifikasi API: Klipin
-> Versi 1.19 · 2026-12-12 · Status: Draf · Dokumen terkait: 02-requirements.md, 03-user-flow.md, 04-arsitektur.md, 05-database.md, 07-integrasi.md
+> Versi 1.20 · 2026-12-13 · Status: Draf · Dokumen terkait: 02-requirements.md, 03-user-flow.md, 04-arsitektur.md, 05-database.md, 07-integrasi.md
 
 API ini hanya dipakai oleh Web UI Klipin sendiri (React SPA) di komputer yang sama. API tidak dirancang untuk publik.
 
@@ -415,7 +415,7 @@ Untuk `language = id` (`mode = sentence`), `words` kosong dan setiap baris punya
 { "platforms": [
   { "platform": "youtube",   "configured": true,  "accounts": [
     { "id": 1, "display_name": "NamaKanal", "account_status": "connected", "is_default": true, "token_expires_at": null,
-      "limits": { "max_duration_s": 180, "caption_max": 5000, "title_max": 100, "visibility_options": ["private", "unlisted", "public"], "forced_private_reason": null } } ] },
+      "limits": { "max_duration_s": 180, "caption_max": 5000, "title_max": 100, "visibility_options": ["private", "unlisted", "public"], "draft": false } } ] },
   { "platform": "tiktok",    "configured": true,  "accounts": [] },
   { "platform": "instagram", "configured": false, "accounts": [], "setup_hint": "Isi META_APP_ID & META_APP_SECRET (lihat panduan)" },
   { "platform": "facebook",  "configured": false, "accounts": [], "setup_hint": "Isi META_APP_ID & META_APP_SECRET (lihat panduan)" } ] }
@@ -453,7 +453,7 @@ Untuk `language = id` (`mode = sentence`), `words` kosong dan setiap baris punya
 {
   "clip": { "id": 55, "status": "rendered", "duration_ms": 54000, "file_bytes": 48234496, "subtitle_language": "source" },
   "platforms": [
-    { "platform": "youtube", "existing_upload": null, "auto_available": true,  "auto_blockers": [], "visibility_options": ["private", "unlisted", "public"], "forced_private": false },
+    { "platform": "youtube", "existing_upload": null, "auto_available": true,  "auto_blockers": [], "visibility_options": ["private", "unlisted", "public"], "draft": false },
     { "platform": "tiktok",  "existing_upload": { "id": 9, "mode": "manual", "status": "pending" }, "auto_available": false, "auto_blockers": ["ACCOUNT_NOT_CONNECTED"] },
     { "platform": "instagram", "existing_upload": null, "auto_available": false, "auto_blockers": ["PLATFORM_NOT_CONFIGURED"] },
     { "platform": "facebook",  "existing_upload": null, "auto_available": false, "auto_blockers": ["PLATFORM_NOT_CONFIGURED"] } ],
@@ -461,7 +461,7 @@ Untuk `language = id` (`mode = sentence`), `words` kosong dan setiap baris punya
   "default_mode": "manual"
 }
 ```
-`auto_blockers` ∈ `ACCOUNT_NOT_CONNECTED`, `ACCOUNT_NEEDS_REAUTH`, `PLATFORM_NOT_CONFIGURED`, `DURATION_EXCEEDS_LIMIT`, `FILE_TOO_LARGE` (BR-013). Platform dengan `existing_upload` aktif/berhasil tidak bisa dipilih (BR-009). Tiap platform juga memuat `accounts[]`: `id`, `display_name`, `is_default`, dan `auto_available`, `auto_blockers`, `visibility_options`, `forced_private`, `forced_private_reason`, `limits` milik akun itu; field yang sama di tingkat platform mengikuti akun bawaan (K-96).
+`auto_blockers` ∈ `ACCOUNT_NOT_CONNECTED`, `ACCOUNT_NEEDS_REAUTH`, `PLATFORM_NOT_CONFIGURED`, `DURATION_EXCEEDS_LIMIT`, `FILE_TOO_LARGE` (BR-013). Platform dengan `existing_upload` aktif/berhasil tidak bisa dipilih (BR-009). Tiap platform juga memuat `accounts[]`: `id`, `display_name`, `is_default`, dan `auto_available`, `auto_blockers`, `visibility_options`, `draft`, `limits` milik akun itu; field yang sama di tingkat platform mengikuti akun bawaan (K-96).
 - **Error:** 409 `INVALID_STATE` (Klip bukan `rendered`, pesan "Render klip dulu.").
 
 ### `POST /api/v1/clips/{id}/captions` · `PATCH /api/v1/clips/{id}/captions`
@@ -585,6 +585,7 @@ Keputusan yang diambil saat implementasi karena spesifikasi belum merinci; nomor
 - **K-92** (disetujui pemilik 2026-12-12) `POST /uploads/{id}/retry` menyalin `platform_publish_id` Unggahan lama ke Unggahan baru, supaya adapter mengecek status publikasi lama sebelum memposting lagi. Rincian di 07-integrasi.md K-92 _(kode: `publishing/manual.py`)_
 - **K-95** (disetujui pemilik 2026-12-12) `POST /uploads/{id}/retry` juga memindahkan `resumable_session_url` dan hanya membawa sesi serta `platform_publish_id` lama bila Klip belum dirender ulang dan akunnya sama. `POST /clips/{id}/render` → 409 `INVALID_STATE` selama ada Unggahan `auto` `pending`/`uploading`; `render-approved` melewatinya dengan `reason: UPLOADING`. Rincian di 07-integrasi.md K-95 _(kode: `publishing/manual.py`, `clips.py`)_
 - **K-96** (disetujui pemilik 2026-12-12) Beberapa Akun Unggah per platform: `accounts[]` menggantikan `account`/`limits` di `GET /upload-accounts`, endpoint `POST /upload-accounts/{id}/default`, pilihan `upload_account_id` saat mengunggah, dan `account_name` di Unggahan. Rincian di 02-requirements.md K-96 _(kode: `api/routes/oauth.py`, `publishing/manual.py`)_
+- **K-97** (disetujui pemilik 2026-12-13) `draft` (boolean) menggantikan `forced_private` dan `forced_private_reason` di `upload-dialog` serta `limits` di `GET /upload-accounts`: `true` berarti Klip dikirim sebagai draf dan visibilitas dipilih di aplikasi platform. Objek Unggahan menambah `draft_sent`. Unggahan `auto` yang drafnya terkirim menjadi `manual` `pending` dan memakai `mark-posted` yang sama. Rincian di 07-integrasi.md K-97 _(kode: `publishing/manual.py`, `worker/handlers/upload.py`)_
 
 ## Asumsi & Pertanyaan Terbuka
 - [ASUMSI] Pemilihan file lokal memakai penjelajah folder bawaan Klipin (`/fs/list`) karena browser tidak memberi path asli dari `<input type=file>`, dan menyalin file berukuran GB lewat HTTP tidak efisien.
@@ -596,6 +597,7 @@ Keputusan yang diambil saat implementasi karena spesifikasi belum merinci; nomor
 ## Riwayat Perubahan
 | Versi | Tanggal | Perubahan |
 |---|---|---|
+| 1.20 | 2026-12-13 | Field `draft` menggantikan `forced_private`/`forced_private_reason`, `draft_sent` di Unggahan (keputusan #97, K-97) |
 | 1.19 | 2026-12-12 | `accounts[]` di `GET /upload-accounts` dan `upload-dialog`, `POST /upload-accounts/{id}/default`, `upload_account_id` saat mengunggah, `account_name` di Unggahan (keputusan #96, K-96) |
 | 1.18 | 2026-12-12 | Visibilitas YouTube, kode error callback OAuth, render ditolak saat Klip diunggah, retry membawa sesi unggah (keputusan #95, K-95) |
 | 1.17 | 2026-12-12 | Retry Unggahan membawa `platform_publish_id` lama (keputusan #92, K-92) |

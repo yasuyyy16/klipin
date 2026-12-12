@@ -230,7 +230,7 @@ def test_limits_allow_public_without_audit():
     """Sejak 2 November 2026 project yang belum diaudit tidak lagi dikunci private."""
     lim = publisher().limits(Store().as_store())
     assert lim.visibility_options == ["private", "unlisted", "public"]
-    assert lim.forced_private_reason is None
+    assert lim.draft is False
     assert (lim.max_duration_s, lim.caption_max, lim.title_max) == (180, 5000, 100)
 
 
