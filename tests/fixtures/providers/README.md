@@ -14,7 +14,7 @@ pola `{penyedia}_{kasus}.json`, misalnya `deepgram_success.json`, `deepgram_401.
 | TikTok | F-12 (ada) |
 | Instagram | F-12 (ada) |
 | Facebook | F-12 (ada) |
-| YouTube | v1.1 |
+| YouTube | F-11 (ada) |
 
 ## Deepgram (T-028)
 
@@ -87,3 +87,9 @@ error codes, manual login flow, long-lived tokens). Semua token, ID, dan nama fi
 
 Dari dokumentasi resmi Meta (dicek 2026-12-12: Reels publishing, page/video_reels, Pages API overview).
 Respons token dan profil memakai fixture Instagram karena login-nya sama. Semua token, ID, dan nama fiktif.
+
+## YouTube (F-11)
+
+Dari dokumentasi resmi Google (dicek 2026-12-12: resumable upload, videos, channels, errors, OAuth native app).
+Bentuk JSON error API mengikuti format umum Google API karena tidak dicantumkan di halaman itu. Semua token, ID,
+dan nama fiktif.

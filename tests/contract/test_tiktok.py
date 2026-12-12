@@ -14,6 +14,7 @@ from klipin.publishing import tiktok
 from klipin.publishing.base import (
     PublisherAuthError,
     PublisherError,
+    PublisherSetupError,
     PublisherTransientError,
     PublishHooks,
     PublishRequest,
@@ -136,8 +137,9 @@ def test_finish_oauth_exchanges_code_and_reads_name():
 def test_finish_oauth_without_posting_scope_is_rejected():
     respx.post(f"{API}/oauth/token/").mock(
         return_value=httpx.Response(200, json={**fixture("token"), "scope": "user.info.basic"}))
-    with pytest.raises(PublisherError, match="izin memposting"):
+    with pytest.raises(PublisherSetupError, match="izin memposting") as exc:
         publisher().finish_oauth("kode", "verifier", REDIRECT)
+    assert exc.value.code == "no_permission"
 
 
 # --- Token -------------------------------------------------------------------
@@ -276,6 +278,14 @@ def test_unknown_visibility_is_posted_private(video):
     publisher(audited=True).publish(request(video(1000), visibility=None), Store().as_store(),
                                     Hooks().as_hooks())
     assert json.loads(routes["init"].calls.last.request.content)["post_info"]["privacy_level"] == "SELF_ONLY"
+
+
+@respx.mock
+def test_private_chosen_by_user_is_not_reported_as_forced(video):
+    mock_api(creator="creator_public")
+    result = publisher(audited=True).publish(request(video(1000), visibility="private"),
+                                             Store().as_store(), Hooks().as_hooks())
+    assert result.posted_as_private is False
 
 
 @respx.mock

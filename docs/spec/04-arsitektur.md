@@ -1,5 +1,5 @@
 # Arsitektur Sistem: Klipin
-> Versi 1.17 · 2026-12-12 · Status: Draf · Dokumen terkait: 01-prd.md, 02-requirements.md, 03-user-flow.md, 07-integrasi.md
+> Versi 1.18 · 2026-12-12 · Status: Draf · Dokumen terkait: 01-prd.md, 02-requirements.md, 03-user-flow.md, 07-integrasi.md
 
 ## 1. Gambaran Umum
 Klipin adalah **monolith lokal** dengan dua proses Python yang berbagi satu database SQLite dan satu folder kerja:
@@ -44,7 +44,7 @@ flowchart LR
 | Adapter Transkripsi | Antarmuka `Transcriber.transcribe(audio_chunk) -> words, segments, language, speakers`; implementasi per penyedia | Python `Protocol` + `httpx`; penyedia dipilih di 07-integrasi.md |
 | Adapter LLM | Antarmuka `HighlightJudge.score(window)` dan `Translator.translate(lines)`; validasi JSON | Python `Protocol` + SDK penyedia + Pydantic |
 | Perender | Bangun filtergraph FFmpeg per Preset Layout, buat file ASS dari subtitle Klip, render MP4 1080×1920 + .srt | FFmpeg (libx264, libass), pysubs2 |
-| Pengunggah | Antarmuka `Publisher` per Platform Tujuan: `limits()` (durasi/ukuran/caption/visibilitas yang diizinkan), `start_oauth()`/`finish_oauth()`, `publish(clip, upload)` (unggah + tunggu status publikasi), `revoke()`. Implementasi: `YouTubePublisher`, `TikTokPublisher`, `InstagramPublisher`, `FacebookPublisher` (07-integrasi.md) | `google-api-python-client`, `httpx` (TikTok & Meta Graph API) |
+| Pengunggah | Antarmuka `Publisher` per Platform Tujuan: `limits()` (durasi/ukuran/caption/visibilitas yang diizinkan), `start_oauth()`/`finish_oauth()`, `publish(clip, upload)` (unggah + tunggu status publikasi), `revoke()`. Implementasi: `YouTubePublisher`, `TikTokPublisher`, `InstagramPublisher`, `FacebookPublisher` (07-integrasi.md) | `httpx` (semua platform, tanpa pustaka klien resmi) |
 | Paket Unggah | Menyusun Paket Unggah manual: path MP4/.srt, caption + hashtag + template, tautan halaman upload resmi platform | Modul `publishing/manual.py` (tanpa jaringan) |
 | Penulis Caption | Draf judul/caption/hashtag per platform via Adapter LLM (FR-027) | Adapter LLM (`CaptionWriter`) |
 | Penyimpanan Rahasia | API key & refresh token di keyring OS; fallback file `.env` lokal (dengan peringatan) | `keyring` |
@@ -189,7 +189,7 @@ sequenceDiagram
 - **Konsekuensi:** (+) Tidak bocor lewat backup DB atau repo. (−) Pindah komputer berarti mengisi ulang key/menghubungkan ulang semua Akun Unggah.
 
 ### ADR-008 Unggah manual sebagai default, otomatis lewat adapter per platform
-- **Konteks:** Semua platform tujuan membatasi posting via API untuk aplikasi yang belum diaudit (YouTube & TikTok memaksa private; Meta butuh akun Professional/Halaman dan izin aplikasi). Pengguna tetap ingin opsi otomatis.
+- **Konteks:** Semua platform tujuan membatasi posting via API untuk aplikasi yang belum diaudit (TikTok memaksa private, YouTube juga sampai 2026-11-02; Meta butuh akun Professional/Halaman dan izin aplikasi). Pengguna tetap ingin opsi otomatis.
 - **Keputusan:** Mode Unggah dipilih per Klip per platform; default `manual` (Paket Unggah). Mode `auto` memakai antarmuka `Publisher` yang sama untuk keempat platform; setiap adapter mendeklarasikan batas & visibilitas yang diizinkan (dibaca UI untuk menonaktifkan opsi yang tidak valid). Unggahan `auto` adalah Job ringan (`is_heavy = 0`) agar tidak tertahan render.
 - **Konsekuensi:** (+) Klipin tetap berguna walau semua API dibatasi; platform baru cukup tambah adapter. (−) Pengguna harus membuat aplikasi developer sendiri di Google/TikTok/Meta untuk mode `auto`; perubahan API platform membutuhkan pembaruan adapter.
 
@@ -334,7 +334,7 @@ Mode pengembangan: `uv run klipin api --reload`, `uv run klipin worker`, dan `pn
 | Transkripsi gagal 401 | API key salah/kedaluwarsa | Pengaturan → Tes koneksi | Ganti key |
 | "database is locked" | Proses lain memegang DB lama | Cek proses `klipin` ganda | Tutup proses ganda; WAL + `busy_timeout=5000` |
 | Hubungkan akun gagal redirect ("redirect_uri mismatch") | Redirect URI di aplikasi developer platform tidak sama persis dengan `{KLIPIN_OAUTH_REDIRECT_BASE}/oauth/callback/{platform}` (host/port/path) | URL callback di log | Samakan URI di konsol developer platform |
-| Unggahan TikTok/YouTube selalu private | Aplikasi developer belum lolos audit platform | `uploads.posted_as_private`, pesan error platform | Ajukan audit di platform, atau pakai Mode Unggah `manual` |
+| Unggahan TikTok selalu private | Aplikasi developer belum lolos audit platform | `uploads.posted_as_private`, pesan error platform | Ajukan audit di platform, atau pakai Mode Unggah `manual` |
 
 ## Keputusan implementasi (disetujui pemilik 2026-11-21, 2026-11-22, 2026-11-27 & 2026-11-28)
 Keputusan yang diambil saat implementasi karena spesifikasi belum merinci; nomor K-xx sama dengan riwayat di `docs/CATATAN-SESI.md`.
@@ -369,6 +369,7 @@ Keputusan yang diambil saat implementasi karena spesifikasi belum merinci; nomor
 ## Riwayat Perubahan
 | Versi | Tanggal | Perubahan |
 |---|---|---|
+| 1.18 | 2026-12-12 | Adapter YouTube memakai `httpx` langsung; YouTube tidak lagi mengunci video project yang belum diaudit ke private sejak 2026-11-02 (keputusan #95) |
 | 1.17 | 2026-12-12 | Env `TIKTOK_APP_AUDITED` (keputusan #92) |
 | 1.16 | 2026-12-12 | Asumsi MediaPipe hanya untuk Windows (keputusan #89) |
 | 1.15 | 2026-12-11 | Wajah utama saran Preset Layout = posisi terpadat, bukan wajah terbesar (keputusan #88, K-88) |

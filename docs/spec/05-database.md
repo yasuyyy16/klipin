@@ -1,5 +1,5 @@
 # Skema Database: Klipin
-> Versi 1.16 · 2026-12-12 · Status: Draf · Dokumen terkait: 01-prd.md, 02-requirements.md, 03-user-flow.md, 04-arsitektur.md
+> Versi 1.17 · 2026-12-12 · Status: Draf · Dokumen terkait: 01-prd.md, 02-requirements.md, 03-user-flow.md, 04-arsitektur.md
 
 Database: **SQLite 3.35+** (butuh `RETURNING`), mode WAL, `PRAGMA foreign_keys = ON`, `PRAGMA busy_timeout = 5000`. Dikelola dengan SQLAlchemy 2 + Alembic. File: `{KLIPIN_HOME}/klipin.db`.
 
@@ -303,7 +303,7 @@ Satu Akun Unggah `connected` per platform (index unik parsial, asumsi 01-prd.md)
 | attempts | INTEGER | tidak | 0 | CHECK 0–3 | |
 | external_post_id | TEXT | ya | | | ID postingan di platform; wajib saat `auto` + `uploaded` |
 | external_url | TEXT | ya | | | URL postingan (otomatis untuk `auto`, diisi Pengguna untuk `manual`) |
-| posted_as_private | INTEGER | tidak | 0 | CHECK IN (0,1) | 1 jika platform memaksa private (aplikasi belum diaudit) |
+| posted_as_private | INTEGER | tidak | 0 | CHECK IN (0,1) | 1 jika platform memaksa private (aplikasi belum diaudit), bukan jika Pengguna memilih private |
 | error_message | TEXT | ya | | | |
 | uploaded_at | TEXT | ya | | | Untuk manual: waktu ditandai |
 | created_at | TEXT | tidak | now UTC | | |
@@ -966,7 +966,7 @@ Saat Unggahan dibuat, nilai draf platform disalin ke `uploads.title/caption/hash
 | `uploads.external_url` manual | Umum | Diisi Pengguna; divalidasi domain | Ikut Klip |
 | `chat_messages.author` | Data pribadi umum (nama tampil penonton) | Tidak dipakai untuk skor, tidak ditampilkan di UI kecuali rincian chat, tidak dikirim ke LLM | Ikut Stream Sumber |
 | `transcript_*`, `chat_messages.message` | Konten pihak ketiga | Disimpan lokal; potongan transkrip dikirim ke API LLM/transkripsi (07-integrasi.md) | Ikut Stream Sumber |
-| `uploads.resumable_session_url` | Semi-rahasia (URL sesi unggah) | Tidak dicatat di log; dikosongkan setelah `uploaded`/`failed` | Sampai unggah selesai |
+| `uploads.resumable_session_url` | Semi-rahasia (URL sesi unggah) | Tidak dicatat di log; dikosongkan setelah `uploaded`, "Coba lagi" (pindah ke Unggahan baru), atau "Unggah manual saja" | Sampai unggah selesai atau dicoba lagi |
 | File video, audio, segmen | Konten pihak ketiga | Folder kerja lokal | Audio chunk & frame dihapus setelah `ready`; segmen live dihapus setelah digabung (NFR-011); video sumber sampai dihapus Pengguna (FR-024) |
 
 Backup: SQLite online backup harian ke `backups/klipin-YYYYMMDD.db`, simpan 7 terakhir (NFR-010); backup juga dibuat sebelum setiap migrasi Alembic. File video tidak dicadangkan.
@@ -988,6 +988,7 @@ Keputusan yang diambil saat implementasi karena spesifikasi belum merinci; nomor
 ## Riwayat Perubahan
 | Versi | Tanggal | Perubahan |
 |---|---|---|
+| 1.17 | 2026-12-12 | `uploads.resumable_session_url` dipertahankan saat `failed` agar Coba lagi tidak memposting dobel; arti `posted_as_private` diperjelas (keputusan #95) |
 | 1.16 | 2026-12-12 | Asumsi SQLite hanya untuk Windows (keputusan #89) |
 | 1.15 | 2026-12-10 | Kolom `aspect_ratio` & `frame_crop` di `clips` dan `saved_layouts` (migrasi `0013`, keputusan #87, FR-031) |
 | 1.14 | 2026-12-09 | Tambah kunci pengaturan `queue_paused` (migrasi `0012`, keputusan #85) di §6.2 |

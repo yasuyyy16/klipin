@@ -1,5 +1,5 @@
 # UI/UX & Daftar Halaman: Klipin
-> Versi 1.12 · 2026-12-12 · Status: Draf · Dokumen terkait: 01-prd.md, 02-requirements.md, 03-user-flow.md, 06-api.md, 07-integrasi.md
+> Versi 1.13 · 2026-12-12 · Status: Draf · Dokumen terkait: 01-prd.md, 02-requirements.md, 03-user-flow.md, 06-api.md, 07-integrasi.md
 
 ## 1. Prinsip Desain
 1. **Review cepat adalah inti.** Pengguna menilai puluhan Kandidat Klip per stream. Setujui/Tolak/putar harus bisa dikerjakan dengan keyboard tanpa membuka halaman lain (target: ≤ 10 detik keputusan per klip).
@@ -304,6 +304,7 @@ Keputusan yang diambil saat implementasi karena spesifikasi belum merinci; nomor
 - **Catatan 1.10:** file yang disebut K-19, K-20, dan K-49 (`P01Beranda.tsx`, `P02DaftarStream.tsx`) sudah diganti `P02Stream.tsx`, `components/stream/ImportCard.tsx`, dan `components/stream/StreamList.tsx`; tombol Rekam live dan Pilih file sekarang tersedia. Token K-54 diganti token terang di §5.
 - **K-84** Layout Tersimpan di tab Layout (FR-030): konfirmasi sebelum mengganti isi Klip menggantikan Urungkan, karena penerapan juga mengubah preset, Region Cam, dan subtitle yang berada di luar riwayat editor timeline. Disetujui pemilik 2026-11-29 _(kode: `SavedLayoutPanel.tsx`, `P04ReviewKlip.tsx`, `editor/useClipEdit.ts`)_
 - **K-91** (disetujui pemilik 2026-12-12) Unggah otomatis di UI. P-07 tab Akun Unggah (`?tab=accounts`): hasil callback dibaca dari query `connected`/`error`/`select_page`/`select_ig`; Putuskan memakai konfirmasi. P-08: toggle Manual/Otomatis aktif bila tidak ada penghalang (alasan + tautan "Buka Akun Unggah" bila ada); pilihan visibilitas dengan teks paksa private; baris progres Unggahan `auto` aktif; kartu gagal "Coba lagi" / "Unggah manual saja"; tombol kirim "Siapkan & Kirim" bila ada platform `auto`. Ini menggantikan catatan K-45 bahwa tab Akun Unggah ditunda _(kode: `TabAkunUnggah.tsx`, `UploadDialog.tsx`, `P07Pengaturan.tsx`, `api/uploadAccounts.ts`)_
+- **K-95** (disetujui pemilik 2026-12-12) P-07 menampilkan pesan tersendiri untuk `error=no_permission`, `api_disabled`, dan `no_yt_channel`. P-08 menawarkan Private (default), Tidak publik, dan Publik untuk YouTube; teks paksa private kini hanya untuk TikTok yang belum diaudit. "Diposting sebagai private oleh platform." hanya tampil bila platform yang memaksa _(kode: `TabAkunUnggah.tsx`, `UploadDialog.tsx`)_
 
 ## Asumsi & Pertanyaan Terbuka
 - Tema terang saja sejak versi 1.10 (keputusan #85); tema gelap tidak dipertahankan.
@@ -316,6 +317,7 @@ Keputusan yang diambil saat implementasi karena spesifikasi belum merinci; nomor
 ## Riwayat Perubahan
 | Versi | Tanggal | Perubahan |
 |---|---|---|
+| 1.13 | 2026-12-12 | Pesan koneksi akun baru dan visibilitas YouTube (keputusan #95, K-95) |
 | 1.12 | 2026-12-12 | P-07 tab Akun Unggah dan mode Otomatis di P-08 (keputusan #91, K-91) |
 | 1.11 | 2026-12-11 | Rasio 16:9 di editor dan panel Area tampil (F-21, keputusan #87) |
 | 1.10 | 2026-12-10 | Redesign FacelessOps terang (keputusan #85): sidebar, P-01 Ringkasan, impor pindah ke P-02 Stream, P-04 Pilih klip + Editor layar penuh (P-05 dialihkan), P-07 sub-navigasi + bar simpan, P-10/P-11 faceless Segera hadir, token §5 baru |

@@ -2,11 +2,13 @@
 
 import json
 
+import httpx
 import pytest
+import respx
 from sqlalchemy import text
 
 from klipin.config import get_config
-from klipin.publishing import tokens
+from klipin.publishing import registry, tokens, youtube
 from klipin.publishing.base import PublisherError, PublisherTransientError
 from klipin.publishing.fake import FakePublisher
 from klipin.worker import loop
@@ -75,9 +77,10 @@ def test_dialog_reports_auto_availability_and_visibility(api, rendered):
     by_p = {p["platform"]: p for p in api.get("/api/v1/clips/1/upload-dialog").json()["platforms"]}
     yt = by_p["youtube"]
     assert yt["auto_available"] is True and yt["auto_blockers"] == []
-    assert yt["visibility_options"] == ["private"]
-    assert yt["forced_private"] is True
-    assert yt["forced_private_reason"] == "Project API belum diaudit YouTube"
+    assert yt["visibility_options"] == ["private", "unlisted", "public"] and yt["forced_private"] is False
+    tt = by_p["tiktok"]
+    assert tt["visibility_options"] == ["private"] and tt["forced_private"] is True
+    assert tt["forced_private_reason"] == "Aplikasi TikTok kamu belum diaudit"
     assert by_p["facebook"]["auto_blockers"] == ["PLATFORM_NOT_CONFIGURED"]
 
 
@@ -108,10 +111,10 @@ def test_dialog_asks_platform_limits_once_per_platform(api, rendered, monkeypatc
 
 
 def test_visibility_outside_options_rejected(api, rendered):
-    res = _send(api, _auto("youtube", visibility="public"))
+    res = _send(api, _auto("tiktok", visibility="public"))
     assert res.status_code == 400
     assert res.json()["error"]["fields"] == {
-        "items[0].visibility": "Visibilitas ini tidak diizinkan untuk YouTube."}
+        "items[0].visibility": "Visibilitas ini tidak diizinkan untuk TikTok."}
 
 
 def test_tc058_parallel_auto_uploads_fail_independently(api, rendered):
@@ -127,7 +130,7 @@ def test_tc058_parallel_auto_uploads_fail_independently(api, rendered):
     assert done["status"] == "uploaded"
     assert done["external_post_id"] == f"fake-youtube-{yt['id']}"
     assert done["external_url"] == f"https://youtu.be/fake-youtube-{yt['id']}"
-    assert done["posted_as_private"] == 1 and done["attempts"] == 1
+    assert done["posted_as_private"] == 0 and done["attempts"] == 1
     assert failed["status"] == "failed"
     assert failed["error_message"] == "Unggahan ditolak platform (palsu)."
     assert _job_for(rendered, yt["id"])["status"] == "succeeded"
@@ -186,6 +189,20 @@ def test_transient_errors_give_up_after_three_attempts(api, rendered, monkeypatc
     assert row["error_message"] == "Gagal mengunggah ke TikTok setelah 3 percobaan."
 
 
+def test_request_carries_layout_preset_and_visibility(api, rendered, monkeypatch):
+    real = FakePublisher.publish
+    seen = []
+
+    def spy(self, request, toks, hooks):
+        seen.append((request.layout_preset, request.visibility))
+        return real(self, request, toks, hooks)
+
+    monkeypatch.setattr(FakePublisher, "publish", spy)
+    _send(api, _auto("youtube", visibility="unlisted"))
+    _run_queued(rendered)
+    assert seen == [("gaming", "unlisted")]
+
+
 def test_retry_attempt_gets_publish_state_of_previous_attempt(api, rendered, monkeypatch):
     real = FakePublisher.publish
     seen = []
@@ -221,6 +238,99 @@ def test_retry_upload_carries_old_publish_id(api, rendered, monkeypatch):
     assert api.post(f"/api/v1/uploads/{uid}/retry").status_code == 201
     _run_queued(rendered)
     assert seen == [None, "pub-1"]
+
+
+def _fail_after_session(monkeypatch):
+    real = FakePublisher.publish
+    seen = []
+
+    def publish(self, request, toks, hooks):
+        seen.append((request.platform_publish_id, request.resumable_session_url))
+        if len(seen) == 1:
+            hooks.save_state(platform_publish_id="pub-1", resumable_session_url="https://sesi/1")
+            raise PublisherError("Koneksi putus.")
+        return real(self, request, toks, hooks)
+
+    monkeypatch.setattr(FakePublisher, "publish", publish)
+    return seen
+
+
+def test_retry_upload_takes_over_upload_session(api, rendered, monkeypatch):
+    """Byte terakhir mungkin sudah diterima: sesi lama harus bisa ditanya agar tidak posting dobel."""
+    seen = _fail_after_session(monkeypatch)
+    uid = _send(api, _auto("youtube")).json()["uploads"][0]["id"]
+    _run_queued(rendered)
+    assert _upload(rendered, uid)["resumable_session_url"] == "https://sesi/1"
+    new_id = api.post(f"/api/v1/uploads/{uid}/retry").json()["id"]
+    assert _upload(rendered, uid)["resumable_session_url"] is None
+    _run_queued(rendered)
+    assert seen == [(None, None), ("pub-1", "https://sesi/1")]
+    assert _upload(rendered, new_id)["resumable_session_url"] is None
+
+
+@pytest.mark.parametrize("change", [
+    "UPDATE clips SET rendered_at = '2999-01-01T00:00:00Z'",
+    "UPDATE uploads SET upload_account_id = 2",
+])
+def test_retry_upload_ignores_session_of_other_file_or_account(api, rendered, monkeypatch, change):
+    """Klip dirender ulang atau akunnya diganti: sesi lama berisi video lama, jadi mulai dari awal."""
+    seen = _fail_after_session(monkeypatch)
+    uid = _send(api, _auto("youtube")).json()["uploads"][0]["id"]
+    _run_queued(rendered)
+    with rendered.begin() as conn:
+        conn.execute(text(change))
+    assert api.post(f"/api/v1/uploads/{uid}/retry").status_code == 201
+    _run_queued(rendered)
+    assert seen == [(None, None), (None, None)]
+
+
+@respx.mock(assert_all_called=False)
+def test_youtube_outage_after_last_byte_then_retry_makes_one_video(respx_mock, api, rendered, monkeypatch):
+    """Koneksi putus setelah byte terakhir diterima sampai 3 percobaan habis, lalu Coba lagi."""
+    tokens.save_tokens("klipin/youtube/UC1", {"refresh_token": "r"})
+    youtube.reset_cache()
+    real = registry.get_publisher
+    monkeypatch.setattr(registry, "get_publisher", lambda platform, cfg=None: (
+        youtube.YouTubePublisher("id", "rahasia") if platform == "youtube" else real(platform, cfg)))
+    respx_mock.post(youtube.TOKEN_URL).mock(
+        return_value=httpx.Response(200, json={"access_token": "a", "expires_in": 3600}))
+    start = respx_mock.post(url__startswith=youtube.INSERT_URL).mock(
+        return_value=httpx.Response(200, headers={"Location": "https://sesi.test/1"}))
+    session = respx_mock.put("https://sesi.test/1").mock(side_effect=httpx.ReadTimeout("putus"))
+
+    uid = _send(api, _auto("youtube")).json()["uploads"][0]["id"]
+    _run_queued(rendered)
+    assert _upload(rendered, uid)["error_message"] == "Gagal mengunggah ke YouTube setelah 3 percobaan."
+
+    session.mock(side_effect=None, return_value=httpx.Response(
+        200, json={"id": "vid1", "status": {"privacyStatus": "private"}}))
+    new_id = api.post(f"/api/v1/uploads/{uid}/retry").json()["id"]
+    _run_queued(rendered)
+    assert _upload(rendered, new_id)["external_url"] == "https://youtu.be/vid1"
+    assert start.call_count == 1
+
+
+def test_switch_manual_drops_upload_session(api, rendered, monkeypatch):
+    _fail_after_session(monkeypatch)
+    uid = _send(api, _auto("youtube")).json()["uploads"][0]["id"]
+    _run_queued(rendered)
+    assert api.post(f"/api/v1/uploads/{uid}/switch-manual").status_code == 201
+    assert _upload(rendered, uid)["resumable_session_url"] is None
+
+
+def test_clip_cannot_be_rerendered_while_uploading(api, rendered):
+    """Windows menolak mengganti berkas yang sedang dibaca unggahan."""
+    up = _send(api, _auto("youtube")).json()["uploads"][0]
+    with rendered.begin() as conn:
+        conn.execute(text("UPDATE clips SET status = 'approved' WHERE id = 1"))
+    res = api.post("/api/v1/clips/1/render")
+    assert res.status_code == 409
+    assert res.json()["error"]["message"] == "Klip sedang diunggah. Tunggu selesai atau batalkan dulu."
+    bulk = api.post("/api/v1/streams/1/clips/render-approved").json()
+    assert bulk["jobs"] == [] and bulk["skipped"] == [{"clip_id": 1, "reason": "UPLOADING"}]
+
+    assert api.post(f"/api/v1/jobs/{up['job']['id']}/cancel").status_code == 200
+    assert api.post("/api/v1/clips/1/render").status_code == 202
 
 
 def test_cancel_after_file_was_sent_keeps_warning(api, rendered, monkeypatch):

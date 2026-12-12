@@ -1,5 +1,5 @@
 # Spesifikasi Kebutuhan: Klipin
-> Versi 1.15 · 2026-12-12 · Status: Draf · Dokumen terkait: 01-prd.md, 07-integrasi.md
+> Versi 1.16 · 2026-12-12 · Status: Draf · Dokumen terkait: 01-prd.md, 07-integrasi.md
 
 ## 1. Kebutuhan Fungsional
 Semua FR dijalankan oleh peran **Pengguna** (satu-satunya peran). Istilah mengikuti Kamus Istilah di 01-prd.md.
@@ -195,7 +195,7 @@ Semua FR dijalankan oleh peran **Pengguna** (satu-satunya peran). Istilah mengik
 - **Kriteria penerimaan:**
   - [ ] Given Klip `rendered` dan Akun Unggah YouTube & TikTok terhubung, when Pengguna memilih keduanya dengan mode `auto` dan menekan "Kirim", then terbentuk 2 Unggahan dan 2 Job `upload` yang berjalan terpisah; kegagalan satu tidak membatalkan yang lain.
   - [ ] Given Unggahan selesai, when platform mengonfirmasi publikasi, then Status Unggahan `uploaded` dan URL postingan tampil dan bisa diklik.
-  - [ ] Given visibilitas yang dipilih tidak diizinkan untuk aplikasi Pengguna (mis. publik pada project belum diaudit), when dialog dibuka, then opsi itu dinonaktifkan dengan keterangan, atau setelah unggah tampil peringatan "Diposting sebagai private oleh platform".
+  - [ ] Given visibilitas yang dipilih tidak diizinkan untuk aplikasi Pengguna (mis. publik pada aplikasi TikTok yang belum diaudit), when dialog dibuka, then opsi itu dinonaktifkan dengan keterangan, atau setelah unggah tampil peringatan "Diposting sebagai private oleh platform".
   - [ ] Given Klip melanggar batas platform (mis. durasi/ukuran), when Pengguna mencentang platform itu, then muncul pesan validasi dan platform tidak bisa dipilih untuk `auto` (mode `manual` tetap bisa).
   - [ ] Given koneksi putus di tengah unggah, when tersambung lagi, then unggah dilanjutkan bila platform mendukung resumable, maksimal 3 kali sebelum `failed`.
   - [ ] Given Unggahan `failed`, when Pengguna menekan "Unggah manual saja", then dibuat Unggahan baru `mode = manual` untuk platform yang sama (FR-025).
@@ -416,11 +416,12 @@ Keputusan yang diambil saat implementasi karena spesifikasi belum merinci; nomor
 - [ASUMSI] Spesifikasi acuan performa: laptop CPU 4 core, RAM 16 GB, tanpa GPU.
 - [TANYA] Apakah kata reaksi chat bawaan (bahasa gaul Indonesia + emote Kick/YouTube) perlu disesuaikan per Kanal? (Pengguna)
 - [TERJAWAB] Dukungan Bahasa Indonesia & diarization penyedia transkripsi: lihat 07-integrasi.md INT-04 (batas ukuran per request dicek saat implementasi T-028/T-029).
-- [TERJAWAB] Ketentuan unggah YouTube via API dari project belum diverifikasi (dikunci private, kuota 100 `videos.insert`/hari): 07-integrasi.md INT-07.
+- [TERJAWAB] Ketentuan unggah YouTube via API dari project belum diverifikasi (boleh publik sejak 2026-11-02, kuota 100 `videos.insert`/hari): 07-integrasi.md INT-07.
 
 ## Riwayat Perubahan
 | Versi | Tanggal | Perubahan |
 |---|---|---|
+| 1.16 | 2026-12-12 | YouTube tidak lagi mengunci video project yang belum diaudit ke private sejak 2026-11-02 (keputusan #95) |
 | 1.15 | 2026-12-12 | Kerangka unggah otomatis FR-019/FR-020 diterapkan, rincian di K-91 (keputusan #91) |
 | 1.14 | 2026-12-12 | FR-013 diterapkan, rincian perilaku di K-90 (keputusan #90) |
 | 1.13 | 2026-12-12 | NFR-007: backend hanya Windows 10/11, macOS dihapus (keputusan #89) |

@@ -9,6 +9,14 @@ class PublisherError(Exception):
     """Gagal permanen: pesan (Bahasa Indonesia) ditampilkan apa adanya, tanpa coba ulang."""
 
 
+class PublisherSetupError(PublisherError):
+    """Salah langkah saat Hubungkan yang bisa dibetulkan Pengguna; `code` dipakai P-07 (`?error=`)."""
+
+    def __init__(self, message: str, code: str) -> None:
+        super().__init__(message)
+        self.code = code
+
+
 class PublisherAuthError(PublisherError):
     """Token ditolak/kedaluwarsa: Akun Unggah ditandai `needs_reauth`."""
 
@@ -65,6 +73,7 @@ class PublishRequest:
     target_id: str | None
     platform_publish_id: str | None = None
     resumable_session_url: str | None = None
+    layout_preset: str | None = None  # kode Preset Layout, mis. kategori YouTube
 
 
 @dataclass(frozen=True)
@@ -86,7 +95,7 @@ class PublishHooks:
 class PublishResult:
     external_post_id: str
     external_url: str | None
-    posted_as_private: bool
+    posted_as_private: bool  # platform yang memaksa, bukan pilihan Pengguna
 
 
 class Publisher(Protocol):

@@ -1,0 +1,11 @@
+{
+  "kind": "youtube#video",
+  "id": "vidFiktif01",
+  "snippet": {
+    "title": "Jumpscare"
+  },
+  "status": {
+    "uploadStatus": "uploaded",
+    "privacyStatus": "public"
+  }
+}

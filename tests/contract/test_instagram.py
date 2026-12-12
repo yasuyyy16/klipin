@@ -12,6 +12,7 @@ from klipin.publishing import instagram
 from klipin.publishing.base import (
     PublisherAuthError,
     PublisherError,
+    PublisherSetupError,
     PublisherTransientError,
     PublishHooks,
     PublishRequest,
@@ -139,8 +140,9 @@ def test_finish_oauth_without_instagram_account_returns_empty_targets():
 @respx.mock
 def test_finish_oauth_with_declined_publish_permission_is_rejected():
     mock_oauth(permissions={"data": [{"permission": "instagram_content_publish", "status": "declined"}]})
-    with pytest.raises(PublisherError, match="izin memposting"):
+    with pytest.raises(PublisherSetupError, match="izin memposting") as exc:
         publisher().finish_oauth("kode", "v", REDIRECT)
+    assert exc.value.code == "no_permission"
 
 
 @respx.mock

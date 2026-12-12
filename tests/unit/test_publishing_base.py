@@ -36,6 +36,7 @@ def test_platform_needs_credentials_even_in_fake_mode(home, creds):
 
 
 def test_real_mode_without_adapter_is_not_configured(home, creds, monkeypatch):
+    monkeypatch.delitem(registry.ADAPTERS, "youtube")
     monkeypatch.setenv("KLIPIN_PROVIDERS", "real")
     get_config.cache_clear()
     cfg = get_config()
@@ -100,7 +101,7 @@ def test_fake_publisher_oauth_and_publish():
                          should_cancel=lambda: False)
     res = FakePublisher("youtube").publish(_request(), STORE, hooks)
     assert res.external_post_id == "fake-youtube-7"
-    assert res.posted_as_private is True
+    assert res.posted_as_private is False
     assert saved == {"platform_publish_id": "fake-pub-7"}
 
 
@@ -116,5 +117,5 @@ def test_fake_publisher_failure_markers():
 def test_limits_shape():
     lim = FakePublisher("youtube").limits(None).as_dict()
     assert lim == {"max_duration_s": 180, "max_bytes": 256 * 1024**3, "caption_max": 5000,
-                   "title_max": 100, "visibility_options": ["private"],
-                   "forced_private_reason": "Project API belum diaudit YouTube"}
+                   "title_max": 100, "visibility_options": ["private", "unlisted", "public"],
+                   "forced_private_reason": None}

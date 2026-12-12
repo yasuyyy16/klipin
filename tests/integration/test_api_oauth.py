@@ -7,6 +7,8 @@ from sqlalchemy import text
 
 from klipin.config import get_config
 from klipin.publishing import oauth, tokens
+from klipin.publishing.base import OAuthResult, PublisherError, PublisherSetupError
+from klipin.publishing.fake import FakePublisher
 
 
 @pytest.fixture(autouse=True)
@@ -81,7 +83,7 @@ def test_youtube_connect_saves_account_and_token(api, engine, creds, memory_keyr
     yt = _accounts(api)["youtube"]
     assert yt["account"]["display_name"] == "Kanal Palsu"
     assert yt["account"]["account_status"] == "connected"
-    assert yt["limits"]["visibility_options"] == ["private"]
+    assert yt["limits"]["visibility_options"] == ["private", "unlisted", "public"]
     # state sekali pakai
     assert _callback(api, "youtube", code="fake-code", state=state).status_code == 400
 
@@ -90,6 +92,28 @@ def test_state_bound_to_platform(api, engine, creds):
     state = _start(api, "youtube")
     assert _callback(api, "facebook", code="fake-code", state=state).status_code == 400
     assert _rows(engine) == []
+
+
+@pytest.mark.parametrize(("platform", "reason"), [
+    ("youtube", "no_yt_channel"), ("instagram", "no_ig_professional"), ("facebook", "no_fb_page")])
+def test_account_without_anything_to_post_to_is_explained(api, engine, creds, monkeypatch, platform, reason):
+    empty = OAuthResult("x", "x", [], {}, targets=[])
+    monkeypatch.setattr(FakePublisher, "finish_oauth", lambda self, *a: empty)
+    res = _callback(api, platform, code="fake-code", state=_start(api, platform))
+    assert res.headers["location"] == f"/#/settings?tab=accounts&error={reason}"
+    assert _rows(engine) == []
+
+
+@pytest.mark.parametrize(("exc", "code"), [
+    (PublisherSetupError("x", "no_permission"), "no_permission"),
+    (PublisherSetupError("x", "api_disabled"), "api_disabled"), (PublisherError("x"), "failed")])
+def test_setup_mistakes_have_their_own_message(api, engine, creds, monkeypatch, exc, code):
+    def fail(self, *args):
+        raise exc
+
+    monkeypatch.setattr(FakePublisher, "finish_oauth", fail)
+    res = _callback(api, "youtube", code="fake-code", state=_start(api, "youtube"))
+    assert res.headers["location"] == f"/#/settings?tab=accounts&error={code}"
 
 
 def test_access_denied_returns_cancelled(api, engine, creds):

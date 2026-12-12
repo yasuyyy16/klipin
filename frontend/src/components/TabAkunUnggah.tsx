@@ -16,7 +16,10 @@ import { Card } from "@/components/ui/card";
 const RESULT_MESSAGES: Record<string, string> = {
   cancelled: "Koneksi dibatalkan.",
   failed: "Koneksi gagal. Coba Hubungkan lagi; detail ada di log.",
+  no_permission: "Izin mengunggah tidak diberikan. Hubungkan lagi dan setujui semua izin yang diminta.",
+  api_disabled: "YouTube Data API v3 belum aktif di project Google Cloud kamu. Aktifkan dulu, lalu Hubungkan lagi.",
   no_ig_professional: "Tidak ada akun Instagram Professional yang terhubung ke akun ini.",
+  no_yt_channel: "Akun Google ini belum punya kanal YouTube. Buat kanal dulu, lalu Hubungkan lagi.",
   no_fb_page: "Tidak ada Halaman Facebook yang bisa kamu kelola di akun ini.",
   keyring: "Keyring Windows tidak tersedia, jadi token tidak bisa disimpan.",
 };

@@ -1,5 +1,5 @@
 # Roadmap & Milestone: Klipin
-> Versi 1.5 · 2026-12-12 · Status: Draf · Dokumen terkait: 01-prd.md, 02-requirements.md, 04-arsitektur.md, 07-integrasi.md, 09-testing.md
+> Versi 1.6 · 2026-12-12 · Status: Draf · Dokumen terkait: 01-prd.md, 02-requirements.md, 04-arsitektur.md, 07-integrasi.md, 09-testing.md
 
 Ukuran relatif: **S** ≈ 1–3 hari kerja, **M** ≈ 1–2 minggu, **L** ≈ 3–4 minggu untuk satu pengembang solo. Tanggal tidak ditetapkan karena belum diberikan Pengguna.
 
@@ -12,7 +12,7 @@ Ukuran relatif: **S** ≈ 1–3 hari kerja, **M** ≈ 1–2 minggu, **L** ≈ 3�
 | **v1.1 Otomasi** | F-07 Analisis live bertahap; kerangka `Publisher` + F-12 TikTok (INT-10) → F-12 Instagram (INT-11) → F-12 Facebook (INT-12) → F-11 YouTube (INT-07); INT-03 chat live Kick (eksperimental) | Setiap platform: OAuth terhubung, satu unggahan private berhasil, error audit/token dipetakan ke pesan yang jelas, "Unggah manual saja" berfungsi; TC-056–TC-061, TC-064 lulus | L |
 | **v2 (ide, belum dijadwalkan)** | Transkripsi lokal (`faster-whisper`/`whisper.cpp` + `stable-ts`, jika ada GPU, diputuskan lewat A/B test yang sama dengan 09-testing.md), penjadwalan posting, banyak akun per platform, klip 16:9, Punch-in: zoom otomatis ke wajah/cam saat momen reaksi, sebagai opsi Preset Layout, mode review layar penuh, notifikasi desktop | Ditentukan saat direncanakan | — |
 
-Urutan platform di v1.1 (TikTok → Instagram → Facebook → YouTube) adalah default [ASUMSI]: TikTok & Reels adalah tujuan utama konten vertikal, sedangkan unggah otomatis YouTube paling terbatas tanpa audit (F-11 Could). Urutan bisa ditukar tanpa mengubah desain karena semua lewat antarmuka `Publisher`.
+Urutan platform di v1.1 (TikTok → Instagram → Facebook → YouTube) adalah default [ASUMSI]: TikTok & Reels adalah tujuan utama konten vertikal, sedangkan unggah otomatis YouTube saat urutan ini dibuat paling terbatas tanpa audit (F-11 Could; batasan itu dicabut Google 2026-11-02). Urutan bisa ditukar tanpa mengubah desain karena semua lewat antarmuka `Publisher`.
 
 ## 2. Urutan Pengerjaan & Ketergantungan
 ```mermaid
@@ -102,6 +102,7 @@ Metrik `09-testing.md` §4.2 yang di bawah target dicatat di sini (`09-testing.m
 ## Riwayat Perubahan
 | Versi | Tanggal | Perubahan |
 |---|---|---|
+| 1.6 | 2026-12-12 | YouTube tidak lagi mengunci video project yang belum diaudit ke private sejak 2026-11-02 (keputusan #95) |
 | 1.5 | 2026-12-12 | UBAH: M0 dan Definition of Done hanya Windows (keputusan #89) |
 | 1.4 | 2026-12-11 | TAMBAH: §5 hasil putaran 2 (T-062) |
 | 1.3 | 2026-12-10 | UBAH: §5 baris Layout tepat, saran preset ditangani K-86 |

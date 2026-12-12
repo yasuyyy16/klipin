@@ -547,8 +547,13 @@ def retry_upload(session: Session, upload_id: int) -> dict[str, Any]:
         _prepare_auto(session, get_config(), clip, item, {}, "visibility")
     upload = Upload(clip_id=clip.id, platform=old.platform, mode="auto", status="pending",
                     title=old.title, caption=old.caption, hashtags=list(old.hashtags or []),
-                    visibility=item["visibility"], upload_account_id=item["account_id"],
-                    platform_publish_id=old.platform_publish_id)
+                    visibility=item["visibility"], upload_account_id=item["account_id"])
+    # Unggahan lama mungkin sudah diterima platform: adapter menanyakan sesinya sebelum memposting.
+    # Klip yang dirender ulang atau akun lain berarti video lain, jadi mulai dari awal.
+    if old.upload_account_id == upload.upload_account_id and (clip.rendered_at or "") <= old.created_at:
+        upload.platform_publish_id = old.platform_publish_id
+        upload.resumable_session_url = old.resumable_session_url
+    old.resumable_session_url = None
     session.add(upload)
     session.flush()
     return _new_upload_response(session, clip, upload, _queue_upload_job(session, upload))
@@ -559,6 +564,7 @@ def switch_to_manual(session: Session, upload_id: int) -> dict[str, Any]:
     old, clip = _failed_auto_upload(session, upload_id)
     upload = Upload(clip_id=clip.id, platform=old.platform, mode="manual", status="pending",
                     title=old.title, caption=old.caption, hashtags=list(old.hashtags or []))
+    old.resumable_session_url = None
     session.add(upload)
     session.flush()
     return _new_upload_response(session, clip, upload, None)

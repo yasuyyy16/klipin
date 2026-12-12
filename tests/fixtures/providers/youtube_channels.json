@@ -1,0 +1,16 @@
+{
+  "kind": "youtube#channelListResponse",
+  "pageInfo": {
+    "totalResults": 1,
+    "resultsPerPage": 5
+  },
+  "items": [
+    {
+      "kind": "youtube#channel",
+      "id": "UCfiktif0001",
+      "snippet": {
+        "title": "Kanal Horor"
+      }
+    }
+  ]
+}

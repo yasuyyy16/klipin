@@ -14,6 +14,7 @@ import httpx
 from klipin.publishing.base import (
     PublisherAuthError,
     PublisherError,
+    PublisherSetupError,
     PublisherTransientError,
     PublishHooks,
     PublishRequest,
@@ -126,7 +127,7 @@ class MetaGraph:
         granted = [p["permission"] for p in self.call("GET", "me/permissions", token).get("data") or []
                    if p.get("status") == "granted"]
         if required_scope not in granted:
-            raise PublisherError(f"Akun {self._label} tidak memberi izin memposting.")
+            raise PublisherSetupError(f"Akun {self._label} tidak memberi izin memposting.", "no_permission")
         me = self.call("GET", "me", token, params={"fields": "id,name"})
         return Login(user_id=str(me["id"]), name=me.get("name") or "Akun Meta", scopes=granted,
                      user_token=token)

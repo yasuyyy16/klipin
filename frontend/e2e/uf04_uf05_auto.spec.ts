@@ -35,7 +35,6 @@ test("UF-05 hubungkan akun, UF-04 unggah otomatis, gagal lalu manual, putuskan",
   await ytRow.getByRole("button", { name: "Hubungkan YouTube" }).click();
   await expect(page.getByText("Akun YouTube terhubung.")).toBeVisible();
   await expect(ytRow.getByText("Kanal Palsu")).toBeVisible();
-  await expect(ytRow.getByText(/dipaksa private/)).toBeVisible();
 
   const fbRow = accounts.getByRole("listitem").filter({ hasText: "Facebook" });
   await fbRow.getByRole("button", { name: "Hubungkan Facebook" }).click();
@@ -53,7 +52,8 @@ test("UF-05 hubungkan akun, UF-04 unggah otomatis, gagal lalu manual, putuskan",
   await dialog.getByRole("checkbox", { name: "YouTube" }).check();
   await dialog.getByRole("group", { name: "Mode unggah YouTube" }).getByRole("button", { name: "Otomatis" }).click();
   await expect(dialog.getByLabel("Visibilitas")).toHaveValue("private");
-  await expect(dialog.getByText(/YouTube akan memposting sebagai private/)).toBeVisible();
+  await expect(dialog.getByText(/akan memposting sebagai private/)).toHaveCount(0);
+  await dialog.getByLabel("Visibilitas").selectOption({ label: "Tidak publik" });
 
   await dialog.getByRole("checkbox", { name: "Facebook" }).check();
   await dialog.getByRole("group", { name: "Mode unggah Facebook" }).getByRole("button", { name: "Otomatis" }).click();
@@ -67,7 +67,7 @@ test("UF-05 hubungkan akun, UF-04 unggah otomatis, gagal lalu manual, putuskan",
 
   await dialog.getByRole("button", { name: "Siapkan & Kirim" }).click();
   await expect(dialog.getByText("Terposting ke YouTube")).toBeVisible({ timeout: 30_000 });
-  await expect(dialog.getByText("Diposting sebagai private oleh platform.")).toBeVisible();
+  await expect(dialog.getByText("Diposting sebagai private oleh platform.")).toHaveCount(0);
 
   await expect(dialog.getByText("Unggah otomatis ke Facebook gagal")).toBeVisible({ timeout: 30_000 });
   await expect(dialog.getByText("Unggahan ditolak platform (palsu).")).toBeVisible();

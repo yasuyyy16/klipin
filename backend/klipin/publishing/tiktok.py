@@ -19,6 +19,7 @@ from klipin.publishing.base import (
     OAuthResult,
     PublisherAuthError,
     PublisherError,
+    PublisherSetupError,
     PublisherTransientError,
     PublishHooks,
     PublishRequest,
@@ -146,7 +147,7 @@ class TikTokPublisher:
                                      redirect_uri=redirect_uri, code_verifier=code_verifier)
         scopes = tokens.pop("scope").split(",")
         if POST_SCOPE not in scopes:
-            raise PublisherError("Akun TikTok tidak memberi izin memposting video.")
+            raise PublisherSetupError("Akun TikTok tidak memberi izin memposting video.", "no_permission")
         user = _data(send("GET", f"{BASE_URL}/user/info/", params={"fields": "open_id,display_name"},
                            headers={"Authorization": f"Bearer {tokens['access_token']}"})).get("user") or {}
         expires = datetime.fromtimestamp(tokens["refresh_expires_at"], UTC)
@@ -331,4 +332,4 @@ class TikTokPublisher:
                 username = None
             url = f"https://www.tiktok.com/@{username}/video/{post_id}" if username else None
         return PublishResult(external_post_id=str(post_id or publish_id), external_url=url,
-                             posted_as_private=(request.visibility or "private") == "private")
+                             posted_as_private=not self.audited or request.visibility is None)

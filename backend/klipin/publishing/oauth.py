@@ -20,13 +20,15 @@ from klipin.api.errors import ApiError
 from klipin.config import Config
 from klipin.db.models import Upload, UploadAccount, utcnow
 from klipin.publishing import registry, tokens
-from klipin.publishing.base import OAuthResult, OAuthTarget, PublisherError
+from klipin.publishing.base import OAuthResult, OAuthTarget, PublisherError, PublisherSetupError
 
 log = structlog.get_logger(__name__)
 
 PLATFORMS = tuple(registry.PLATFORM_NAMES)
 TTL_S = 600
 SETTINGS_URL = "/#/settings?tab=accounts"
+NO_TARGET_ERRORS = {"youtube": "no_yt_channel", "instagram": "no_ig_professional",
+                    "facebook": "no_fb_page"}
 MSG_TARGETS_EXPIRED = "Waktu memilih sudah habis. Ulangi Hubungkan."
 
 
@@ -107,12 +109,12 @@ def callback(session: Session, cfg: Config, platform: str, *, code: str | None,
         result = publisher.finish_oauth(code, pending.verifier, redirect_uri(cfg, platform))
     except (ApiError, PublisherError) as exc:
         log.warning("oauth gagal", platform=platform, error=str(exc))
-        return f"{SETTINGS_URL}&error=failed"
+        reason = exc.code if isinstance(exc, PublisherSetupError) else "failed"
+        return f"{SETTINGS_URL}&error={reason}"
 
     if result.targets is not None:
         if not result.targets:
-            reason = "no_ig_professional" if platform == "instagram" else "no_fb_page"
-            return f"{SETTINGS_URL}&error={reason}"
+            return f"{SETTINGS_URL}&error={NO_TARGET_ERRORS[platform]}"
         if platform == "instagram" and len(result.targets) == 1:
             return _finish_save(session, platform, result, result.targets[0])
         with _lock:

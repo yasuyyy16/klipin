@@ -8,6 +8,7 @@ from klipin.publishing.facebook import FacebookPublisher
 from klipin.publishing.fake import FakePublisher
 from klipin.publishing.instagram import InstagramPublisher
 from klipin.publishing.tiktok import TikTokPublisher
+from klipin.publishing.youtube import YouTubePublisher
 
 PLATFORM_NAMES = {"youtube": "YouTube", "tiktok": "TikTok", "instagram": "Instagram",
                   "facebook": "Facebook"}
@@ -17,6 +18,11 @@ CREDENTIAL_ENV = {
     "instagram": ("META_APP_ID", "META_APP_SECRET"),
     "facebook": ("META_APP_ID", "META_APP_SECRET"),
 }
+
+
+def _youtube(cfg: Config) -> Publisher:
+    secret = cfg.google_oauth_client_secret
+    return YouTubePublisher(cfg.google_oauth_client_id or "", secret.get_secret_value() if secret else "")
 
 
 def _tiktok(cfg: Config) -> Publisher:
@@ -33,8 +39,8 @@ def _meta(adapter: Callable[[str, str], Publisher]) -> Callable[[Config], Publis
     return build
 
 
-# Adapter sungguhan mendaftar di sini saat dibuat (F-11, F-12).
 ADAPTERS: dict[str, Callable[[Config], Publisher]] = {
+    "youtube": _youtube,
     "tiktok": _tiktok,
     "instagram": _meta(InstagramPublisher),
     "facebook": _meta(FacebookPublisher),

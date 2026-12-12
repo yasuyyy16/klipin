@@ -20,7 +20,7 @@ from klipin import app_settings, assets, cuts, layouts, render_manifest
 from klipin import texts as clip_texts
 from klipin.api.errors import ApiError
 from klipin.config import get_config
-from klipin.db.models import Clip, Job, LayoutPreset, SourceStream, SubtitleStyle, utcnow
+from klipin.db.models import Clip, Job, LayoutPreset, SourceStream, SubtitleStyle, Upload, utcnow
 from klipin.layout import crop_path, frame_crop
 from klipin.layout.face_detect import FaceDetector
 from klipin.media import slices
@@ -35,6 +35,7 @@ MSG_DURATION = "Durasi klip harus 15 detik–3 menit, dengan bahan video sumber 
 MSG_LOCKED = "Klip sedang dirender. Tunggu sampai selesai."
 MSG_APPROVE_FIRST = "Setujui klip dulu sebelum render."
 MSG_SOURCE_DELETED = "Video sumber sudah dihapus."
+MSG_UPLOADING = "Klip sedang diunggah. Tunggu selesai atau batalkan dulu."
 # aksi → (status asal yang sah, status tujuan)
 TRANSITIONS = {
     "approve": ({"candidate"}, "approved"),
@@ -409,6 +410,13 @@ def _active_render_job(session: Session, clip_id: int) -> Job | None:
     )
 
 
+def _is_uploading(session: Session, clip_id: int) -> bool:
+    """Windows menolak mengganti berkas hasil render yang sedang dibaca unggahan otomatis."""
+    return session.scalar(select(Upload.id).where(
+        Upload.clip_id == clip_id, Upload.mode == "auto",
+        Upload.status.in_(("pending", "uploading"))).limit(1)) is not None
+
+
 def render_clip(session: Session, clip_id: int) -> tuple[Clip, Job, bool]:
     """Buat Job `render` final (idempoten bila Job aktif sudah ada). BR-007."""
     clip = get_clip(session, clip_id)
@@ -418,6 +426,8 @@ def render_clip(session: Session, clip_id: int) -> tuple[Clip, Job, bool]:
     can_rerender = clip.status == "rendered" and needs_rerender(clip, session.connection())
     if clip.status not in ("approved", "render_failed") and not can_rerender:
         raise ApiError(409, "INVALID_STATE", MSG_APPROVE_FIRST)
+    if _is_uploading(session, clip.id):
+        raise ApiError(409, "INVALID_STATE", MSG_UPLOADING)
     stream = get_stream(session, clip.source_stream_id)
     if stream.source_deleted_at:
         raise ApiError(409, "SOURCE_DELETED", MSG_SOURCE_DELETED)
@@ -470,6 +480,9 @@ def render_approved(session: Session, stream_id: int) -> dict[str, Any]:
         active = _active_render_job(session, clip.id)
         if active is not None:
             queued.append((clip, active))
+            continue
+        if _is_uploading(session, clip.id):
+            skipped.append({"clip_id": clip.id, "reason": "UPLOADING"})
             continue
         if not _duration_ok(parts_of(clip)):
             skipped.append({"clip_id": clip.id, "reason": "INVALID_DURATION"})

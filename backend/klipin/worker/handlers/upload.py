@@ -13,7 +13,7 @@ from sqlalchemy.orm import Session
 
 from klipin import app_settings
 from klipin.config import get_config
-from klipin.db.models import Clip, Upload, UploadAccount, utcnow
+from klipin.db.models import Clip, LayoutPreset, Upload, UploadAccount, utcnow
 from klipin.publishing import manual, registry, tokens
 from klipin.publishing.base import (
     PublisherAuthError,
@@ -62,6 +62,7 @@ def _prepare(ctx: JobContext) -> tuple[Upload, UploadAccount, PublishRequest] | 
         templates = app_settings.load_all(session).get("caption_templates") or {}
         channel = manual._channel_name(session, clip.source_stream_id)
         hashtags = list(upload.hashtags or [])
+        preset = session.get(LayoutPreset, clip.layout_preset_id)
         request = PublishRequest(
             upload_id=upload.id, platform=upload.platform, file_path=str(clip.output_video_path),
             file_bytes=file_bytes, duration_ms=manual.output_duration_ms(clip), title=upload.title,
@@ -70,7 +71,8 @@ def _prepare(ctx: JobContext) -> tuple[Upload, UploadAccount, PublishRequest] | 
                                                    str(templates.get(upload.platform) or ""), channel),
             visibility=upload.visibility, target_id=account.target_id,
             platform_publish_id=upload.platform_publish_id,
-            resumable_session_url=upload.resumable_session_url)
+            resumable_session_url=upload.resumable_session_url,
+            layout_preset=preset.code if preset else None)
         session.expunge_all()
         return upload, account, request
 
