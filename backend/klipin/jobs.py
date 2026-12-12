@@ -76,6 +76,8 @@ def retry_job(session: Session, job_id: int) -> Job:
     if job.status not in ("failed", "cancelled"):
         raise ApiError(409, "INVALID_STATE",
                        "Hanya Job yang gagal atau dibatalkan yang bisa dicoba lagi.")
+    if job.job_type == "upload":  # Unggahan lama tetap `failed`; Unggahan baru lewat dialog (#91)
+        raise ApiError(409, "INVALID_STATE", "Coba lagi dari dialog unggah Klip.")
     pending_retry = session.scalar(select(Job.id).where(
         Job.retry_of_job_id == job_id, Job.status.in_(("queued", "running"))))
     if pending_retry is not None:

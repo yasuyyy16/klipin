@@ -4,7 +4,7 @@ Dibaca agent sebelum melanjutkan task di device mana pun. Riwayat percakapan dan
 tidak ikut ter-clone, jadi semua yang penting dicatat di sini. Spesifikasi di `docs/spec/`
 tetap sumber kebenaran; file ini hanya mencatat hal yang belum (atau tidak) masuk ke sana.
 
-Terakhir diperbarui: 2026-12-12, F-07 Analisis live bertahap selesai (keputusan #90 disetujui, K-90). Sebelumnya, setelah Klip 16:9 (keputusan #87, sudah di `main`). T-062 putaran 2 dijalankan 2026-12-11; perbaikan saran preset gaming (#88) disetujui; T-062 dicentang pemilik 2026-12-11. Checkpoint 4 lulus 2026-12-12; Klipin hanya untuk Windows (#89). Sebelumnya: kalibrasi saran Preset Layout T-062 (#86) dan Redesign UI (#85).
+Terakhir diperbarui: 2026-12-12, kerangka unggah otomatis selesai (keputusan #91 disetujui, K-91). Sebelumnya F-07 Analisis live bertahap selesai (keputusan #90 disetujui, K-90), dan setelah Klip 16:9 (keputusan #87, sudah di `main`). T-062 putaran 2 dijalankan 2026-12-11; perbaikan saran preset gaming (#88) disetujui; T-062 dicentang pemilik 2026-12-11. Checkpoint 4 lulus 2026-12-12; Klipin hanya untuk Windows (#89). Sebelumnya: kalibrasi saran Preset Layout T-062 (#86) dan Redesign UI (#85).
 
 ## Posisi kerja
 
@@ -14,6 +14,7 @@ Terakhir diperbarui: 2026-12-12, F-07 Analisis live bertahap selesai (keputusan 
 - Layout Tersimpan (keputusan #84, di luar `tasks.md`) selesai 2026-11-29: migrasi `0011`, `saved_layouts.py`, `SavedLayoutPanel.tsx`, tes `tests/integration/test_saved_layouts.py` & `frontend/e2e/f20_saved_layout.spec.ts`.
 - T-061 selesai 2026-11-28 (hanya Deepgram, acuan Gemini; hasil di `07-integrasi.md v2.9`). T-062 dicentang 2026-12-11 (subtitle gabungan 81,0%). Semua task MVP selesai dan Checkpoint 4 lulus 2026-12-12 (`09-testing.md v1.8` §6, tanpa butir mode otomatis).
 - F-07 Analisis live bertahap (FR-013, TC-064, fase v1.1) dikerjakan 2026-12-12, hanya backend (P-03 sudah menampilkan semua Klip stream lewat SSE `clip.created`). Rencana: `docs/superpowers/plans/2026-12-12-analisis-live-bertahap.md`; tes `tests/integration/test_live_analysis.py`, `tests/unit/test_live_blocks.py`. Keputusan #90 disetujui pemilik 2026-12-12, isi di `02-requirements.md v1.14` K-90. Belum dicoba di live sungguhan.
+- Kerangka unggah otomatis (FR-019, FR-020, fase v1.1) dikerjakan 2026-12-12: antarmuka `Publisher` + `FakePublisher` (`publishing/base.py`, `fake.py`, `registry.py`, `tokens.py`), OAuth & Akun Unggah (`publishing/oauth.py`, `api/routes/oauth.py`), Job `upload` (`worker/handlers/upload.py`), `uploads/{id}/retry` & `switch-manual`, tab P-07 Akun Unggah (`TabAkunUnggah.tsx`), mode Otomatis di P-08. Rencana: `docs/superpowers/plans/2026-12-12-kerangka-unggah-otomatis.md`; tes `tests/unit/test_publishing_base.py`, `tests/integration/test_api_oauth.py`, `tests/integration/test_auto_upload.py`, `frontend/e2e/uf04_uf05_auto.spec.ts`. Belum ada adapter platform sungguhan, jadi di mode `real` keempat platform tampil "belum tersedia". TC-059 & TC-060 menunggu adapter TikTok & Instagram. Keputusan #91 disetujui pemilik 2026-12-12, isi di `02-requirements.md v1.15` K-91 (ringkasan juga di `06-api.md v1.16`, `07-integrasi.md v2.10`, `08-ui-ux.md v1.12`).
 - T-062 putaran 1 (2026-11-28/29). Penilainya Claude atas permintaan pemilik, dari transkrip dan frame, tanpa menonton. Laporan lengkap: `{KLIPIN_HOME}/eval/laporan-20261128-172931.md`.
   - Kandidat relevan 36% (12/33), di bawah target 50%. Ditangani #83: 92% pada data yang sama, belum diuji di stream baru.
   - Layout tepat 71% (5/7, penilaian visual), di bawah target 80%.
@@ -40,7 +41,7 @@ Terakhir diperbarui: 2026-12-12, F-07 Analisis live bertahap selesai (keputusan 
 Keputusan baru dicatat di sini dengan status **Menunggu** (jangan diubah tanpa bertanya).
 Setelah pemilik menyetujui, isinya dipindah ke dokumen spesifikasi terkait (bagian
 "Keputusan implementasi", versi naik + baris Riwayat Perubahan) dan baris di sini tinggal
-indeks. Per 2026-12-12 keputusan #1–#90 sudah disetujui; nomor berikutnya: #91.
+indeks. Per 2026-12-12 keputusan #1–#91 sudah disetujui; nomor berikutnya: #92.
 
 | # | Ringkas | Status |
 |---|---|---|
@@ -134,13 +135,13 @@ indeks. Per 2026-12-12 keputusan #1–#90 sudah disetujui; nomor berikutnya: #91
 | 88 | Saran preset T-062 putaran 2: wajah utama per sampel = wajah terdekat ke posisi terpadat (pusat wajah dengan tetangga ≤ 4% terbanyak), bukan wajah terbesar, karena wajah karakter saat cutscene game sering lebih besar dari facecam (`layout/regions.py::_main_faces`, tes `test_gaming_with_frequent_cutscene_faces_larger_than_facecam`) | Disetujui pemilik 2026-12-11, isi lengkap di `04-arsitektur.md v1.15` K-88 |
 | 89 | Klipin hanya untuk Windows 10/11; macOS dan Linux di luar lingkup. Kode lintas OS yang sudah ada dibiarkan | Keputusan pemilik 2026-12-12, isi di `02-requirements.md v1.13` NFR-007 dan `09-testing.md v1.8` §6 |
 | 90 | F-07 Analisis live bertahap: blok rekaman ditranskripsi & dinilai selama live, Kandidat blok hanya mengganti Kandidat belum direview di blok itu, pipeline penuh menyusun ulang setelah berhenti | Disetujui pemilik 2026-12-12, isi lengkap di `02-requirements.md v1.14` K-90, `tasks.md v1.4` |
+| 91 | Kerangka unggah otomatis (FR-019, FR-020): start OAuth mengembalikan `authorize_url` (JSON), token hanya di keyring, platform tanpa adapter tampil "belum tersedia", akun baru memutus akun lama, retry Job `upload` lewat dialog unggah | Disetujui pemilik 2026-12-12, isi lengkap di `02-requirements.md v1.15` K-91, `06-api.md v1.16`, `07-integrasi.md v2.10`, `08-ui-ux.md v1.12`, `tasks.md v1.5` |
 
 
 ## Sengaja ditunda ke task tertentu
 
 | Hal | Ke task |
 |---|---|
-| Tab P-07 Akun Unggah (sengaja belum ditampilkan) | v1.1 |
 | Badge "Kanal dikenal: preset X tersimpan" | T-034 |
 | Simpan parameter preset per Klip dari slider P-05 (bila diperlukan di luar nilai bawaan `layout_presets`) | pasca-MVP |
 

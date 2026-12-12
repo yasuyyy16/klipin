@@ -10,6 +10,7 @@ import { PLATFORM_FULL_LABEL, UPLOAD_PLATFORMS } from "../api/uploads";
 import { Button } from "../components/Button";
 import { ConfirmDialog } from "../components/ConfirmDialog";
 import { Field, inputClass } from "../components/Field";
+import { TabAkunUnggah } from "../components/TabAkunUnggah";
 import { TabGayaSubtitle } from "../components/TabGayaSubtitle";
 import { useToast } from "../components/Toast";
 import { SourceDot } from "@/components/app/SourceBadge";
@@ -28,9 +29,10 @@ const SECTIONS = [
   { id: "klip", label: "Klip dari stream", source: "klip" as const },
   ...(FACELESS_ENABLED ? [{ id: "faceless", label: "Video faceless", source: "faceless" as const }] : []),
   { id: "subtitle", label: "Subtitle & caption" },
+  { id: "accounts", label: "Akun Unggah" },
   { id: "sistem", label: "Sistem" },
 ];
-type SectionId = "umum" | "ai" | "klip" | "faceless" | "subtitle" | "sistem";
+type SectionId = "umum" | "ai" | "klip" | "faceless" | "subtitle" | "accounts" | "sistem";
 // tautan lama (?tab=api, skor, caption, gaya-subtitle) tetap mendarat di bagian barunya
 const ALIAS: Record<string, SectionId> = { api: "ai", skor: "klip", caption: "subtitle", "gaya-subtitle": "subtitle" };
 
@@ -898,7 +900,7 @@ export default function P07Pengaturan() {
           ))}
         </nav>
         <div className="min-w-0 flex-[999_1_520px]">
-          {tab === "sistem" ? <TabSistem /> : tab === "faceless" ? <TabFaceless /> : (
+          {tab === "sistem" ? <TabSistem /> : tab === "faceless" ? <TabFaceless /> : tab === "accounts" ? <TabAkunUnggah /> : (
             <>
               {isLoading && <p role="status" className="text-[13px] text-muted-foreground">Memuat pengaturan…</p>}
               {isError && (

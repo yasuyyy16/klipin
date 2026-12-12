@@ -1,5 +1,5 @@
 # Spesifikasi API: Klipin
-> Versi 1.15 · 2026-12-10 · Status: Draf · Dokumen terkait: 02-requirements.md, 03-user-flow.md, 04-arsitektur.md, 05-database.md, 07-integrasi.md
+> Versi 1.16 · 2026-12-12 · Status: Draf · Dokumen terkait: 02-requirements.md, 03-user-flow.md, 04-arsitektur.md, 05-database.md, 07-integrasi.md
 
 API ini hanya dipakai oleh Web UI Klipin sendiri (React SPA) di komputer yang sama. API tidak dirancang untuk publik.
 
@@ -100,7 +100,7 @@ Semua dipakai peran **Pengguna**.
 | POST | `/system/open-folder` | Buka folder output / folder Klip di file explorer OS | FR-018, FR-025 |
 | POST | `/system/update-ytdlp` | Perbarui yt-dlp | FR-021 |
 | GET | `/upload-accounts` | Status & batas keempat Platform Tujuan | FR-019 |
-| GET | `/oauth/{platform}/start` | Mulai OAuth platform (redirect) | FR-019 |
+| GET | `/oauth/{platform}/start` | Mulai OAuth platform (mengembalikan `authorize_url`) | FR-019 |
 | GET | `/oauth/callback/{platform}` (root, di luar `/api/v1`) | Callback OAuth platform | FR-019 |
 | GET/POST | `/oauth/{platform}/targets` | Pilih Halaman Facebook / akun Instagram Professional | FR-019 |
 | DELETE | `/upload-accounts/{id}` | Putuskan Akun Unggah | FR-019 |
@@ -421,7 +421,7 @@ Untuk `language = id` (`mode = sentence`), `words` kosong dan setiap baris punya
 `limits` berasal dari `Publisher.limits()` (07-integrasi.md); untuk TikTok, nilai `visibility_options` & `max_duration_s` diambil dari API info kreator dan di-cache 1 jam.
 
 ### `GET /api/v1/oauth/{platform}/start`
-- **FR:** FR-019 · `platform` ∈ `youtube`, `tiktok`, `instagram`, `facebook`. Membuat `state` acak (+ PKCE `code_verifier` bila platform mendukung), disimpan di memori server 10 menit bersama `platform`, lalu `302` ke layar persetujuan penyedia dengan redirect URI `{KLIPIN_OAUTH_REDIRECT_BASE}/oauth/callback/{platform}` (default `http://localhost:8765/oauth/callback/{platform}`). Scope sesuai 07-integrasi.md.
+- **FR:** FR-019 · `platform` ∈ `youtube`, `tiktok`, `instagram`, `facebook`. Membuat `state` acak (+ PKCE `code_verifier` bila platform mendukung), disimpan di memori server 10 menit bersama `platform`, lalu **Response 200** `{ "authorize_url": "https://…" }` (URL layar persetujuan penyedia, dibuka UI; K-91) dengan redirect URI `{KLIPIN_OAUTH_REDIRECT_BASE}/oauth/callback/{platform}` (default `http://localhost:8765/oauth/callback/{platform}`). Scope sesuai 07-integrasi.md.
 - **Error:** 409 `PLATFORM_NOT_CONFIGURED` (kredensial aplikasi developer platform kosong).
 
 ### `GET /oauth/callback/{platform}?code=…&state=…`
@@ -576,6 +576,7 @@ Keputusan yang diambil saat implementasi karena spesifikasi belum merinci; nomor
 - **K-57** Mode Ringan (analisis audio saja & unduh potongan video per klip): `POST /api/v1/streams` menerima opsional `light_mode` (disimpan ke `jobs.checkpoint` tanpa migrasi skema DB), `POST /streams/inspect` mempertahankan bentuk JSON sebelumnya sambil menghitung `estimated_audio_bytes` secara internal; stream `audio_only` dideteksi via `slices.is_audio_only_source(video_path)` (`source_audio.<ext>`); `detect_layout` mengambil maks. 10 frame JPEG jarak jauh dengan fallback ke `center_crop` jika gagal; `slices.ensure_clip_slice` mengunduh serta men-cache potongan 15-90 dtk (`streams/{id}/slices/slice_{s}_{e}.mp4`, bantalan `SLICE_PAD_MS = 3000`) untuk `POST /clips/{id}/prepare-preview`, `GET /media/clips/{id}/source`, dan Job `render` (offset `-ss` dan `crop_path.sample_faces` disesuaikan relatif awal potongan); `storage.source_bytes` ikut menghitung folder `slices/` dan `DELETE /streams/{id}/source-video` membersihkan folder tersebut; Beranda P-01 menampilkan tombol `"Analisis Cepat (Tanpa Unduh Video)"` di samping `"Impor VOD"` serta `Player9x16` memakai frame JPEG jarak jauh saat mengunduh potongan dan `sliceOffsetMs` saat seek video _(kode: `media/ytdlp.py`, `media/fake.py`, `media/slices.py`, `storage.py`, `streams.py`, `worker/handlers/download.py`, `worker/handlers/detect_layout.py`, `worker/handlers/render.py`, `api/routes/clips.py`, `api/routes/media.py`, `api/schemas/streams.py`, `api/schemas/clips.py`, `api/streams.ts`, `api/clips.ts`, `P01Beranda.tsx`, `Player9x16.tsx`, `P04ReviewKlip.tsx`, `P05EditorKlip.tsx`)_
 - **K-79** Durasi di dialog unggah: `GET /api/v1/clips/{id}/upload-dialog` mengisi `clip.duration_ms` dari `render_manifest.output.duration_ms`, yaitu durasi file yang benar-benar diunggah (sudah termasuk intro/outro, FR-028); fallback `end_ms - start_ms - cut_ms` bila Klip belum punya Manifest Render. Disetujui pemilik 2026-11-28 _(kode: `publishing/manual.py`; tes: `test_render_with_all_layer_roles`)_
 - **K-84** Layout Tersimpan: endpoint `saved-layouts` & `POST /clips/{id}/apply-layout` (FR-030). Penerapan menyalin isi layout, bukan merujuknya, sehingga tidak ada perhitungan `needs_rerender` baru; validasi lapisan/teks/region memakai fungsi yang sama dengan `PUT /clips/{id}/edit` & `/regions`. Disetujui pemilik 2026-11-29 _(kode: `saved_layouts.py`, `api/routes/saved_layouts.py`)_
+- **K-91** (disetujui pemilik 2026-12-12) `GET /oauth/{platform}/start` mengembalikan JSON `{authorize_url}`, bukan 302, karena navigasi browser tidak membawa `X-Klipin-Token`. `POST /jobs/{id}/retry` untuk Job `upload` → 409 `INVALID_STATE` "Coba lagi dari dialog unggah Klip."; pakai `POST /uploads/{id}/retry`. `upload-dialog` per platform menambah `visibility_options`, `forced_private`, `forced_private_reason`, batas `max_duration_s`/`max_bytes`/`caption_max`, dan `failed_upload`; Unggahan `auto` memuat `job`. Rincian lengkap di 02-requirements.md K-91 _(kode: `api/routes/oauth.py`, `publishing/manual.py`, `jobs.py`)_
 
 ## Asumsi & Pertanyaan Terbuka
 - [ASUMSI] Pemilihan file lokal memakai penjelajah folder bawaan Klipin (`/fs/list`) karena browser tidak memberi path asli dari `<input type=file>`, dan menyalin file berukuran GB lewat HTTP tidak efisien.
@@ -587,6 +588,7 @@ Keputusan yang diambil saat implementasi karena spesifikasi belum merinci; nomor
 ## Riwayat Perubahan
 | Versi | Tanggal | Perubahan |
 |---|---|---|
+| 1.16 | 2026-12-12 | OAuth start mengembalikan `authorize_url` (JSON), retry Job `upload` lewat dialog unggah, field baru `upload-dialog` (keputusan #91, K-91) |
 | 1.15 | 2026-12-10 | `PATCH /clips/{id}` menerima `aspect_ratio` & `frame_crop`; daftar/rincian Klip dan Layout Tersimpan memuatnya (FR-031, keputusan #87) |
 | 1.14 | 2026-12-09 | `GET /uploads` lintas Klip (baca saja) dan pengaturan `queue_paused` (keputusan #85) |
 | 1.13 | 2026-11-29 | Endpoint Layout Tersimpan (`saved-layouts`, `apply-layout`) dan hapus file pustaka yang dipakai layout (keputusan #84) |

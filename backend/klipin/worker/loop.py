@@ -40,7 +40,7 @@ RETURNING id, job_type, source_stream_id, clip_id, upload_id, purpose, preview_a
 """)
 
 
-JOB_INFO_COLS = "id, job_type, source_stream_id, clip_id, purpose, scope_start_ms"
+JOB_INFO_COLS = "id, job_type, source_stream_id, clip_id, upload_id, purpose, scope_start_ms"
 
 
 def _iso(dt: datetime) -> str:

@@ -160,3 +160,9 @@ def on_failed(conn: Connection, job: JobInfo, error: str | None) -> None:
             "UPDATE clips SET status = 'render_failed', render_error = :err, "
             "updated_at = :now WHERE id = :cid AND status = 'rendering'"),
             {"err": error, "now": utcnow(), "cid": job.clip_id})
+    if job.job_type == "upload" and getattr(job, "upload_id", None) is not None:
+        conn.execute(text(
+            "UPDATE uploads SET status = 'failed', error_message = COALESCE(:err, 'Unggahan gagal.'), "
+            "resumable_session_url = NULL, updated_at = :now "
+            "WHERE id = :uid AND status IN ('pending', 'uploading')"),
+            {"err": error, "now": utcnow(), "uid": job.upload_id})

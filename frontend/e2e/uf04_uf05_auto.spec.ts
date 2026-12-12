@@ -1,0 +1,87 @@
+import { expect, test, type Page } from "@playwright/test";
+
+/**
+ * UF-05 Hubungkan Akun Unggah (OAuth palsu) dan UF-04 cabang otomatis (FR-019, FR-020)
+ * dengan FakePublisher: terposting private, gagal lalu "Unggah manual saja", putuskan akun.
+ */
+
+async function renderedClip(page: Page, videoId: string, title: string) {
+  await page.goto("/#/streams");
+  await page.getByLabel("Impor stream baru").fill(`https://www.youtube.com/watch?v=${videoId}`);
+  await page.getByRole("button", { name: "Impor VOD" }).click();
+  await expect(page).toHaveURL(/#\/streams\/\d+$/);
+  await expect(page.getByText("Skor ✓")).toBeVisible({ timeout: 45_000 });
+
+  const titleInput = page.getByLabel("Judul klip");
+  await titleInput.fill(title);
+  await titleInput.blur();
+  await expect(page.getByText("Tersimpan")).toBeVisible();
+  await page.getByRole("button", { name: /^Setujui/ }).click();
+  await expect(page.getByText("Klip disetujui.")).toBeVisible();
+  await page.getByRole("listitem").filter({ hasText: title }).getByRole("button").click();
+  await page.getByRole("button", { name: /^Render/ }).click();
+  await expect(page.getByRole("button", { name: /^Unggah/ })).toBeVisible({ timeout: 60_000 });
+}
+
+test("UF-05 hubungkan akun, UF-04 unggah otomatis, gagal lalu manual, putuskan", async ({ page }) => {
+  const pageErrors: string[] = [];
+  page.on("pageerror", (err) => pageErrors.push(String(err)));
+
+  // ── UF-05: YouTube langsung terhubung; Facebook minta pilih Halaman ──
+  await page.goto("/#/settings?tab=accounts");
+  const accounts = page.getByRole("list", { name: "Platform tujuan" });
+  const ytRow = accounts.getByRole("listitem").filter({ hasText: "YouTube" });
+  await expect(ytRow.getByText("Belum terhubung")).toBeVisible();
+  await ytRow.getByRole("button", { name: "Hubungkan YouTube" }).click();
+  await expect(page.getByText("Akun YouTube terhubung.")).toBeVisible();
+  await expect(ytRow.getByText("Kanal Palsu")).toBeVisible();
+  await expect(ytRow.getByText(/dipaksa private/)).toBeVisible();
+
+  const fbRow = accounts.getByRole("listitem").filter({ hasText: "Facebook" });
+  await fbRow.getByRole("button", { name: "Hubungkan Facebook" }).click();
+  await expect(page.getByRole("heading", { name: "Pilih Halaman Facebook tujuan" })).toBeVisible();
+  await page.getByRole("radio", { name: "Halaman Palsu B" }).check();
+  await page.getByRole("button", { name: "Simpan pilihan" }).click();
+  await expect(fbRow.getByText("Halaman Palsu B")).toBeVisible();
+
+  // ── UF-04 otomatis ──
+  await renderedClip(page, "e2eAutoUp01", "Momen Unggah Otomatis");
+  await page.getByRole("button", { name: /^Unggah/ }).click();
+  const dialog = page.getByRole("dialog");
+  await expect(dialog).toBeVisible();
+
+  await dialog.getByRole("checkbox", { name: "YouTube" }).check();
+  await dialog.getByRole("group", { name: "Mode unggah YouTube" }).getByRole("button", { name: "Otomatis" }).click();
+  await expect(dialog.getByLabel("Visibilitas")).toHaveValue("private");
+  await expect(dialog.getByText(/YouTube akan memposting sebagai private/)).toBeVisible();
+
+  await dialog.getByRole("checkbox", { name: "Facebook" }).check();
+  await dialog.getByRole("group", { name: "Mode unggah Facebook" }).getByRole("button", { name: "Otomatis" }).click();
+  await expect(dialog.getByText("Menyiapkan caption…")).toHaveCount(0);
+  const fbCaption = dialog.getByLabel("Caption", { exact: true });
+  await fbCaption.fill("Caption Facebook [fake-gagal]");
+
+  // TikTok belum terhubung: Otomatis nonaktif dengan tautan ke Akun Unggah.
+  await expect(dialog.getByRole("group", { name: "Mode unggah TikTok" }).getByRole("button", { name: "Otomatis" })).toBeDisabled();
+  await expect(dialog.getByText("Hubungkan akun TikTok dulu untuk unggah otomatis.")).toBeVisible();
+
+  await dialog.getByRole("button", { name: "Siapkan & Kirim" }).click();
+  await expect(dialog.getByText("Terposting ke YouTube")).toBeVisible({ timeout: 30_000 });
+  await expect(dialog.getByText("Diposting sebagai private oleh platform.")).toBeVisible();
+
+  await expect(dialog.getByText("Unggah otomatis ke Facebook gagal")).toBeVisible({ timeout: 30_000 });
+  await expect(dialog.getByText("Unggahan ditolak platform (palsu).")).toBeVisible();
+  await dialog.getByRole("button", { name: "Unggah manual saja" }).click();
+  await expect(dialog.getByText(/Paket siap\. Unduh video, salin caption, lalu posting di Facebook/)).toBeVisible();
+
+  await dialog.getByRole("button", { name: "Tutup", exact: true }).click();
+  await expect(dialog).not.toBeVisible();
+
+  // ── Putuskan YouTube ──
+  await page.goto("/#/settings?tab=accounts");
+  await ytRow.getByRole("button", { name: "Putuskan" }).click();
+  await page.getByRole("button", { name: "Putuskan akun" }).click();
+  await expect(ytRow.getByText("Belum terhubung")).toBeVisible();
+
+  expect(pageErrors).toEqual([]);
+});

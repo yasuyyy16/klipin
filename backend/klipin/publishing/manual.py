@@ -1,4 +1,4 @@
-"""Paket Unggah manual, dialog unggah, mark-posted, dan riwayat unggahan (FR-025, FR-026, INT-13)."""
+"""Dialog unggah, Unggahan manual/otomatis, mark-posted, coba lagi, dan riwayat (FR-020, FR-025, FR-026)."""
 
 import re
 from pathlib import Path
@@ -11,7 +11,8 @@ from sqlalchemy.orm import Session
 from klipin import app_settings
 from klipin.api.errors import ApiError
 from klipin.config import Config, get_config
-from klipin.db.models import Channel, Clip, SourceStream, Upload, UploadAccount, utcnow
+from klipin.db.models import Channel, Clip, Job, SourceStream, Upload, utcnow
+from klipin.publishing import oauth, registry
 
 PLATFORMS = ("youtube", "tiktok", "instagram", "facebook")
 PLATFORM_NAMES = {
@@ -63,45 +64,33 @@ def _channel_name(session: Session, stream_id: int) -> str | None:
     return stream.title
 
 
-def is_platform_configured(cfg: Config, platform: str) -> bool:
-    if platform == "youtube":
-        return bool(
-            cfg.google_oauth_client_id
-            and cfg.google_oauth_client_secret
-            and cfg.google_oauth_client_secret.get_secret_value()
-        )
-    if platform == "tiktok":
-        return bool(
-            cfg.tiktok_client_key
-            and cfg.tiktok_client_secret
-            and cfg.tiktok_client_secret.get_secret_value()
-        )
-    if platform in ("instagram", "facebook"):
-        return bool(
-            cfg.meta_app_id
-            and cfg.meta_app_secret
-            and cfg.meta_app_secret.get_secret_value()
-        )
-    return False
+def _file_bytes(clip: Clip) -> int | None:
+    if clip.output_video_path:
+        path = Path(clip.output_video_path)
+        if path.is_file():
+            return path.stat().st_size
+    return None
 
 
-def platform_auto_blockers(session: Session, cfg: Config, platform: str) -> list[str]:
-    if not is_platform_configured(cfg, platform):
+def platform_auto_blockers(session: Session, cfg: Config, platform: str,
+                           clip: Clip | None = None) -> list[str]:
+    """BR-013: alasan mode `auto` tidak bisa dipilih; kosong = tersedia."""
+    if not registry.is_platform_configured(cfg, platform):
         return ["PLATFORM_NOT_CONFIGURED"]
-    accounts = list(
-        session.scalars(
-            select(UploadAccount).where(
-                UploadAccount.platform == platform,
-                UploadAccount.account_status.in_(("connected", "needs_reauth")),
-            )
-        )
-    )
-    if any(a.account_status == "connected" for a in accounts):
-        # Unggah otomatis (OAuth + adapter Publisher) tersedia mulai v1.1.
-        return []
-    if any(a.account_status == "needs_reauth" for a in accounts):
+    account = oauth.active_account(session, platform)
+    if account is None:
+        return ["ACCOUNT_NOT_CONNECTED"]
+    if account.account_status == "needs_reauth":
         return ["ACCOUNT_NEEDS_REAUTH"]
-    return ["ACCOUNT_NOT_CONNECTED"]
+    limits = oauth.platform_limits(cfg, platform, account)
+    blockers: list[str] = []
+    if clip is not None and limits:
+        if output_duration_ms(clip) > limits["max_duration_s"] * 1000:
+            blockers.append("DURATION_EXCEEDS_LIMIT")
+        size = _file_bytes(clip)
+        if size is not None and size > limits["max_bytes"]:
+            blockers.append("FILE_TOO_LARGE")
+    return blockers
 
 
 def _auto_blocker_message(platform: str, blockers: list[str]) -> str:
@@ -192,6 +181,7 @@ def _upload_dict(
     settings_map: dict[str, Any],
     home: Path,
     channel_name: str | None,
+    job: Job | None = None,
 ) -> dict[str, Any]:
     data: dict[str, Any] = {
         "id": upload.id,
@@ -211,6 +201,8 @@ def _upload_dict(
         "created_at": upload.created_at,
         "updated_at": upload.updated_at,
     }
+    if upload.mode == "auto":
+        data["job"] = _job_dict(job)
     if upload.mode == "manual":
         data["package"] = build_package(
             upload.clip_id,
@@ -223,6 +215,20 @@ def _upload_dict(
             channel_name,
         )
     return data
+
+
+def _job_dict(job: Job | None) -> dict[str, Any] | None:
+    if job is None:
+        return None
+    return {"id": job.id, "job_type": job.job_type, "is_heavy": bool(job.is_heavy),
+            "status": job.status, "progress_pct": job.progress_pct, "stage": job.stage}
+
+
+def _latest_jobs(session: Session, upload_ids: list[int]) -> dict[int, Job]:
+    if not upload_ids:
+        return {}
+    rows = session.scalars(select(Job).where(Job.upload_id.in_(upload_ids)).order_by(Job.id))
+    return {job.upload_id: job for job in rows if job.upload_id is not None}
 
 
 def validate_post_url(platform: str, external_url: str | None) -> str | None:
@@ -247,11 +253,7 @@ def get_upload_dialog(session: Session, clip_id: int) -> dict[str, Any]:
     cfg = get_config()
     settings_map = app_settings.load_all(session)
     channel_name = _channel_name(session, clip.source_stream_id)
-    file_bytes: int | None = None
-    if clip.output_video_path:
-        path = Path(clip.output_video_path)
-        if path.is_file():
-            file_bytes = path.stat().st_size
+    file_bytes = _file_bytes(clip)
 
     existing_rows = list(
         session.scalars(
@@ -263,10 +265,21 @@ def get_upload_dialog(session: Session, clip_id: int) -> dict[str, Any]:
     by_platform: dict[str, Upload] = {}
     for row in existing_rows:
         by_platform.setdefault(row.platform, row)
+    # Unggahan auto terakhir yang gagal, bila platform belum diunggah ulang: tombol Coba lagi.
+    failed: dict[str, Upload] = {}
+    for row in session.scalars(select(Upload).where(Upload.clip_id == clip.id)
+                               .order_by(Upload.id.desc())):
+        if row.platform not in by_platform and row.platform not in failed:
+            failed[row.platform] = row
+    failed = {p: u for p, u in failed.items() if u.mode == "auto" and u.status == "failed"}
+    jobs = _latest_jobs(session, [u.id for u in (*by_platform.values(), *failed.values())])
 
     platforms_info: list[dict[str, Any]] = []
     for platform in PLATFORMS:
-        blockers = platform_auto_blockers(session, cfg, platform)
+        blockers = platform_auto_blockers(session, cfg, platform, clip)
+        account = oauth.active_account(session, platform)
+        lim = (oauth.platform_limits(cfg, platform, account)
+               if registry.is_platform_configured(cfg, platform) else None)
         existing = by_platform.get(platform)
         existing_data = (
             _upload_dict(
@@ -274,6 +287,7 @@ def get_upload_dialog(session: Session, clip_id: int) -> dict[str, Any]:
                 settings_map=settings_map,
                 home=cfg.klipin_home,
                 channel_name=channel_name,
+                job=jobs.get(existing.id),
             )
             if existing is not None
             else None
@@ -281,14 +295,23 @@ def get_upload_dialog(session: Session, clip_id: int) -> dict[str, Any]:
         limits: dict[str, int] = {"caption_max": CAPTION_MAX_CHARS[platform]}
         if platform == "youtube":
             limits["title_max"] = TITLE_MAX_CHARS
+        if lim:
+            limits.update(max_duration_s=lim["max_duration_s"], max_bytes=lim["max_bytes"],
+                          caption_max=min(limits["caption_max"], lim["caption_max"]))
         platforms_info.append(
             {
                 "platform": platform,
                 "existing_upload": existing_data,
+                "failed_upload": (
+                    _upload_dict(failed[platform], settings_map=settings_map, home=cfg.klipin_home,
+                                 channel_name=channel_name, job=jobs.get(failed[platform].id))
+                    if platform in failed else None
+                ),
                 "auto_available": len(blockers) == 0,
                 "auto_blockers": blockers,
-                "visibility_options": [],
-                "forced_private": False,
+                "visibility_options": lim["visibility_options"] if lim else [],
+                "forced_private": bool(lim and lim["forced_private_reason"]),
+                "forced_private_reason": lim["forced_private_reason"] if lim else None,
                 "limits": limits,
             }
         )
@@ -307,7 +330,7 @@ def get_upload_dialog(session: Session, clip_id: int) -> dict[str, Any]:
             "id": clip.id,
             "title": clip.title,
             "status": clip.status,
-            "duration_ms": _output_duration_ms(clip),
+            "duration_ms": output_duration_ms(clip),
             "file_bytes": file_bytes,
             "subtitle_language": clip.subtitle_language,
         },
@@ -319,7 +342,7 @@ def get_upload_dialog(session: Session, clip_id: int) -> dict[str, Any]:
     }
 
 
-def _output_duration_ms(clip: Clip) -> int:
+def output_duration_ms(clip: Clip) -> int:
     """Durasi file yang diunggah: dari Manifest Render (sudah termasuk intro/outro), bila ada."""
     manifest = clip.render_manifest
     if isinstance(manifest, dict):
@@ -404,17 +427,19 @@ def create_uploads(session: Session, clip_id: int, raw_items: list[dict[str, Any
         )
     )
     seen_in_req: set[str] = set()
-    for item in prepared:
+    for idx, item in enumerate(prepared):
         platform = item["platform"]
         if platform in active_platforms or platform in seen_in_req:
             msg = f"Klip ini sudah/sedang diunggah ke {PLATFORM_NAMES[platform]}."
             raise ApiError(409, "DUPLICATE_UPLOAD", msg)
         seen_in_req.add(platform)
         if item["mode"] == "auto":
-            blockers = platform_auto_blockers(session, cfg, platform)
-            raise ApiError(409, "AUTO_NOT_AVAILABLE", _auto_blocker_message(platform, blockers))
+            _prepare_auto(session, cfg, clip, item, fields, f"items[{idx}]")
+    if fields:
+        raise ApiError(400, "VALIDATION_ERROR", next(iter(fields.values())), fields)
 
     created: list[Upload] = []
+    jobs: dict[int, Job] = {}
     next_drafts = dict(clip.caption_drafts) if isinstance(clip.caption_drafts, dict) else {}
     for item in prepared:
         upload = Upload(
@@ -425,11 +450,14 @@ def create_uploads(session: Session, clip_id: int, raw_items: list[dict[str, Any
             title=item["title"],
             caption=item["caption"],
             hashtags=item["hashtags"],
-            visibility=None,
+            visibility=item["visibility"],
+            upload_account_id=item.get("account_id"),
         )
         session.add(upload)
         session.flush()
         created.append(upload)
+        if upload.mode == "auto":
+            jobs[upload.id] = _queue_upload_job(session, upload)
         draft_entry: dict[str, Any] = {
             "caption": item["caption"],
             "hashtags": item["hashtags"],
@@ -447,10 +475,92 @@ def create_uploads(session: Session, clip_id: int, raw_items: list[dict[str, Any
 
     return {
         "uploads": [
-            _upload_dict(u, settings_map=settings_map, home=cfg.klipin_home, channel_name=channel_name)
+            _upload_dict(u, settings_map=settings_map, home=cfg.klipin_home,
+                         channel_name=channel_name, job=jobs.get(u.id))
             for u in created
         ]
     }
+
+
+def _prepare_auto(session: Session, cfg: Config, clip: Clip, item: dict[str, Any],
+                  fields: dict[str, str], path: str) -> None:
+    """BR-013 + visibilitas: isi `account_id` & `visibility`, atau tolak."""
+    platform = item["platform"]
+    blockers = platform_auto_blockers(session, cfg, platform, clip)
+    if blockers:
+        raise ApiError(409, "AUTO_NOT_AVAILABLE", _auto_blocker_message(platform, blockers))
+    account = oauth.active_account(session, platform)
+    assert account is not None  # dijamin blockers kosong
+    options = (oauth.platform_limits(cfg, platform, account) or {}).get("visibility_options") or []
+    visibility = item["visibility"]
+    if options and visibility is None:
+        visibility = options[0]
+    if visibility is not None and visibility not in options:
+        fields[f"{path}.visibility"] = f"Visibilitas ini tidak diizinkan untuk {PLATFORM_NAMES[platform]}."
+    item["visibility"] = visibility
+    item["account_id"] = account.id
+
+
+def _queue_upload_job(session: Session, upload: Upload) -> Job:
+    job = Job(job_type="upload", clip_id=upload.clip_id, upload_id=upload.id, is_heavy=0,
+              status="queued", progress_pct=0)
+    session.add(job)
+    session.flush()
+    return job
+
+
+def _failed_auto_upload(session: Session, upload_id: int) -> tuple[Upload, Clip]:
+    upload = session.get(Upload, upload_id)
+    if upload is None:
+        raise ApiError(404, "NOT_FOUND", "Unggahan tidak ditemukan.")
+    if upload.mode != "auto" or upload.status != "failed":
+        raise ApiError(409, "INVALID_STATE", "Hanya unggahan otomatis yang gagal yang bisa dicoba lagi.")
+    clip = _clip_or_404(session, upload.clip_id)
+    if clip.status != "rendered":
+        raise ApiError(409, "INVALID_STATE", MSG_RENDER_FIRST)
+    active = session.scalar(select(Upload.id).where(
+        Upload.clip_id == clip.id, Upload.platform == upload.platform,
+        Upload.status.in_(ACTIVE_UPLOAD_STATUSES)))
+    if active is not None:
+        raise ApiError(409, "DUPLICATE_UPLOAD",
+                       f"Klip ini sudah/sedang diunggah ke {PLATFORM_NAMES[upload.platform]}.")
+    return upload, clip
+
+
+def _new_upload_response(session: Session, clip: Clip, upload: Upload,
+                         job: Job | None) -> dict[str, Any]:
+    session.commit()
+    session.refresh(upload)
+    return _upload_dict(upload, settings_map=app_settings.load_all(session),
+                        home=get_config().klipin_home,
+                        channel_name=_channel_name(session, clip.source_stream_id), job=job)
+
+
+def retry_upload(session: Session, upload_id: int) -> dict[str, Any]:
+    """Unggahan `auto` baru + Job `upload` dengan teks yang sama; yang lama tetap `failed`."""
+    old, clip = _failed_auto_upload(session, upload_id)
+    item: dict[str, Any] = {"platform": old.platform, "visibility": old.visibility}
+    fields: dict[str, str] = {}
+    _prepare_auto(session, get_config(), clip, item, fields, "visibility")
+    if fields:  # visibilitas lama tidak diizinkan lagi: pakai opsi yang berlaku sekarang
+        item["visibility"] = None
+        _prepare_auto(session, get_config(), clip, item, {}, "visibility")
+    upload = Upload(clip_id=clip.id, platform=old.platform, mode="auto", status="pending",
+                    title=old.title, caption=old.caption, hashtags=list(old.hashtags or []),
+                    visibility=item["visibility"], upload_account_id=item["account_id"])
+    session.add(upload)
+    session.flush()
+    return _new_upload_response(session, clip, upload, _queue_upload_job(session, upload))
+
+
+def switch_to_manual(session: Session, upload_id: int) -> dict[str, Any]:
+    """Unggahan `manual` baru (Paket Unggah) dari Unggahan `auto` yang gagal (FR-020, FR-025)."""
+    old, clip = _failed_auto_upload(session, upload_id)
+    upload = Upload(clip_id=clip.id, platform=old.platform, mode="manual", status="pending",
+                    title=old.title, caption=old.caption, hashtags=list(old.hashtags or []))
+    session.add(upload)
+    session.flush()
+    return _new_upload_response(session, clip, upload, None)
 
 
 def list_clip_uploads(session: Session, clip_id: int) -> dict[str, Any]:
@@ -461,9 +571,11 @@ def list_clip_uploads(session: Session, clip_id: int) -> dict[str, Any]:
     rows = list(
         session.scalars(select(Upload).where(Upload.clip_id == clip.id).order_by(Upload.id))
     )
+    jobs = _latest_jobs(session, [u.id for u in rows])
     return {
         "uploads": [
-            _upload_dict(u, settings_map=settings_map, home=cfg.klipin_home, channel_name=channel_name)
+            _upload_dict(u, settings_map=settings_map, home=cfg.klipin_home,
+                         channel_name=channel_name, job=jobs.get(u.id))
             for u in rows
         ]
     }

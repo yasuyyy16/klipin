@@ -16,6 +16,11 @@ os.environ["KLIPIN_HOST"] = "127.0.0.1"
 os.environ["KLIPIN_PROVIDERS"] = "fake"
 os.environ["TRANSCRIBER_API_KEY"] = "e2e-transcriber-key"
 os.environ["LLM_API_KEY"] = "e2e-llm-key"
+# Kredensial aplikasi palsu: FakePublisher melayani OAuth & unggah otomatis (FR-019, FR-020).
+for _key in ("GOOGLE_OAUTH_CLIENT_ID", "GOOGLE_OAUTH_CLIENT_SECRET", "TIKTOK_CLIENT_KEY",
+             "TIKTOK_CLIENT_SECRET", "META_APP_ID", "META_APP_SECRET"):
+    os.environ[_key] = f"e2e-{_key.lower()}"
+os.environ["KLIPIN_OAUTH_REDIRECT_BASE"] = f"http://127.0.0.1:{PORT}"
 
 import keyring
 import uvicorn

@@ -33,4 +33,5 @@ from klipin.worker.handlers import (  # noqa: F401
     render,
     score_highlights,
     transcribe,
+    upload,
 )

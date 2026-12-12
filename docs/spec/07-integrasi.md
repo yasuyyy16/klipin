@@ -1,5 +1,5 @@
 # Integrasi Pihak Ketiga: Klipin
-> Versi 2.9 · 2026-11-28 · Status: Draf · Dokumen terkait: 01-prd.md, 02-requirements.md, 04-arsitektur.md, 05-database.md, 06-api.md
+> Versi 2.10 · 2026-12-12 · Status: Draf · Dokumen terkait: 01-prd.md, 02-requirements.md, 04-arsitektur.md, 05-database.md, 06-api.md
 
 Fakta tentang layanan pihak ketiga di dokumen ini dicek pada 2026-11-20 dan **bisa berubah**. Harga tidak ditulis; cek di situs penyedia. Setiap integrasi dibungkus adapter (ADR-003) agar mudah diganti.
 
@@ -159,7 +159,8 @@ sequenceDiagram
   P->>UI: Hubungkan {Platform}
   UI->>API: GET /api/v1/oauth/{platform}/start
   API->>API: cek kredensial aplikasi, buat state (+PKCE), simpan 10 menit
-  API-->>UI: 302 ke layar persetujuan platform
+  API-->>UI: 200 {authorize_url}
+  UI->>O: buka layar persetujuan platform
   P->>O: Setujui izin
   O-->>API: 302 http://localhost:8765/oauth/callback/{platform}?code&state
   API->>API: cek state & platform
@@ -267,6 +268,7 @@ Keputusan yang diambil saat implementasi karena spesifikasi belum merinci; nomor
 - **K-52** Draf caption per platform: `AnthropicCaptionWriter` memakai `max_tokens=1024`, `effort=low`, timeout `25s`, maks. 2 percobaan, skema JSON dinamis per platform yang diminta, serta validasi 3-8 hashtag berawalan `#` dan batas panjang per platform (`CAPTION_MAX_CHARS`, YouTube `TITLE_MAX_CHARS=100` tanpa `<`/`>`); `POST /api/v1/clips/{id}/captions` memakai transkrip efektif dari `build_subtitles` (mengikuti Bahasa Tampil Klip), memanfaatkan cache `clips.caption_drafts` tanpa menimpa draf `edited=true` kecuali `force=true`, dan saat API key/model kosong atau LLM gagal mengembalikan `200` dengan template bawaan + `warning: "Draf otomatis tidak tersedia."` tanpa meracuni cache; P-08 mengisi draf otomatis saat platform dicentang, menyimpan edit ke `PATCH /api/v1/clips/{id}/captions` (debounce 600 ms), dan menyediakan tombol `"Buat ulang draf"` (`force=true`); fixture `anthropic_captions_success.json` & `anthropic_captions_invalid.json` ditambahkan ke `tests/fixtures/providers/` _(kode: `providers/llm/anthropic_captions.py`, `providers/llm/fake.py`, `publishing/captions.py`, `api/routes/uploads.py`, `UploadDialog.tsx`)_
 - **K-55** Adapter LLM Google Gemini API (`gemini`): memakai `httpx` ke REST API `v1beta` lewat header `x-goog-api-key` (bukan query `?key=`); mendukung `GeminiJudge` (`max_parallel=2`, `maxOutputTokens=2048`, backoff `2/5/10` dtk + `Retry-After` maks. `30s`), `GeminiTranslator` (`maxOutputTokens=4096`), `GeminiCaptionWriter` (`maxOutputTokens=4096`), serta `test_key` via `GET /v1beta/models?pageSize=1`; mengonversi skema JSON ke `responseSchema` uppercase tanpa `additionalProperties`, melewati part `thought: true`, menoleransi pagar markdown JSON, memakai ulang `parse_translation_text`/`parse_captions_text`, menyamarkan key `AIza...` di `logging.py`, menambahkan `pricing_links["gemini"]`, serta mengaktifkan dropdown `llm_provider` (`anthropic` | `gemini`) di P-07 Pengaturan _(kode: `providers/llm/gemini.py`, `providers/llm/__init__.py`, `providers/connection.py`, `api/schemas/settings.py`, `config.py`, `usage.py`, `logging.py`, `frontend/src/api/settings.ts`, `P07Pengaturan.tsx`)_
 - **K-56** Adapter LLM OpenAI-Compatible (`openai_compat` + `llm_base_url`): menambah kunci `settings.llm_base_url` via migrasi `0003_llm_base_url.py` (dan env cadangan `KLIPIN_LLM_BASE_URL`), validasi `http(s)://...` nullable di `PATCH /settings`; mengimplementasikan `OpenAICompatJudge` (`max_parallel=2`), `OpenAICompatTranslator`, `OpenAICompatCaptionWriter`, serta `test_key` (`GET {base_url}/models`) via `httpx`; otomatis fallback tanpa `response_format` saat HTTP 400 menolak `response_format`/`json_object`, membersihkan blok `<think>...</think>` dan pagar markdown JSON, meneruskan `llm_base_url` dari `secrets.test_secret` -> `connection.test_connection`, serta menambahkan opsi `openai_compat` + input `Endpoint LLM (Base URL)` di P-07 Pengaturan _(kode: `db/migrations/versions/0003_llm_base_url.py`, `providers/llm/openai_compat.py`, `providers/llm/__init__.py`, `providers/connection.py`, `api/routes/secrets.py`, `api/routes/settings.py`, `api/schemas/settings.py`, `config.py`, `frontend/src/api/settings.ts`, `P07Pengaturan.tsx`)_
+- **K-91** (disetujui pemilik 2026-12-12) Kerangka `Publisher`: `limits(tokens)`, `authorize_url(state, code_challenge, redirect_uri)`, `finish_oauth(code, code_verifier, redirect_uri)`, `publish(request, tokens, hooks)`, `revoke(tokens)`; error dibedakan `PublisherAuthError` (→ `needs_reauth`), `PublisherTransientError` (dicoba ulang sampai 3×, jeda 2/4 dtk) dan `PublisherError` (gagal tanpa retry). Adapter didaftarkan di `publishing/registry.py`; tanpa adapter platform tampil "belum tersedia". Token di keyring tanpa fallback `.env`. Rincian di 02-requirements.md K-91 _(kode: `publishing/base.py`, `registry.py`, `tokens.py`, `oauth.py`, `worker/handlers/upload.py`)_
 
 ## Asumsi & Pertanyaan Terbuka
 - [ASUMSI] Deepgram dipilih sebagai default karena request sinkron cocok dengan checkpoint per chunk; keputusan bisa dibalik setelah uji A/B kualitas Bahasa Indonesia (09-testing.md).
@@ -302,6 +304,7 @@ Keputusan yang diambil saat implementasi karena spesifikasi belum merinci; nomor
 ## Riwayat Perubahan
 | Versi | Tanggal | Perubahan |
 |---|---|---|
+| 2.10 | 2026-12-12 | Antarmuka `Publisher` & OAuth bersama diterapkan; start mengembalikan `authorize_url` (keputusan #91, K-91) |
 | 2.9 | 2026-11-28 | Hasil T-061: default tetap Deepgram (AssemblyAI tidak tersedia), angka Deepgram terhadap acuan Gemini pada 5 potongan Set Evaluasi |
 | 2.8 | 2026-11-27 | `translate_lines` dikirim per 20 baris agar Klip panjang tidak terpotong batas keluaran (keputusan #71) |
 | 2.7 | 2026-11-22 | Keputusan implementasi K-56: tambah adapter OpenAI-Compatible (`openai_compat` + `llm_base_url`) untuk proxy seperti 9Router & endpoint lokal |

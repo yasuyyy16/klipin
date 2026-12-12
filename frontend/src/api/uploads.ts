@@ -11,6 +11,17 @@ export interface UploadPackage {
   output_folder: string;
 }
 
+export interface UploadJobInfo {
+  id: number;
+  job_type: "upload";
+  is_heavy: boolean;
+  status: "queued" | "running" | "succeeded" | "failed" | "cancelled";
+  progress_pct: number | null;
+  stage: string | null;
+}
+
+export type UploadVisibility = "private" | "unlisted" | "public" | "followers";
+
 export interface UploadRecord {
   id: number;
   clip_id: number;
@@ -29,18 +40,23 @@ export interface UploadRecord {
   created_at: string;
   updated_at: string;
   package?: UploadPackage;
+  job?: UploadJobInfo | null;
 }
 
 export interface UploadPlatformInfo {
   platform: UploadPlatform;
   existing_upload: UploadRecord | null;
+  failed_upload: UploadRecord | null;
   auto_available: boolean;
   auto_blockers: string[];
-  visibility_options: string[];
+  visibility_options: UploadVisibility[];
   forced_private: boolean;
+  forced_private_reason: string | null;
   limits: {
     caption_max: number;
     title_max?: number;
+    max_duration_s?: number;
+    max_bytes?: number;
   };
 }
 
@@ -73,6 +89,7 @@ export interface CreateUploadItemInput {
   title?: string | null;
   caption: string;
   hashtags: string[];
+  visibility?: UploadVisibility;
 }
 
 export const UPLOAD_PLATFORMS: readonly UploadPlatform[] = [
@@ -127,6 +144,11 @@ export const createClipUploads = (clipId: number, items: CreateUploadItemInput[]
 
 export const markUploadPosted = (uploadId: number, externalUrl: string | null) =>
   post<UploadRecord>(`/uploads/${uploadId}/mark-posted`, { external_url: externalUrl });
+
+export const retryUpload = (uploadId: number) => post<UploadRecord>(`/uploads/${uploadId}/retry`);
+
+export const switchUploadToManual = (uploadId: number) =>
+  post<UploadRecord>(`/uploads/${uploadId}/switch-manual`);
 
 export const deleteUpload = (uploadId: number, confirm = false) =>
   del<{ deleted: boolean }>(`/uploads/${uploadId}${confirm ? "?confirm=true" : ""}`);

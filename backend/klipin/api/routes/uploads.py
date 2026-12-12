@@ -1,4 +1,4 @@
-"""Endpoint dialog unggah, Paket Unggah manual, mark-posted, & riwayat unggahan (FR-025, FR-026)."""
+"""Endpoint dialog unggah, Unggahan manual/otomatis, mark-posted, coba lagi, & riwayat (FR-020, FR-025, FR-026)."""
 
 from typing import Annotated
 
@@ -81,6 +81,16 @@ def mark_upload_posted(
     body: MarkPostedRequest | None = None,
 ) -> dict:
     return manual.mark_upload_posted(db, upload_id, body.external_url if body is not None else None)
+
+
+@router.post("/uploads/{upload_id}/retry", status_code=201)
+def retry_upload(upload_id: int, db: DbSession) -> dict:
+    return manual.retry_upload(db, upload_id)
+
+
+@router.post("/uploads/{upload_id}/switch-manual", status_code=201)
+def switch_upload_to_manual(upload_id: int, db: DbSession) -> dict:
+    return manual.switch_to_manual(db, upload_id)
 
 
 @router.delete("/uploads/{upload_id}")

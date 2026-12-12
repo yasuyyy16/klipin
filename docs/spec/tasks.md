@@ -1,5 +1,5 @@
 # Tasks Implementasi: Klipin
-> Versi 1.4 · 2026-12-12 · Sumber: 01-prd.md (v1.3) s/d 10-roadmap.md (v1.1)
+> Versi 1.5 · 2026-12-12 · Sumber: 01-prd.md (v1.3) s/d 10-roadmap.md (v1.1)
 > Cara pakai: kerjakan berurutan, centang `[x]` saat selesai. Jangan mulai fase baru sebelum checkpoint fase sebelumnya lulus. `[P]` = boleh dikerjakan paralel dengan task lain di fase yang sama.
 > Fase di sini memetakan 10-roadmap.md: Fase 0–1 = M0 Fondasi, Fase 2 = MVP-1, Fase 3 = MVP-2, Fase 4 = pengujian & rilis pribadi. v1.1 (unggah otomatis) ada di bagian "Di luar MVP".
 
@@ -179,7 +179,8 @@
 ## Di luar MVP (dicatat, belum dikerjakan — fase v1.1 di 10-roadmap.md)
 - [x] **F-07 Analisis live bertahap** (FR-013, TC-064): Job `transcribe` + `score_highlights` per blok 5 menit selama `record_live`.
   - Catatan: selesai 2026-12-12 (keputusan #90, K-90 di `02-requirements.md v1.14`). TC-064 lulus dengan segmen simulasi; belum dicoba di live sungguhan.
-- **Kerangka unggah otomatis** (FR-019, FR-020): antarmuka `Publisher`, OAuth bersama (`/oauth/{platform}/start`, `/oauth/callback/{platform}`, `/oauth/{platform}/targets`), `GET /upload-accounts`, P-07 tab Akun Unggah, handler Job `upload`, `retry`/`switch-manual`, toggle Otomatis aktif di P-08 (TC-056–TC-061).
+- [x] **Kerangka unggah otomatis** (FR-019, FR-020): antarmuka `Publisher`, OAuth bersama (`/oauth/{platform}/start`, `/oauth/callback/{platform}`, `/oauth/{platform}/targets`), `GET /upload-accounts`, P-07 tab Akun Unggah, handler Job `upload`, `retry`/`switch-manual`, toggle Otomatis aktif di P-08 (TC-056–TC-061).
+  - Catatan: selesai 2026-12-12 dengan `FakePublisher` (keputusan #91, K-91 di `02-requirements.md v1.15`). TC-056, TC-057, TC-058, TC-061 lulus; TC-059 & TC-060 menunggu adapter TikTok & Instagram. Di mode `real` platform tampil "belum tersedia" sampai adapternya dibuat.
 - **F-12 TikTok** (INT-10) → **F-12 Instagram** (INT-11) → **F-12 Facebook** (INT-12) → **F-11 YouTube** (INT-07): satu adapter per platform + tes kontrak + smoke test unggahan private.
 - **INT-03 Chat live Kick (eksperimental)**, mati secara default.
 - v2: transkripsi lokal, penjadwalan posting, banyak akun per platform, klip 16:9, mode review layar penuh, notifikasi desktop.
@@ -199,6 +200,7 @@ Cakupan FR prioritas Must (F-01, F-04, F-05, F-06, F-08, F-09, F-10, F-13, F-15,
 ## Riwayat Perubahan
 | Versi | Tanggal | Perubahan |
 |---|---|---|
+| 1.5 | 2026-12-12 | Kerangka unggah otomatis selesai (keputusan #91) |
 | 1.4 | 2026-12-12 | F-07 Analisis live bertahap selesai (keputusan #90) |
 | 1.3 | 2026-12-12 | T-060: macOS di luar lingkup; Checkpoint 4 lulus (keputusan #89) |
 | 1.2 | 2026-12-11 | T-062 dicentang (catatan hasil evaluasi dua putaran) |

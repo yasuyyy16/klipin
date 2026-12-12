@@ -53,7 +53,12 @@ export function useServerEvents() {
     const connect = () => {
       source = new EventSource(`/api/v1/events?t=${encodeURIComponent(TOKEN)}`);
       source.onopen = () => qc.invalidateQueries();
-      source.addEventListener("job.updated", (e) => applyJobUpdate(qc, JSON.parse((e as MessageEvent).data)));
+      source.addEventListener("job.updated", (e) => {
+        const job = JSON.parse((e as MessageEvent).data) as Partial<Job> & { id: number };
+        applyJobUpdate(qc, job);
+        // progres Job upload tampil di dialog unggah (FR-020)
+        if (job.job_type === "upload") qc.invalidateQueries({ queryKey: ["clips", "upload-dialog"] });
+      });
       source.addEventListener("live.position", (e) => {
         const data = JSON.parse((e as MessageEvent).data) as {
           stream_id: number;
@@ -73,6 +78,10 @@ export function useServerEvents() {
           qc.invalidateQueries({ queryKey: [name.split(".")[0] + "s"] });
           if (name === "clip.created" || name === "clip.updated") {
             qc.invalidateQueries({ queryKey: ["markers"] });
+          }
+          if (name === "upload.updated") {
+            qc.invalidateQueries({ queryKey: ["clips", "upload-dialog"] });
+            qc.invalidateQueries({ queryKey: ["upload-accounts"] });
           }
         });
       }

@@ -6,8 +6,9 @@ import {
 } from "../api/clips";
 import {
   createClipUploads, deleteUpload, generateClipCaptions, markUploadPosted, patchClipCaptions,
-  PLATFORM_FULL_LABEL, useUploadDialog, validatePlatformPostUrl, type CaptionDraftEntry,
-  type UploadDialogData, type UploadPlatformInfo, type UploadRecord,
+  PLATFORM_FULL_LABEL, retryUpload, switchUploadToManual, useUploadDialog, validatePlatformPostUrl,
+  type CaptionDraftEntry, type UploadDialogData, type UploadPlatformInfo, type UploadRecord,
+  type UploadVisibility,
 } from "../api/uploads";
 import { Button } from "./Button";
 import { inputClass } from "./Field";
@@ -16,6 +17,94 @@ import { useToast } from "./Toast";
 const HASHTAG_RE = /^#[^\s#]{1,49}$/;
 const MAX_HASHTAGS = 30;
 const TITLE_MAX = 100;
+type UploadMode = "manual" | "auto";
+
+const VISIBILITY_LABEL: Record<UploadVisibility, string> = {
+  private: "Private",
+  unlisted: "Tidak publik",
+  public: "Publik",
+  followers: "Pengikut",
+};
+
+function blockerText(info: UploadPlatformInfo): string {
+  const label = PLATFORM_FULL_LABEL[info.platform];
+  const b = info.auto_blockers;
+  if (b.includes("PLATFORM_NOT_CONFIGURED")) return `Unggah otomatis ${label} belum dikonfigurasi. Isi kredensial aplikasi dulu.`;
+  if (b.includes("ACCOUNT_NEEDS_REAUTH")) return `Koneksi ${label} kedaluwarsa. Hubungkan ulang di Pengaturan.`;
+  if (b.includes("ACCOUNT_NOT_CONNECTED")) return `Hubungkan akun ${label} dulu untuk unggah otomatis.`;
+  if (b.includes("DURATION_EXCEEDS_LIMIT")) {
+    const max = info.limits.max_duration_s;
+    return `Durasi klip melebihi batas ${label}${max ? ` (${max} detik)` : ""}. Mode manual tetap bisa.`;
+  }
+  if (b.includes("FILE_TOO_LARGE")) return `Ukuran file melebihi batas ${label}. Mode manual tetap bisa.`;
+  return `Unggah otomatis ke ${label} belum tersedia.`;
+}
+
+function needsSettings(info: UploadPlatformInfo): boolean {
+  return info.auto_blockers.some((b) => b === "PLATFORM_NOT_CONFIGURED" || b.startsWith("ACCOUNT_"));
+}
+
+/** Unggahan otomatis yang sedang antre/berjalan: baris progres (P-08). */
+function AutoProgressCard({ upload }: { upload: UploadRecord }) {
+  const label = PLATFORM_FULL_LABEL[upload.platform];
+  const pct = upload.job?.progress_pct ?? 0;
+  const stage = upload.job?.status === "queued" || upload.status === "pending"
+    ? "Menunggu giliran di antrean"
+    : upload.job?.stage ?? "Mengunggah";
+  return (
+    <div className="space-y-2 rounded-input border border-border bg-bg p-3 text-sm">
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <p className="font-medium text-text">{stage}</p>
+        <span className="font-mono text-xs tabular-nums text-muted">{pct}%</span>
+      </div>
+      <div
+        role="progressbar"
+        aria-label={`Progres unggah ${label}`}
+        aria-valuemin={0}
+        aria-valuemax={100}
+        aria-valuenow={pct}
+        className="h-1.5 overflow-hidden rounded-full bg-surface-2"
+      >
+        <div className="h-full bg-primary-fill transition-[width] motion-reduce:transition-none" style={{ width: `${pct}%` }} />
+      </div>
+      <p className="text-xs text-muted">Dialog boleh ditutup; unggahan tetap berjalan di antrean Job.</p>
+    </div>
+  );
+}
+
+/** Unggahan otomatis terakhir yang gagal: Coba lagi atau alihkan ke manual (FR-020). */
+function FailedAutoCard({ upload, onMutated }: { upload: UploadRecord; onMutated: () => Promise<void> }) {
+  const toast = useToast();
+  const label = PLATFORM_FULL_LABEL[upload.platform];
+  const [busy, setBusy] = useState(false);
+
+  const act = async (fn: () => Promise<unknown>, success: string) => {
+    setBusy(true);
+    try {
+      await fn();
+      toast(success, "success");
+      await onMutated();
+    } catch (err) {
+      toast(errorText(err), "error");
+      setBusy(false);
+    }
+  };
+
+  return (
+    <div role="alert" className="space-y-2 rounded-input border border-danger/40 bg-bg p-3 text-sm">
+      <p className="font-medium text-danger">Unggah otomatis ke {label} gagal</p>
+      {upload.error_message && <p className="text-xs text-text">{upload.error_message}</p>}
+      <div className="flex flex-wrap gap-2">
+        <Button className="min-h-9 text-xs" disabled={busy} onClick={() => void act(() => retryUpload(upload.id), `Unggah ulang ke ${label} dimulai.`)}>
+          Coba lagi
+        </Button>
+        <Button className="min-h-9 text-xs" disabled={busy} onClick={() => void act(() => switchUploadToManual(upload.id), `Paket unggah ${label} disiapkan.`)}>
+          Unggah manual saja
+        </Button>
+      </div>
+    </div>
+  );
+}
 
 async function copyTextInDialog(text: string, container: HTMLElement | null): Promise<boolean> {
   if (navigator.clipboard?.writeText) {
@@ -146,6 +235,9 @@ function PackageCard({
             </a>
           )}
         </div>
+        {upload.posted_as_private && (
+          <p className="text-xs text-warning">Diposting sebagai private oleh platform.</p>
+        )}
         <div className="flex flex-wrap items-center justify-between gap-2">
           <p className="text-xs text-muted">
             Klip ini sudah/sedang diunggah ke {label}.
@@ -279,17 +371,25 @@ function PackageCard({
 function PlatformDraftRow({
   info,
   checked,
+  mode,
+  visibility,
   draft,
   templatePreview,
   generating,
   warning,
   onToggle,
+  onModeChange,
+  onVisibilityChange,
   onChangeDraft,
   onRegenerate,
   onCloseForSettings,
 }: {
   info: UploadPlatformInfo;
   checked: boolean;
+  mode: UploadMode;
+  visibility: UploadVisibility | undefined;
+  onModeChange: (mode: UploadMode) => void;
+  onVisibilityChange: (v: UploadVisibility) => void;
   draft: CaptionDraftEntry;
   templatePreview: string;
   generating: boolean;
@@ -306,6 +406,7 @@ function PlatformDraftRow({
   const titleId = useId();
   const captionId = useId();
   const tagInputId = useId();
+  const visibilityId = useId();
 
   const titleValue = draft.title ?? "";
   const titleInvalid = platform === "youtube" && (titleValue.trim().length === 0 || titleValue.trim().length > TITLE_MAX || titleValue.includes("<") || titleValue.includes(">"));
@@ -343,31 +444,60 @@ function PlatformDraftRow({
         </label>
 
         <div role="group" aria-label={`Mode unggah ${label}`} className="inline-flex rounded-input border border-border bg-surface p-0.5 text-xs">
-          <button
-            type="button"
-            aria-pressed="true"
-            className="min-h-8 rounded-input bg-primary-fill px-3 font-medium text-white"
-          >
-            Manual
-          </button>
-          <button
-            type="button"
-            disabled={!info.auto_available}
-            title={`Hubungkan akun ${label} dulu untuk unggah otomatis.`}
-            className="min-h-8 rounded-input px-3 font-medium text-muted opacity-60 disabled:cursor-not-allowed"
-          >
-            Otomatis
-          </button>
+          {(["manual", "auto"] as const).map((m) => {
+            const active = mode === m;
+            const disabled = m === "auto" && !info.auto_available;
+            return (
+              <button
+                key={m}
+                type="button"
+                aria-pressed={active}
+                disabled={disabled}
+                onClick={() => onModeChange(m)}
+                className={`min-h-8 rounded-input px-3 font-medium disabled:cursor-not-allowed disabled:opacity-60 ${
+                  active ? "bg-primary-fill text-white" : "text-muted hover:text-text"
+                }`}
+              >
+                {m === "manual" ? "Manual" : "Otomatis"}
+              </button>
+            );
+          })}
         </div>
       </div>
 
       {!info.auto_available && (
         <p className="text-xs text-muted">
-          Hubungkan akun {label} dulu untuk unggah otomatis.{" "}
-          <a href="#/settings" onClick={onCloseForSettings} className="text-text underline hover:text-primary-ink">
-            Buka Pengaturan
-          </a>
+          {blockerText(info)}{" "}
+          {needsSettings(info) && (
+            <a href="#/settings?tab=accounts" onClick={onCloseForSettings} className="text-text underline hover:text-primary-ink">
+              Buka Akun Unggah
+            </a>
+          )}
         </p>
+      )}
+
+      {mode === "auto" && info.visibility_options.length > 0 && (
+        <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs">
+          <label htmlFor={visibilityId} className="font-medium text-text">Visibilitas</label>
+          <select
+            id={visibilityId}
+            value={visibility ?? info.visibility_options[0]}
+            onChange={(e) => onVisibilityChange(e.target.value as UploadVisibility)}
+            disabled={info.visibility_options.length === 1}
+            className={`${inputClass} w-auto min-w-36 py-1.5`}
+          >
+            {info.visibility_options.map((v) => (
+              <option key={v} value={v}>{VISIBILITY_LABEL[v]}</option>
+            ))}
+          </select>
+          {info.forced_private && (
+            <p className="w-full text-muted">
+              <span aria-hidden="true">🔒 </span>
+              {label} akan memposting sebagai private karena aplikasimu belum diaudit
+              {info.forced_private_reason ? ` (${info.forced_private_reason})` : ""}.
+            </p>
+          )}
+        </div>
       )}
 
       {checked && (
@@ -526,6 +656,8 @@ function UploadDialogContent({
   const [generating, setGenerating] = useState<Partial<Record<UploadPlatform, boolean>>>({});
   const [warnings, setWarnings] = useState<Partial<Record<UploadPlatform, string | null>>>({});
   const [submitting, setSubmitting] = useState(false);
+  const [modes, setModes] = useState<Partial<Record<UploadPlatform, UploadMode>>>({});
+  const [visibilities, setVisibilities] = useState<Partial<Record<UploadPlatform, UploadVisibility>>>({});
   const autoRequestedRef = useRef<Set<UploadPlatform>>(new Set());
   const saveTimersRef = useRef<Partial<Record<UploadPlatform, number>>>({});
   const mountedRef = useRef(true);
@@ -645,6 +777,11 @@ function UploadDialogContent({
     }
   };
 
+  const modeOf = (info: UploadPlatformInfo): UploadMode => {
+    const m = modes[info.platform] ?? data.default_mode;
+    return m === "auto" && info.auto_available ? "auto" : "manual";
+  };
+
   const selectedInfos = data.platforms.filter(
     (info) => info.existing_upload === null && Boolean(selected[info.platform]),
   );
@@ -660,23 +797,29 @@ function UploadDialogContent({
     return badTitle || badCaption || badTags;
   });
 
+  const anyAuto = selectedInfos.some((info) => modeOf(info) === "auto");
+
   const handleSubmit = async () => {
     if (selectedInfos.length === 0 || hasValidationError || submitting) return;
     setSubmitting(true);
     try {
       const items = selectedInfos.map((info) => {
         const d = getDraft(info.platform);
+        const mode = modeOf(info);
         return {
           platform: info.platform,
-          mode: "manual" as const,
+          mode,
           title: info.platform === "youtube" ? (d.title ?? "").trim() : undefined,
           caption: d.caption,
           hashtags: d.hashtags,
+          ...(mode === "auto" && info.visibility_options.length > 0
+            ? { visibility: visibilities[info.platform] ?? info.visibility_options[0] }
+            : {}),
         };
       });
       await createClipUploads(clipId, items);
       setSelected({});
-      toast("Paket unggah disiapkan.", "success");
+      toast(anyAuto ? "Unggahan dikirim. Progres tampil di sini dan di Antrean." : "Paket unggah disiapkan.", "success");
       await refreshUploads();
     } catch (err) {
       toast(errorText(err), "error");
@@ -692,19 +835,28 @@ function UploadDialogContent({
           info.existing_upload ? (
             <div key={info.platform} className="space-y-2 rounded-card border border-border bg-bg p-3">
               <h3 className="font-medium text-text">{PLATFORM_FULL_LABEL[info.platform]}</h3>
-              <PackageCard
-                clipId={clipId}
-                platform={info.platform}
-                upload={info.existing_upload}
-                containerRef={dialogRef}
-                onMutated={refreshUploads}
-              />
+              {info.existing_upload.mode === "auto" && info.existing_upload.status !== "uploaded" ? (
+                <AutoProgressCard upload={info.existing_upload} />
+              ) : (
+                <PackageCard
+                  clipId={clipId}
+                  platform={info.platform}
+                  upload={info.existing_upload}
+                  containerRef={dialogRef}
+                  onMutated={refreshUploads}
+                />
+              )}
             </div>
           ) : (
+            <div key={info.platform} className="space-y-2">
+            {info.failed_upload && <FailedAutoCard upload={info.failed_upload} onMutated={refreshUploads} />}
             <PlatformDraftRow
-              key={info.platform}
               info={info}
               checked={Boolean(selected[info.platform])}
+              mode={modeOf(info)}
+              visibility={visibilities[info.platform]}
+              onModeChange={(m) => setModes((prev) => ({ ...prev, [info.platform]: m }))}
+              onVisibilityChange={(v) => setVisibilities((prev) => ({ ...prev, [info.platform]: v }))}
               draft={getDraft(info.platform)}
               templatePreview={data.caption_templates[info.platform] ?? ""}
               generating={Boolean(generating[info.platform])}
@@ -718,6 +870,7 @@ function UploadDialogContent({
               onRegenerate={() => void runGenerateDrafts([info.platform], true)}
               onCloseForSettings={onClose}
             />
+            </div>
           ),
         )}
       </div>
@@ -732,7 +885,7 @@ function UploadDialogContent({
           disabled={submitting || selectedInfos.length === 0 || hasValidationError}
           onClick={() => void handleSubmit()}
         >
-          {submitting ? "Menyiapkan…" : "Siapkan paket"}
+          {submitting ? "Mengirim…" : anyAuto ? "Siapkan & Kirim" : "Siapkan paket"}
         </Button>
       </div>
     </div>
