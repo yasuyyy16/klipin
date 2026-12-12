@@ -1,5 +1,5 @@
 # Tasks Implementasi: Klipin
-> Versi 1.7 · 2026-12-12 · Sumber: 01-prd.md (v1.3) s/d 10-roadmap.md (v1.1)
+> Versi 1.8 · 2026-12-12 · Sumber: 01-prd.md (v1.3) s/d 10-roadmap.md (v1.1)
 > Cara pakai: kerjakan berurutan, centang `[x]` saat selesai. Jangan mulai fase baru sebelum checkpoint fase sebelumnya lulus. `[P]` = boleh dikerjakan paralel dengan task lain di fase yang sama.
 > Fase di sini memetakan 10-roadmap.md: Fase 0–1 = M0 Fondasi, Fase 2 = MVP-1, Fase 3 = MVP-2, Fase 4 = pengujian & rilis pribadi. v1.1 (unggah otomatis) ada di bagian "Di luar MVP".
 
@@ -185,7 +185,9 @@
   - Catatan: adapter dan tes kontrak selesai 2026-12-12 (keputusan #92, K-92 di `07-integrasi.md v2.11`), TC-059 lulus. Belum dicentang karena smoke test menunggu `TIKTOK_CLIENT_KEY` & `TIKTOK_CLIENT_SECRET` pemilik.
 - [ ] **F-12 Instagram** (INT-11): adapter + tes kontrak + smoke test ke akun percobaan (Reel selalu publik).
   - Catatan: adapter dan tes kontrak selesai 2026-12-12 (keputusan #93, K-93 di `07-integrasi.md v2.12`), TC-060 lulus. Belum dicentang karena smoke test menunggu `META_APP_ID` & `META_APP_SECRET` pemilik.
-- **F-12 Facebook** (INT-12) → **F-11 YouTube** (INT-07): satu adapter per platform + tes kontrak + smoke test unggahan private.
+- [ ] **F-12 Facebook** (INT-12): adapter + tes kontrak + smoke test ke Halaman percobaan.
+  - Catatan: adapter dan tes kontrak selesai 2026-12-12 (keputusan #94, K-94 di `07-integrasi.md v2.13`). Belum dicentang karena smoke test menunggu `META_APP_ID` & `META_APP_SECRET` pemilik.
+- [ ] **F-11 YouTube** (INT-07): adapter + tes kontrak + smoke test unggahan private.
 - **INT-03 Chat live Kick (eksperimental)**, mati secara default.
 - v2: transkripsi lokal, penjadwalan posting, banyak akun per platform, klip 16:9, mode review layar penuh, notifikasi desktop.
 
@@ -204,6 +206,7 @@ Cakupan FR prioritas Must (F-01, F-04, F-05, F-06, F-08, F-09, F-10, F-13, F-15,
 ## Riwayat Perubahan
 | Versi | Tanggal | Perubahan |
 |---|---|---|
+| 1.8 | 2026-12-12 | Adapter Facebook dibuat, smoke test menunggu kredensial (keputusan #94) |
 | 1.7 | 2026-12-12 | Adapter Instagram dibuat, smoke test menunggu kredensial (keputusan #93) |
 | 1.6 | 2026-12-12 | Adapter TikTok dibuat, smoke test menunggu kredensial (keputusan #92) |
 | 1.5 | 2026-12-12 | Kerangka unggah otomatis selesai (keputusan #91) |

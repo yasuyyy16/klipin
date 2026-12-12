@@ -4,18 +4,29 @@ Dokumentasi resmi dicek 2026-12-12. Token Halaman yang diambil dengan token peng
 tidak punya tanggal kedaluwarsa, jadi tidak ada refresh.
 """
 
+from collections.abc import Iterator
 from dataclasses import dataclass
 from typing import Any
 from urllib.parse import urlencode
 
 import httpx
 
-from klipin.publishing.base import PublisherAuthError, PublisherError, PublisherTransientError
+from klipin.publishing.base import (
+    PublisherAuthError,
+    PublisherError,
+    PublisherTransientError,
+    PublishHooks,
+    PublishRequest,
+)
 from klipin.publishing.http import send
 
 VERSION = "v27.0"
 GRAPH_URL = f"https://graph.facebook.com/{VERSION}"
 DIALOG_URL = f"https://www.facebook.com/{VERSION}/dialog/oauth"
+
+UPLOAD_TIMEOUT_S = 120.0
+READ_BYTES = 4 * 1024 * 1024
+CLEARED = {"platform_publish_id": None, "resumable_session_url": None}
 
 AUTH_CODES = {102, 190}
 # -2, -1, 24, 9007: media Instagram belum siap atau gagal dibuat di sisi Meta.
@@ -38,6 +49,13 @@ class Login:
     user_token: str
 
 
+def transferred_bytes(phase: dict[str, Any], total: int) -> int:
+    """Byte yang sudah diterima Meta. Ejaan field dan status berbeda antara dokumentasi IG dan Halaman."""
+    if phase.get("status") in ("complete", "completed"):
+        return total
+    return int(phase.get("bytes_transferred") or phase.get("bytes_transfered") or 0)
+
+
 def graph_error(resp: httpx.Response, label: str, subcodes: dict[int, str]) -> PublisherError | None:
     """`None` bila respons sukses. Pesan mentah Meta tidak dipakai karena bisa memuat token."""
     try:
@@ -53,8 +71,9 @@ def graph_error(resp: httpx.Response, label: str, subcodes: dict[int, str]) -> P
         return PublisherTransientError(f"{label} HTTP {resp.status_code}")
     code, subcode = error.get("code"), error.get("error_subcode")
     detail = f"{code}/{subcode}" if subcode else str(code)
-    if subcode in subcodes:
-        return PublisherError(subcodes[subcode])
+    for number in (subcode, code):
+        if number in subcodes:
+            return PublisherError(subcodes[number])
     if code in AUTH_CODES:
         return PublisherAuthError(f"{label}: {detail}")
     if (code, subcode) == UNKNOWN_OBJECT:
@@ -120,3 +139,39 @@ class MetaGraph:
     def revoke(self, user_id: str, permissions: tuple[str, ...]) -> None:
         for permission in permissions:
             self.call("DELETE", f"{user_id}/permissions/{permission}", f"{self._app_id}|{self._app_secret}")
+
+    def upload(self, request: PublishRequest, token: str, hooks: PublishHooks, upload_url: str,
+               offset: int) -> None:
+        """Kirim sisa berkas ke `rupload.facebook.com` dalam satu permintaan streaming."""
+        total = request.file_bytes
+
+        def chunks() -> Iterator[bytes]:
+            sent = offset
+            with open(request.file_path, "rb") as file:
+                file.seek(offset)
+                while data := file.read(READ_BYTES):
+                    hooks.progress(round(sent * 80 / total), f"Mengunggah ke {self._label}")
+                    yield data
+                    sent += len(data)
+
+        try:
+            resp = send("POST", upload_url, timeout=UPLOAD_TIMEOUT_S, content=chunks(), headers={
+                "Authorization": f"OAuth {token}", "offset": str(offset), "file_size": str(total),
+                "Content-Length": str(total - offset)})
+        except OSError as exc:
+            raise PublisherError("File hasil render tidak bisa dibaca. Render ulang klip.") from exc
+        try:
+            body = resp.json()
+        except ValueError:
+            body = {}
+        if resp.status_code < 400 and body.get("success"):
+            return
+        debug = body.get("debug_info") or {}
+        if not debug:
+            self.check(resp)
+        if debug.get("retriable", True) or resp.status_code >= 500:
+            raise PublisherTransientError(f"unggah ditolak: HTTP {resp.status_code} {debug.get('type', '')}")
+        hooks.save_state(**CLEARED)
+        if offset:  # sesi lama tidak bisa dilanjutkan: mulai dari awal di percobaan berikutnya
+            raise PublisherTransientError(f"lanjutan unggah ditolak: {debug.get('type')}")
+        raise PublisherError(f"{self._label} menolak video ini ({debug.get('type')}).")

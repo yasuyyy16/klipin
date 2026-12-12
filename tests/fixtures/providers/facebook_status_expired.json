@@ -1,0 +1,15 @@
+{
+  "status": {
+    "video_status": "expired",
+    "uploading_phase": {
+      "status": "not_started"
+    },
+    "processing_phase": {
+      "status": "not_started"
+    },
+    "publishing_phase": {
+      "status": "not_started"
+    }
+  },
+  "id": "700001"
+}

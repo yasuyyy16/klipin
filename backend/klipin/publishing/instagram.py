@@ -5,7 +5,6 @@ statusnya sudah `PUBLISHED`.
 """
 
 import re
-from collections.abc import Iterator
 from time import monotonic, sleep
 from typing import Any
 
@@ -21,8 +20,7 @@ from klipin.publishing.base import (
     PublishResult,
     TokenStore,
 )
-from klipin.publishing.http import send
-from klipin.publishing.meta import MetaGraph, UnknownObjectError
+from klipin.publishing.meta import CLEARED, MetaGraph, UnknownObjectError, transferred_bytes
 
 PUBLISH_SCOPE = "instagram_content_publish"
 SCOPES = ("instagram_basic", PUBLISH_SCOPE, "pages_show_list", "pages_read_engagement")
@@ -32,8 +30,6 @@ LIMITS = Limits(max_duration_s=900, max_bytes=300_000_000, caption_max=2200, tit
                 visibility_options=[])
 MAX_HASHTAGS = 30
 MAX_MENTIONS = 20
-UPLOAD_TIMEOUT_S = 120.0
-READ_BYTES = 4 * 1024 * 1024
 POLL_S = 10
 PUBLISH_TIMEOUT_S = 15 * 60
 
@@ -45,7 +41,6 @@ SUBCODES = {
     2207010: "Caption terlalu panjang untuk Instagram.",
     2207040: "Caption Instagram maksimal 20 sebutan (@).",
 }
-CLEARED = {"platform_publish_id": None, "resumable_session_url": None}
 
 
 class InstagramPublisher:
@@ -85,9 +80,8 @@ class InstagramPublisher:
             if state.get("status_code") == "PUBLISHED":  # respons media_publish sempat hilang
                 return PublishResult(container, None, posted_as_private=False)
             phase = (state.get("video_status") or {}).get("uploading_phase") or {}
-            offset = int(phase.get("bytes_transferred") or 0)
-            uploaded = (state.get("status_code") == "FINISHED" or phase.get("status") == "complete"
-                        or offset >= request.file_bytes)
+            offset = transferred_bytes(phase, request.file_bytes)
+            uploaded = state.get("status_code") == "FINISHED" or offset >= request.file_bytes
             if uploaded and state.get("status_code") in ("FINISHED", "IN_PROGRESS"):
                 offset = request.file_bytes
             elif state.get("status_code") != "IN_PROGRESS" or not upload_url:
@@ -97,7 +91,7 @@ class InstagramPublisher:
             hooks.save_state(platform_publish_id=container, resumable_session_url=upload_url)
             offset = 0
         if offset < request.file_bytes:
-            self._send_file(request, token, hooks, str(upload_url), offset)
+            self._graph.upload(request, token, hooks, str(upload_url), offset)
         self._wait(container, token, hooks)
         hooks.progress(95, "Menerbitkan Reel")
         media_id = str(self._graph.call("POST", f"{request.target_id}/media_publish", token,
@@ -118,41 +112,6 @@ class InstagramPublisher:
             return str(body["id"]), body["uri"]
         except KeyError as exc:
             raise PublisherError("Respons Instagram tidak dikenali.") from exc
-
-    def _send_file(self, request: PublishRequest, token: str, hooks: PublishHooks,
-                   upload_url: str, offset: int) -> None:
-        total = request.file_bytes
-
-        def chunks() -> Iterator[bytes]:
-            sent = offset
-            with open(request.file_path, "rb") as file:
-                file.seek(offset)
-                while data := file.read(READ_BYTES):
-                    hooks.progress(round(sent * 80 / total), "Mengunggah ke Instagram")
-                    yield data
-                    sent += len(data)
-
-        try:
-            resp = send("POST", upload_url, timeout=UPLOAD_TIMEOUT_S, content=chunks(), headers={
-                "Authorization": f"OAuth {token}", "offset": str(offset), "file_size": str(total),
-                "Content-Length": str(total - offset)})
-        except OSError as exc:
-            raise PublisherError("File hasil render tidak bisa dibaca. Render ulang klip.") from exc
-        try:
-            body = resp.json()
-        except ValueError:
-            body = {}
-        if resp.status_code < 400 and body.get("success"):
-            return
-        debug = body.get("debug_info") or {}
-        if not debug:
-            self._graph.check(resp)
-        if debug.get("retriable") or resp.status_code >= 500 or not debug:
-            raise PublisherTransientError(f"unggah ditolak: HTTP {resp.status_code} {debug.get('type', '')}")
-        hooks.save_state(**CLEARED)
-        if offset:  # sesi lama tidak bisa dilanjutkan: mulai dari awal di percobaan berikutnya
-            raise PublisherTransientError(f"lanjutan unggah ditolak: {debug.get('type')}")
-        raise PublisherError(f"Instagram menolak video ini ({debug.get('type')}).")
 
     def _status(self, container: str, token: str) -> dict[str, Any]:
         """Status container; kosong bila sudah tidak ada."""

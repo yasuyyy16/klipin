@@ -1,0 +1,17 @@
+{
+  "status": {
+    "video_status": "ready",
+    "uploading_phase": {
+      "status": "complete"
+    },
+    "processing_phase": {
+      "status": "complete"
+    },
+    "publishing_phase": {
+      "status": "complete",
+      "publish_status": "published",
+      "publish_time": 1796000000
+    }
+  },
+  "id": "700001"
+}

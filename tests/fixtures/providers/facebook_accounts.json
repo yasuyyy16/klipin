@@ -1,0 +1,32 @@
+{
+  "data": [
+    {
+      "id": "501",
+      "name": "Halaman Horor",
+      "access_token": "EAAcontohhalaman501",
+      "tasks": [
+        "ADVERTISE",
+        "ANALYZE",
+        "CREATE_CONTENT",
+        "MODERATE",
+        "MANAGE"
+      ]
+    },
+    {
+      "id": "502",
+      "name": "Halaman Baca Saja",
+      "access_token": "EAAcontohhalaman502",
+      "tasks": [
+        "ANALYZE"
+      ]
+    },
+    {
+      "id": "503",
+      "name": "Halaman Gaming",
+      "access_token": "EAAcontohhalaman503",
+      "tasks": [
+        "PROFILE_PLUS_CREATE_CONTENT"
+      ]
+    }
+  ]
+}

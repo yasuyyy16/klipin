@@ -13,7 +13,8 @@ pola `{penyedia}_{kasus}.json`, misalnya `deepgram_success.json`, `deepgram_401.
 | Anthropic (HighlightJudge, Translator, CaptionWriter) | T-038 (ada), T-044, T-056 |
 | TikTok | F-12 (ada) |
 | Instagram | F-12 (ada) |
-| YouTube, Facebook | v1.1 |
+| Facebook | F-12 (ada) |
+| YouTube | v1.1 |
 
 ## Deepgram (T-028)
 
@@ -81,3 +82,8 @@ info, query creator info, direct post, get video status). Semua token, ID, dan n
 
 Dari dokumentasi resmi Meta (dicek 2026-12-12: content publishing, resumable uploads, IG container,
 error codes, manual login flow, long-lived tokens). Semua token, ID, dan nama fiktif.
+
+## Facebook (F-12)
+
+Dari dokumentasi resmi Meta (dicek 2026-12-12: Reels publishing, page/video_reels, Pages API overview).
+Respons token dan profil memakai fixture Instagram karena login-nya sama. Semua token, ID, dan nama fiktif.

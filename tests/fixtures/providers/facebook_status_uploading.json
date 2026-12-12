@@ -1,0 +1,16 @@
+{
+  "status": {
+    "video_status": "processing",
+    "uploading_phase": {
+      "status": "in_progress",
+      "bytes_transfered": 400
+    },
+    "processing_phase": {
+      "status": "not_started"
+    },
+    "publishing_phase": {
+      "status": "not_started"
+    }
+  },
+  "id": "700001"
+}

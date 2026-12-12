@@ -4,6 +4,7 @@ from collections.abc import Callable
 
 from klipin.config import Config, get_config
 from klipin.publishing.base import Publisher
+from klipin.publishing.facebook import FacebookPublisher
 from klipin.publishing.fake import FakePublisher
 from klipin.publishing.instagram import InstagramPublisher
 from klipin.publishing.tiktok import TikTokPublisher
@@ -24,13 +25,20 @@ def _tiktok(cfg: Config) -> Publisher:
                            audited=cfg.tiktok_app_audited)
 
 
-def _instagram(cfg: Config) -> Publisher:
-    secret = cfg.meta_app_secret
-    return InstagramPublisher(cfg.meta_app_id or "", secret.get_secret_value() if secret else "")
+def _meta(adapter: Callable[[str, str], Publisher]) -> Callable[[Config], Publisher]:
+    def build(cfg: Config) -> Publisher:
+        secret = cfg.meta_app_secret
+        return adapter(cfg.meta_app_id or "", secret.get_secret_value() if secret else "")
+
+    return build
 
 
 # Adapter sungguhan mendaftar di sini saat dibuat (F-11, F-12).
-ADAPTERS: dict[str, Callable[[Config], Publisher]] = {"tiktok": _tiktok, "instagram": _instagram}
+ADAPTERS: dict[str, Callable[[Config], Publisher]] = {
+    "tiktok": _tiktok,
+    "instagram": _meta(InstagramPublisher),
+    "facebook": _meta(FacebookPublisher),
+}
 
 
 def credentials_present(cfg: Config, platform: str) -> bool:
