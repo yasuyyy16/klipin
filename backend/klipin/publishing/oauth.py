@@ -168,30 +168,35 @@ def _has_uploads(session: Session, account_id: int) -> bool:
 
 def _drop_account(session: Session, account: UploadAccount) -> None:
     """Token dihapus; record dipertahankan sebagai `disconnected` bila punya riwayat Unggahan."""
+    platform = account.platform
     tokens.delete_tokens(account.keyring_ref)
     if _has_uploads(session, account.id):
         account.account_status = "disconnected"
+        account.is_default = 0
     else:
         session.delete(account)
     session.flush()
+    _ensure_default(session, platform)
+
+
+def _ensure_default(session: Session, platform: str) -> None:
+    """Platform yang punya akun selalu punya satu akun bawaan: yang terhubung paling lama."""
+    accounts = active_accounts(session, platform)
+    if accounts and not accounts[0].is_default:
+        min(accounts, key=lambda a: (a.account_status, a.id)).is_default = 1
+        session.flush()
 
 
 def save_account(session: Session, platform: str, result: OAuthResult,
                  target: OAuthTarget | None) -> UploadAccount:
-    ref = tokens.keyring_ref(platform, result.external_account_id)
+    # Satu login Meta bisa punya banyak Halaman/akun IG: identitas akun adalah tujuannya.
+    external_id = target.id if target else result.external_account_id
+    ref = tokens.keyring_ref(platform, external_id)
     tokens.save_tokens(ref, {**result.tokens, **(target.tokens if target else {})})
-    # Satu akun aktif per platform: akun lain diputus dulu (keputusan #91).
-    others = session.scalars(select(UploadAccount).where(
-        UploadAccount.platform == platform,
-        UploadAccount.external_account_id != result.external_account_id,
-        UploadAccount.account_status != "disconnected"))
-    for other in list(others):
-        _drop_account(session, other)
     account = session.scalar(select(UploadAccount).where(
-        UploadAccount.platform == platform,
-        UploadAccount.external_account_id == result.external_account_id))
+        UploadAccount.platform == platform, UploadAccount.external_account_id == external_id))
     if account is None:
-        account = UploadAccount(platform=platform, external_account_id=result.external_account_id)
+        account = UploadAccount(platform=platform, external_account_id=external_id)
         session.add(account)
     account.target_id = target.id if target else None
     account.display_name = target.name if target else result.display_name
@@ -201,6 +206,8 @@ def save_account(session: Session, platform: str, result: OAuthResult,
     account.token_expires_at = result.token_expires_at
     account.connected_at = utcnow()
     account.last_error = None
+    session.flush()
+    _ensure_default(session, platform)
     session.commit()
     session.refresh(account)
     return account
@@ -210,20 +217,40 @@ def account_dict(account: UploadAccount) -> dict[str, Any]:
     return {"id": account.id, "platform": account.platform, "display_name": account.display_name,
             "target_id": account.target_id, "account_status": account.account_status,
             "token_expires_at": account.token_expires_at, "connected_at": account.connected_at,
-            "last_error": account.last_error}
+            "last_error": account.last_error, "is_default": bool(account.is_default)}
 
 
-def active_account(session: Session, platform: str) -> UploadAccount | None:
-    """Akun yang dipakai platform: `connected`, atau `needs_reauth` bila belum dihubungkan ulang."""
-    return session.scalar(select(UploadAccount).where(
+def active_accounts(session: Session, platform: str) -> list[UploadAccount]:
+    """Akun `connected` dan `needs_reauth`; akun bawaan paling depan."""
+    return list(session.scalars(select(UploadAccount).where(
         UploadAccount.platform == platform,
         UploadAccount.account_status.in_(("connected", "needs_reauth")))
-        .order_by(UploadAccount.account_status, UploadAccount.id.desc()).limit(1))
+        .order_by(UploadAccount.is_default.desc(), UploadAccount.id)))
 
 
-def platform_limits(cfg: Config, platform: str, account: UploadAccount | None) -> dict | None:
+def set_default(session: Session, account_id: int) -> dict[str, Any]:
+    account = _account_or_404(session, account_id)
+    if account.account_status == "disconnected":
+        raise ApiError(409, "INVALID_STATE", "Akun ini sudah diputus. Hubungkan lagi dulu.")
+    for other in active_accounts(session, account.platform):
+        other.is_default = 0
+    session.flush()  # index unik: lepas bawaan lama sebelum memasang yang baru
+    account.is_default = 1
+    session.commit()
+    return account_dict(account)
+
+
+def _account_or_404(session: Session, account_id: int) -> UploadAccount:
+    account = session.get(UploadAccount, account_id)
+    if account is None:
+        raise ApiError(404, "NOT_FOUND", "Akun Unggah tidak ditemukan.")
+    return account
+
+
+def platform_limits(cfg: Config, account: UploadAccount) -> dict | None:
+    platform = account.platform
     publisher = registry.get_publisher(platform, cfg)
-    if publisher is None or account is None:
+    if publisher is None or account.account_status != "connected":
         return None
     try:
         return publisher.limits(tokens.store(account.keyring_ref)).as_dict()
@@ -236,23 +263,31 @@ def list_accounts(session: Session, cfg: Config) -> dict[str, Any]:
     platforms = []
     for platform in PLATFORMS:
         configured = registry.is_platform_configured(cfg, platform)
-        account = active_account(session, platform)
         platforms.append({
             "platform": platform,
             "configured": configured,
-            "account": account_dict(account) if account else None,
-            "limits": platform_limits(cfg, platform, account) if configured else None,
+            "accounts": [{**account_dict(a), "limits": platform_limits(cfg, a) if configured else None}
+                         for a in active_accounts(session, platform)],
             "setup_hint": registry.setup_hint(cfg, platform),
         })
     return {"platforms": platforms}
 
 
+def _grant_shared(session: Session, account: UploadAccount, saved: dict[str, Any]) -> bool:
+    """Google dan Meta memberi izin per pengguna, jadi mencabutnya ikut mematikan akun lain milik
+    pengguna yang sama. Pengguna Google tidak diketahui (tanpa scope profil): anggap sama."""
+    if account.platform == "tiktok":
+        return False
+    user = saved.get("user_id")
+    others = [a for a in active_accounts(session, account.platform) if a.id != account.id]
+    return any(user is None or (tokens.load_tokens(a.keyring_ref) or {}).get("user_id") == user for a in others)
+
+
 def disconnect(session: Session, cfg: Config, account_id: int) -> dict[str, Any]:
-    account = session.get(UploadAccount, account_id)
-    if account is None:
-        raise ApiError(404, "NOT_FOUND", "Akun Unggah tidak ditemukan.")
+    account = _account_or_404(session, account_id)
     publisher = registry.get_publisher(account.platform, cfg)
-    if publisher is not None and tokens.load_tokens(account.keyring_ref):
+    saved = tokens.load_tokens(account.keyring_ref)
+    if publisher is not None and saved and not _grant_shared(session, account, saved):
         try:
             publisher.revoke(tokens.store(account.keyring_ref))
         except Exception as exc:  # noqa: BLE001 - pencabutan di platform best-effort

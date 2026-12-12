@@ -14,6 +14,7 @@ class UploadItemRequest(BaseModel):
     caption: str | None = None
     hashtags: list[str] | None = None
     visibility: Literal["private", "unlisted", "public", "followers"] | None = None
+    upload_account_id: int | None = None
 
 
 class CreateUploadsRequest(BaseModel):

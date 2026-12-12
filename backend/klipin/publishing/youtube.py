@@ -113,7 +113,7 @@ class YouTubePublisher:
         return AUTHORIZE_URL + "?" + urlencode({
             "client_id": self._client["client_id"], "redirect_uri": redirect_uri, "response_type": "code",
             "scope": " ".join(SCOPES), "state": state, "code_challenge": code_challenge,
-            "code_challenge_method": "S256", "access_type": "offline", "prompt": "consent"})
+            "code_challenge_method": "S256", "access_type": "offline", "prompt": "consent select_account"})
 
     def _token(self, **form: str) -> dict[str, Any]:
         resp = send("POST", TOKEN_URL, data={**self._client, **form})

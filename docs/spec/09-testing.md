@@ -1,5 +1,5 @@
 # Rencana Pengujian: Klipin
-> Versi 1.8 · 2026-12-12 · Status: Draf · Dokumen terkait: 02-requirements.md, 03-user-flow.md, 04-arsitektur.md, 05-database.md, 06-api.md, 07-integrasi.md, 08-ui-ux.md
+> Versi 1.9 · 2026-12-12 · Status: Draf · Dokumen terkait: 02-requirements.md, 03-user-flow.md, 04-arsitektur.md, 05-database.md, 06-api.md, 07-integrasi.md, 08-ui-ux.md
 
 ## 1. Strategi
 | Level | Yang diuji | Alat | Alasan |
@@ -93,6 +93,9 @@ Minimal satu kasus sukses + satu kasus gagal per FR prioritas Must; FR Should/Co
 | TC-079 | FR-031, FR-030 | Layout Tersimpan membawa rasio | Simpan dari Klip 16:9, terapkan ke Klip sumber sama, sumber 1280×1024, dan sumber terhapus; terapkan layout lama | Rasio & area tersalin; area dipasang ulang; sumber terhapus dilewati dengan peringatan; layout lama menjadikan 9:16 (`tests/integration/test_saved_layouts.py`) |
 | TC-080 | FR-031 | Kotak Area tampil | Pas 16:9, geser, ubah ukuran, tarik sudut pada sumber 16:9 dan 4:3 | Kotak tetap 16:9 dalam piksel sumber, di dalam frame, ≥ 5% (`frontend/tests/frameCrop.test.mjs`, `frontend/tests/subtitleLook.test.mjs`) |
 | TC-081 | FR-031 | Editor 16:9 (E2E) | Pilih Rasio 16:9, geser kotak dengan keyboard, Simpan area, Seluruh frame, kembali ke 9:16 | Pratinjau horizontal; area tersimpan setelah reload; `frame_crop` null; preset sebelumnya aktif lagi (`frontend/e2e/f21_clip_16x9.spec.ts`) |
+| TC-082 | FR-019 | Beberapa akun per platform | Hubungkan dua kanal YouTube; dua Halaman dari satu login Meta; ganti dan putuskan akun bawaan | Semua tetap `connected`, token terpisah; tepat satu akun bawaan; izin platform dicabut hanya saat akun terakhir diputus |
+| TC-083 | FR-020 | Pilih akun saat mengunggah | `upload_account_id` akun kedua; tanpa pilihan; akun platform lain | Diunggah ke akun terpilih; ke akun bawaan; 400 |
+| TC-084 | FR-020 | Coba lagi ke akun semula | Unggahan akun kedua gagal → retry; lalu akun diputus → retry | Retry ke akun kedua; 409 `AUTO_NOT_AVAILABLE` |
 
 ## 3. Uji Hak Akses & Keamanan Lokal
 Klipin hanya punya satu peran (Pengguna), jadi uji antar-peran tidak berlaku. Pengujian difokuskan pada perlindungan API lokal (ADR-009) dan penanganan rahasia.
@@ -199,6 +202,7 @@ Keputusan yang diambil saat implementasi karena spesifikasi belum merinci; nomor
 ## Riwayat Perubahan
 | Versi | Tanggal | Perubahan |
 |---|---|---|
+| 1.9 | 2026-12-12 | TC-082 sampai TC-084 untuk beberapa Akun Unggah per platform (keputusan #96, K-96) |
 | 1.8 | 2026-12-12 | Platform hanya Windows (keputusan #89): NFR-007 dan kriteria `klipin doctor`; kriteria §6 dicentang, Checkpoint 4 lulus |
 | 1.7 | 2026-12-11 | TC-077 sampai TC-081 untuk Klip 16:9 (FR-031, keputusan #87) |
 | 1.6 | 2026-11-28 | Alat evaluasi `klipin eval` untuk §4.2 & A/B transkripsi (keputusan #81) |

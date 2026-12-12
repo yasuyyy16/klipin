@@ -1,5 +1,5 @@
 # UI/UX & Daftar Halaman: Klipin
-> Versi 1.13 · 2026-12-12 · Status: Draf · Dokumen terkait: 01-prd.md, 02-requirements.md, 03-user-flow.md, 06-api.md, 07-integrasi.md
+> Versi 1.14 · 2026-12-12 · Status: Draf · Dokumen terkait: 01-prd.md, 02-requirements.md, 03-user-flow.md, 06-api.md, 07-integrasi.md
 
 ## 1. Prinsip Desain
 1. **Review cepat adalah inti.** Pengguna menilai puluhan Kandidat Klip per stream. Setujui/Tolak/putar harus bisa dikerjakan dengan keyboard tanpa membuka halaman lain (target: ≤ 10 detik keputusan per klip).
@@ -197,7 +197,7 @@ Sub-navigasi kiri; bagian khusus satu sumber diberi titik warna + teks. Setiap f
 | Video faceless (`faceless`) | Segera hadir; hanya jika `VITE_FACELESS` bukan `off` | — |
 | Subtitle & caption (`subtitle`) | Gaya Subtitle (tersimpan langsung, tidak lewat bar simpan), template caption & URL halaman upload per platform | FR-017, FR-027, FR-025 |
 | Sistem (`sistem`) | Hasil `system/health`, Perbarui yt-dlp, cookies YouTube, folder kerja, backup | FR-021 |
-| Akun Unggah (`accounts`) | Status per platform (Belum dikonfigurasi / Belum terhubung / Terhubung / Bermasalah: hubungkan ulang), Hubungkan / Hubungkan ulang / Putuskan, pilih Halaman Facebook atau akun Instagram, catatan bila platform memaksa private | FR-019 |
+| Akun Unggah (`accounts`) | Status per platform (Belum dikonfigurasi / Belum terhubung / Terhubung / Bermasalah: hubungkan ulang), Hubungkan / Tambah akun, lalu per akun Hubungkan ulang / Jadikan bawaan / Putuskan, pilih Halaman Facebook atau akun Instagram, catatan bila platform memaksa private | FR-019 |
 
 ### P-06 Antrean & render (ringkas)
 - Filter status (segmented) dan jenis Job; tombol Jeda/Lanjutkan antrean di header.
@@ -305,6 +305,7 @@ Keputusan yang diambil saat implementasi karena spesifikasi belum merinci; nomor
 - **K-84** Layout Tersimpan di tab Layout (FR-030): konfirmasi sebelum mengganti isi Klip menggantikan Urungkan, karena penerapan juga mengubah preset, Region Cam, dan subtitle yang berada di luar riwayat editor timeline. Disetujui pemilik 2026-11-29 _(kode: `SavedLayoutPanel.tsx`, `P04ReviewKlip.tsx`, `editor/useClipEdit.ts`)_
 - **K-91** (disetujui pemilik 2026-12-12) Unggah otomatis di UI. P-07 tab Akun Unggah (`?tab=accounts`): hasil callback dibaca dari query `connected`/`error`/`select_page`/`select_ig`; Putuskan memakai konfirmasi. P-08: toggle Manual/Otomatis aktif bila tidak ada penghalang (alasan + tautan "Buka Akun Unggah" bila ada); pilihan visibilitas dengan teks paksa private; baris progres Unggahan `auto` aktif; kartu gagal "Coba lagi" / "Unggah manual saja"; tombol kirim "Siapkan & Kirim" bila ada platform `auto`. Ini menggantikan catatan K-45 bahwa tab Akun Unggah ditunda _(kode: `TabAkunUnggah.tsx`, `UploadDialog.tsx`, `P07Pengaturan.tsx`, `api/uploadAccounts.ts`)_
 - **K-95** (disetujui pemilik 2026-12-12) P-07 menampilkan pesan tersendiri untuk `error=no_permission`, `api_disabled`, dan `no_yt_channel`. P-08 menawarkan Private (default), Tidak publik, dan Publik untuk YouTube; teks paksa private kini hanya untuk TikTok yang belum diaudit. "Diposting sebagai private oleh platform." hanya tampil bila platform yang memaksa _(kode: `TabAkunUnggah.tsx`, `UploadDialog.tsx`)_
+- **K-96** (disetujui pemilik 2026-12-12) P-07 menampilkan daftar akun di tiap platform: label "Bawaan" hanya bila akunnya lebih dari satu, tombol "Tambah akun", "Jadikan bawaan", "Putuskan". P-08 mode Otomatis: satu akun tampil sebagai teks "Akun: {nama}", lebih dari satu menjadi pilihan yang awalnya akun bawaan; pilihan tetap tampil bila akun terpilih bermasalah supaya bisa diganti. Nama akun ikut tampil di progres, hasil, dan kartu gagal. Label status Unggahan di daftar Klip ikut berubah saat Unggahan selesai; Unggahan `auto` yang antre berlabel "Antre diunggah", bukan "Menunggu ditandai" _(kode: `TabAkunUnggah.tsx`, `UploadDialog.tsx`, `PilihKlipView.tsx`, `api/events.ts`)_
 
 ## Asumsi & Pertanyaan Terbuka
 - Tema terang saja sejak versi 1.10 (keputusan #85); tema gelap tidak dipertahankan.
@@ -317,6 +318,7 @@ Keputusan yang diambil saat implementasi karena spesifikasi belum merinci; nomor
 ## Riwayat Perubahan
 | Versi | Tanggal | Perubahan |
 |---|---|---|
+| 1.14 | 2026-12-12 | Daftar akun per platform di P-07 dan pilihan akun di P-08 (keputusan #96, K-96) |
 | 1.13 | 2026-12-12 | Pesan koneksi akun baru dan visibilitas YouTube (keputusan #95, K-95) |
 | 1.12 | 2026-12-12 | P-07 tab Akun Unggah dan mode Otomatis di P-08 (keputusan #91, K-91) |
 | 1.11 | 2026-12-11 | Rasio 16:9 di editor dan panel Area tampil (F-21, keputusan #87) |

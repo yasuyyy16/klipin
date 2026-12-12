@@ -53,8 +53,7 @@ def _rows(engine) -> list[tuple]:
 def test_upload_accounts_lists_all_platforms_with_setup_hint(api, creds):
     by_p = _accounts(api)
     assert list(by_p) == ["youtube", "tiktok", "instagram", "facebook"]
-    assert by_p["youtube"] == {"platform": "youtube", "configured": True, "account": None,
-                               "limits": None, "setup_hint": None}
+    assert by_p["youtube"] == {"platform": "youtube", "configured": True, "accounts": [], "setup_hint": None}
     assert by_p["tiktok"]["configured"] is False
     assert by_p["tiktok"]["setup_hint"] == "Isi TIKTOK_CLIENT_KEY & TIKTOK_CLIENT_SECRET (lihat panduan)"
 
@@ -80,10 +79,10 @@ def test_youtube_connect_saves_account_and_token(api, engine, creds, memory_keyr
     assert _rows(engine) == [("youtube", "fake-yt-channel", None, "Kanal Palsu", "connected")]
     assert tokens.load_tokens("klipin/youtube/fake-yt-channel") == {"access_token": "tok-youtube"}
 
-    yt = _accounts(api)["youtube"]
-    assert yt["account"]["display_name"] == "Kanal Palsu"
-    assert yt["account"]["account_status"] == "connected"
-    assert yt["limits"]["visibility_options"] == ["private", "unlisted", "public"]
+    [account] = _accounts(api)["youtube"]["accounts"]
+    assert account["display_name"] == "Kanal Palsu"
+    assert account["account_status"] == "connected" and account["is_default"] is True
+    assert account["limits"]["visibility_options"] == ["private", "unlisted", "public"]
     # state sekali pakai
     assert _callback(api, "youtube", code="fake-code", state=state).status_code == 400
 
@@ -139,8 +138,8 @@ def test_tc057_facebook_page_selection(api, engine, creds, memory_keyring):
     ok = api.post("/api/v1/oauth/facebook/targets", json={"target_id": "222"})
     assert ok.status_code == 201
     assert ok.json()["target_id"] == "222" and ok.json()["account_status"] == "connected"
-    assert _rows(engine) == [("facebook", "fake-meta-user", "222", "Halaman Palsu B", "connected")]
-    saved = tokens.load_tokens("klipin/facebook/fake-meta-user")
+    assert _rows(engine) == [("facebook", "222", "222", "Halaman Palsu B", "connected")]
+    saved = tokens.load_tokens("klipin/facebook/222")
     assert saved == {"access_token": "tok-facebook", "page_token": "pt-222"}
 
     gone = api.get("/api/v1/oauth/facebook/targets")
@@ -151,7 +150,7 @@ def test_instagram_single_professional_account_saved_directly(api, engine, creds
     state = _start(api, "instagram")
     res = _callback(api, "instagram", code="fake-code", state=state)
     assert res.headers["location"] == "/#/settings?tab=accounts&connected=instagram"
-    assert _rows(engine) == [("instagram", "fake-meta-user", "333", "akun_palsu_ig", "connected")]
+    assert _rows(engine) == [("instagram", "333", "333", "akun_palsu_ig", "connected")]
 
 
 def _insert_account(engine, acc_id: int, external_id: str, status: str = "connected") -> None:
@@ -164,18 +163,87 @@ def _insert_account(engine, acc_id: int, external_id: str, status: str = "connec
     tokens.save_tokens(f"klipin/youtube/{external_id}", {"access_token": "lama"})
 
 
-def test_connecting_another_account_disconnects_the_old_one(api, engine, creds, memory_keyring):
-    _insert_account(engine, 5, "UC-lama")
-    state = _start(api, "youtube")
-    _callback(api, "youtube", code="fake-code", state=state)
-    # Akun lama tanpa riwayat Unggahan dihapus; tokennya ikut hilang.
-    assert _rows(engine) == [("youtube", "fake-yt-channel", None, "Kanal Palsu", "connected")]
-    assert tokens.load_tokens("klipin/youtube/UC-lama") is None
+def _connect_youtube(api, monkeypatch, channel_id: str, name: str) -> None:
+    result = OAuthResult(channel_id, name, ["s"], {"refresh_token": f"r-{channel_id}"})
+    monkeypatch.setattr(FakePublisher, "finish_oauth", lambda self, *a: result)
+    _callback(api, "youtube", code="fake-code", state=_start(api, "youtube"))
+
+
+def _youtube(api) -> dict[str, dict]:
+    return {a["display_name"]: a for a in _accounts(api)["youtube"]["accounts"]}
+
+
+def test_second_account_joins_without_touching_the_first(api, creds, monkeypatch, memory_keyring):
+    _connect_youtube(api, monkeypatch, "UC-a", "Kanal A")
+    _connect_youtube(api, monkeypatch, "UC-b", "Kanal B")
+    accounts = _youtube(api)
+    assert [(a["account_status"], a["is_default"]) for a in accounts.values()] == [
+        ("connected", True), ("connected", False)]
+    assert tokens.load_tokens("klipin/youtube/UC-a") == {"refresh_token": "r-UC-a"}
+    assert tokens.load_tokens("klipin/youtube/UC-b") == {"refresh_token": "r-UC-b"}
+
+
+def test_default_account_can_be_changed(api, creds, monkeypatch, memory_keyring):
+    _connect_youtube(api, monkeypatch, "UC-a", "Kanal A")
+    _connect_youtube(api, monkeypatch, "UC-b", "Kanal B")
+    res = api.post(f"/api/v1/upload-accounts/{_youtube(api)['Kanal B']['id']}/default")
+    assert res.status_code == 200 and res.json()["is_default"] is True
+    assert {n: a["is_default"] for n, a in _youtube(api).items()} == {"Kanal A": False, "Kanal B": True}
+    assert api.post("/api/v1/upload-accounts/999/default").status_code == 404
+
+
+def test_disconnected_account_cannot_be_default(api, engine, creds, memory_keyring):
+    _insert_account(engine, 5, "UC-putus", status="disconnected")
+    res = api.post("/api/v1/upload-accounts/5/default")
+    assert res.status_code == 409 and res.json()["error"]["code"] == "INVALID_STATE"
+
+
+def test_disconnecting_default_promotes_oldest_connected(api, engine, creds, monkeypatch, memory_keyring):
+    _connect_youtube(api, monkeypatch, "UC-a", "Kanal A")
+    _insert_account(engine, 50, "UC-rusak", status="needs_reauth")
+    _connect_youtube(api, monkeypatch, "UC-c", "Kanal C")
+    _connect_youtube(api, monkeypatch, "UC-d", "Kanal D")
+    api.delete(f"/api/v1/upload-accounts/{_youtube(api)['Kanal A']['id']}")
+    assert [n for n, a in _youtube(api).items() if a["is_default"]] == ["Kanal C"]
+
+
+def test_two_pages_of_one_login_live_side_by_side(api, engine, creds, memory_keyring):
+    for page in ("111", "222"):
+        _callback(api, "facebook", code="fake-code", state=_start(api, "facebook"))
+        assert api.post("/api/v1/oauth/facebook/targets", json={"target_id": page}).status_code == 201
+    assert [r[2:] for r in _rows(engine)] == [("111", "Halaman Palsu A", "connected"),
+                                              ("222", "Halaman Palsu B", "connected")]
+    assert tokens.load_tokens("klipin/facebook/111")["page_token"] == "pt-111"
+    assert tokens.load_tokens("klipin/facebook/222")["page_token"] == "pt-222"
+
+
+@pytest.mark.parametrize(("platform", "toks", "revoked"), [
+    # Meta & Google memberi izin per pengguna: mencabutnya ikut mematikan akun lain.
+    ("facebook", [{"user_id": "u1"}, {"user_id": "u1"}], [2]),
+    ("facebook", [{"user_id": "u1"}, {"user_id": "u2"}], [1, 2]),
+    ("youtube", [{"refresh_token": "a"}, {"refresh_token": "b"}], [2]),
+    ("tiktok", [{"open_id": "a"}, {"open_id": "b"}], [1, 2]),
+])
+def test_platform_grant_kept_while_another_account_needs_it(
+        api, engine, creds, monkeypatch, memory_keyring, platform, toks, revoked):
+    calls = []
+    monkeypatch.setattr(FakePublisher, "revoke", lambda self, store: calls.append(store.load()["n"]))
+    for n, token in enumerate(toks, 1):
+        with engine.begin() as conn:
+            conn.execute(text(
+                "INSERT INTO upload_accounts (id, platform, external_account_id, target_id, display_name, "
+                "keyring_ref, scopes) VALUES (:n, :p, :ext, :ext, 'A', :ref, 's')"),
+                {"n": n, "p": platform, "ext": f"e{n}", "ref": f"klipin/{platform}/e{n}"})
+        tokens.save_tokens(f"klipin/{platform}/e{n}", {**token, "n": n})
+    for n in (1, 2):
+        assert api.delete(f"/api/v1/upload-accounts/{n}").status_code == 200
+    assert calls == revoked
+    assert _rows(engine) == []
 
 
 def test_reconnect_after_needs_reauth(api, engine, creds, memory_keyring):
     _insert_account(engine, 6, "fake-yt-channel", status="needs_reauth")
-    assert _accounts(api)["youtube"]["account"]["account_status"] == "needs_reauth"
+    assert _accounts(api)["youtube"]["accounts"][0]["account_status"] == "needs_reauth"
     state = _start(api, "youtube")
     _callback(api, "youtube", code="fake-code", state=state)
     assert _rows(engine) == [("youtube", "fake-yt-channel", None, "Kanal Palsu", "connected")]
@@ -198,7 +266,7 @@ def test_disconnect_keeps_account_with_upload_history(api, engine, creds, memory
     assert res.status_code == 200 and res.json() == {"disconnected": True}
     assert _rows(engine) == [("youtube", "UC-riwayat", None, "Kanal Lama", "disconnected")]
     assert tokens.load_tokens("klipin/youtube/UC-riwayat") is None
-    assert _accounts(api)["youtube"]["account"] is None
+    assert _accounts(api)["youtube"]["accounts"] == []
 
 
 def test_disconnect_without_history_deletes_row(api, engine, creds, memory_keyring):

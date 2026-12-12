@@ -31,6 +31,11 @@ def list_upload_accounts(db: DbSession) -> dict:
     return oauth.list_accounts(db, get_config())
 
 
+@router.post("/upload-accounts/{account_id}/default")
+def set_default_upload_account(account_id: int, db: DbSession) -> dict:
+    return oauth.set_default(db, account_id)
+
+
 @router.delete("/upload-accounts/{account_id}")
 def disconnect_upload_account(account_id: int, db: DbSession) -> dict:
     return oauth.disconnect(db, get_config(), account_id)

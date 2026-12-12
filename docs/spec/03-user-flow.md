@@ -1,5 +1,5 @@
 # User Flow & State: Klipin
-> Versi 1.4 · 2026-11-27 · Status: Draf · Dokumen terkait: 01-prd.md, 02-requirements.md
+> Versi 1.5 · 2026-12-12 · Status: Draf · Dokumen terkait: 01-prd.md, 02-requirements.md
 
 ## 1. Peta Alur per Peran
 | Peran | Alur yang dijalankan |
@@ -150,7 +150,8 @@ flowchart TD
 6. Langkah khusus platform:
    - Facebook: Pengguna memilih satu Halaman.
    - Instagram: sistem mencari akun Instagram Professional yang terhubung. Jika tidak ada, tampil pesan "Tidak ada akun Instagram Professional yang terhubung ke akun ini."
-7. P-07 menampilkan "Terhubung: {nama akun}".
+7. P-07 menampilkan nama akun dengan status "Terhubung".
+8. Opsional: "Tambah akun" mengulang langkah 3 sampai 7 untuk akun lain di platform yang sama, dan "Jadikan bawaan" memilih akun yang dipakai bila Pengguna tidak memilih di dialog unggah (K-96 di 02-requirements.md).
 8. Jika Pengguna menolak di layar penyedia → kembali ke P-07 dengan pesan "Koneksi dibatalkan."
 
 ```mermaid
@@ -315,6 +316,7 @@ Keputusan yang diambil saat implementasi karena spesifikasi belum merinci; nomor
 ## Riwayat Perubahan
 | Versi | Tanggal | Perubahan |
 |---|---|---|
+| 1.5 | 2026-12-12 | UF-05: beberapa akun per platform, Tambah akun dan Jadikan bawaan (keputusan #96, K-96) |
 | 1.4 | 2026-11-27 | BR-004 dilonggarkan: hasil Klip 15 detik–3 menit, bahan ≤ 10 menit (keputusan #71) |
 | 1.3 | 2026-11-21 | Keputusan implementasi disetujui pemilik (K-2): pembatalan Job pipeline membuat Stream Sumber `failed` |
 | 1.0 | 2026-11-20 | Draf awal |

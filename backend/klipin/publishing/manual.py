@@ -6,12 +6,12 @@ from typing import Any
 from urllib.parse import urlparse
 
 from sqlalchemy import func, select
-from sqlalchemy.orm import Session
+from sqlalchemy.orm import Session, object_session
 
 from klipin import app_settings
 from klipin.api.errors import ApiError
 from klipin.config import Config, get_config
-from klipin.db.models import Channel, Clip, Job, SourceStream, Upload, utcnow
+from klipin.db.models import Channel, Clip, Job, SourceStream, Upload, UploadAccount, utcnow
 from klipin.publishing import oauth, registry
 
 PLATFORMS = ("youtube", "tiktok", "instagram", "facebook")
@@ -72,20 +72,19 @@ def _file_bytes(clip: Clip) -> int | None:
     return None
 
 
-def platform_auto_status(session: Session, cfg: Config, platform: str,
-                         clip: Clip) -> tuple[list[str], dict[str, Any] | None]:
+def platform_auto_status(cfg: Config, platform: str, clip: Clip,
+                         account: UploadAccount | None) -> tuple[list[str], dict[str, Any] | None]:
     """BR-013: alasan mode `auto` tidak bisa dipilih (kosong = tersedia) dan batas platform.
 
     Keduanya dari satu panggilan karena batas bisa lewat jaringan (TikTok).
     """
     if not registry.is_platform_configured(cfg, platform):
         return ["PLATFORM_NOT_CONFIGURED"], None
-    account = oauth.active_account(session, platform)
-    if account is None:
+    if account is None or account.account_status == "disconnected":
         return ["ACCOUNT_NOT_CONNECTED"], None
     if account.account_status == "needs_reauth":
         return ["ACCOUNT_NEEDS_REAUTH"], None
-    limits = oauth.platform_limits(cfg, platform, account)
+    limits = oauth.platform_limits(cfg, account)
     blockers: list[str] = []
     if limits:
         if output_duration_ms(clip) > limits["max_duration_s"] * 1000:
@@ -107,6 +106,25 @@ def _auto_blocker_message(platform: str, blockers: list[str]) -> str:
     if "FILE_TOO_LARGE" in blockers:
         return f"Ukuran file melebihi batas {label}."
     return f"Unggah otomatis ke {label} belum tersedia."
+
+
+def _auto_info(cfg: Config, platform: str, clip: Clip, account: UploadAccount | None) -> dict[str, Any]:
+    """Kesiapan mode `auto`, visibilitas, dan batas untuk satu akun (atau platform tanpa akun)."""
+    blockers, lim = platform_auto_status(cfg, platform, clip, account)
+    limits: dict[str, int] = {"caption_max": CAPTION_MAX_CHARS[platform]}
+    if platform == "youtube":
+        limits["title_max"] = TITLE_MAX_CHARS
+    if lim:
+        limits.update(max_duration_s=lim["max_duration_s"], max_bytes=lim["max_bytes"],
+                      caption_max=min(limits["caption_max"], lim["caption_max"]))
+    return {
+        "auto_available": not blockers,
+        "auto_blockers": blockers,
+        "visibility_options": lim["visibility_options"] if lim else [],
+        "forced_private": bool(lim and lim["forced_private_reason"]),
+        "forced_private_reason": lim["forced_private_reason"] if lim else None,
+        "limits": limits,
+    }
 
 
 def _render_template(template: str, channel_name: str | None) -> str:
@@ -186,11 +204,14 @@ def _upload_dict(
     channel_name: str | None,
     job: Job | None = None,
 ) -> dict[str, Any]:
+    session = object_session(upload)
+    account = session.get(UploadAccount, upload.upload_account_id) if session and upload.upload_account_id else None
     data: dict[str, Any] = {
         "id": upload.id,
         "clip_id": upload.clip_id,
         "platform": upload.platform,
         "mode": upload.mode,
+        "account_name": account.display_name if account else None,
         "status": upload.status,
         "title": upload.title,
         "caption": upload.caption,
@@ -279,7 +300,14 @@ def get_upload_dialog(session: Session, clip_id: int) -> dict[str, Any]:
 
     platforms_info: list[dict[str, Any]] = []
     for platform in PLATFORMS:
-        blockers, lim = platform_auto_status(session, cfg, platform, clip)
+        accounts = [
+            {"id": a.id, "display_name": a.display_name, "is_default": bool(a.is_default),
+             **_auto_info(cfg, platform, clip, a)}
+            for a in oauth.active_accounts(session, platform)
+        ]
+        # Tanpa pilihan, platform mengikuti akun bawaan (paling depan).
+        info = ({k: v for k, v in accounts[0].items() if k not in ("id", "display_name", "is_default")}
+                if accounts else _auto_info(cfg, platform, clip, None))
         existing = by_platform.get(platform)
         existing_data = (
             _upload_dict(
@@ -292,12 +320,6 @@ def get_upload_dialog(session: Session, clip_id: int) -> dict[str, Any]:
             if existing is not None
             else None
         )
-        limits: dict[str, int] = {"caption_max": CAPTION_MAX_CHARS[platform]}
-        if platform == "youtube":
-            limits["title_max"] = TITLE_MAX_CHARS
-        if lim:
-            limits.update(max_duration_s=lim["max_duration_s"], max_bytes=lim["max_bytes"],
-                          caption_max=min(limits["caption_max"], lim["caption_max"]))
         platforms_info.append(
             {
                 "platform": platform,
@@ -307,12 +329,8 @@ def get_upload_dialog(session: Session, clip_id: int) -> dict[str, Any]:
                                  channel_name=channel_name, job=jobs.get(failed[platform].id))
                     if platform in failed else None
                 ),
-                "auto_available": len(blockers) == 0,
-                "auto_blockers": blockers,
-                "visibility_options": lim["visibility_options"] if lim else [],
-                "forced_private": bool(lim and lim["forced_private_reason"]),
-                "forced_private_reason": lim["forced_private_reason"] if lim else None,
-                "limits": limits,
+                "accounts": accounts,
+                **info,
             }
         )
 
@@ -397,6 +415,7 @@ def _validate_items(
                 "caption": caption_str,
                 "hashtags": tags,
                 "visibility": raw.get("visibility") if mode == "auto" else None,
+                "account_id": raw.get("upload_account_id") if mode == "auto" else None,
             }
         )
 
@@ -484,12 +503,17 @@ def create_uploads(session: Session, clip_id: int, raw_items: list[dict[str, Any
 
 def _prepare_auto(session: Session, cfg: Config, clip: Clip, item: dict[str, Any],
                   fields: dict[str, str], path: str) -> None:
-    """BR-013 + visibilitas: isi `account_id` & `visibility`, atau tolak."""
+    """BR-013 + visibilitas: isi `account_id` (kosong = akun bawaan) & `visibility`, atau tolak."""
     platform = item["platform"]
-    blockers, limits = platform_auto_status(session, cfg, platform, clip)
+    accounts = oauth.active_accounts(session, platform)
+    chosen = item.get("account_id")
+    account = next((a for a in accounts if chosen in (None, a.id)), None)
+    if account is None and chosen is not None:
+        fields[f"{path}.upload_account_id"] = f"Akun {PLATFORM_NAMES[platform]} ini tidak terhubung."
+        return
+    blockers, limits = platform_auto_status(cfg, platform, clip, account)
     if blockers:
         raise ApiError(409, "AUTO_NOT_AVAILABLE", _auto_blocker_message(platform, blockers))
-    account = oauth.active_account(session, platform)
     assert account is not None  # dijamin blockers kosong
     options = (limits or {}).get("visibility_options") or []
     visibility = item["visibility"]
@@ -537,9 +561,14 @@ def _new_upload_response(session: Session, clip: Clip, upload: Upload,
 
 
 def retry_upload(session: Session, upload_id: int) -> dict[str, Any]:
-    """Unggahan `auto` baru + Job `upload` dengan teks yang sama; yang lama tetap `failed`."""
+    """Unggahan `auto` baru ke akun yang sama dengan teks yang sama; yang lama tetap `failed`."""
     old, clip = _failed_auto_upload(session, upload_id)
-    item: dict[str, Any] = {"platform": old.platform, "visibility": old.visibility}
+    account = session.get(UploadAccount, old.upload_account_id)
+    if account is not None and account.account_status == "disconnected":
+        raise ApiError(409, "AUTO_NOT_AVAILABLE",
+                       f"Akun {account.display_name} sudah diputus. Hubungkan lagi, atau pilih akun lain.")
+    item: dict[str, Any] = {"platform": old.platform, "visibility": old.visibility,
+                            "account_id": old.upload_account_id}
     fields: dict[str, str] = {}
     _prepare_auto(session, get_config(), clip, item, fields, "visibility")
     if fields:  # visibilitas lama tidak diizinkan lagi: pakai opsi yang berlaku sekarang
@@ -549,8 +578,8 @@ def retry_upload(session: Session, upload_id: int) -> dict[str, Any]:
                     title=old.title, caption=old.caption, hashtags=list(old.hashtags or []),
                     visibility=item["visibility"], upload_account_id=item["account_id"])
     # Unggahan lama mungkin sudah diterima platform: adapter menanyakan sesinya sebelum memposting.
-    # Klip yang dirender ulang atau akun lain berarti video lain, jadi mulai dari awal.
-    if old.upload_account_id == upload.upload_account_id and (clip.rendered_at or "") <= old.created_at:
+    # Klip yang dirender ulang berarti video lain, jadi mulai dari awal.
+    if (clip.rendered_at or "") <= old.created_at:
         upload.platform_publish_id = old.platform_publish_id
         upload.resumable_session_url = old.resumable_session_url
     old.resumable_session_url = None

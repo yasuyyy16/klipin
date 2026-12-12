@@ -80,7 +80,8 @@ export function useServerEvents() {
             qc.invalidateQueries({ queryKey: ["markers"] });
           }
           if (name === "upload.updated") {
-            qc.invalidateQueries({ queryKey: ["clips", "upload-dialog"] });
+            // dialog unggah dan label status Unggahan di daftar Klip
+            qc.invalidateQueries({ queryKey: ["clips"] });
             qc.invalidateQueries({ queryKey: ["upload-accounts"] });
           }
         });

@@ -2,7 +2,8 @@ import { expect, test, type Page } from "@playwright/test";
 
 /**
  * UF-05 Hubungkan Akun Unggah (OAuth palsu) dan UF-04 cabang otomatis (FR-019, FR-020)
- * dengan FakePublisher: terposting private, gagal lalu "Unggah manual saja", putuskan akun.
+ * dengan FakePublisher: beberapa akun per platform, pilih akun saat mengunggah, gagal lalu
+ * "Unggah manual saja", putuskan akun.
  */
 
 async function renderedClip(page: Page, videoId: string, title: string) {
@@ -34,14 +35,24 @@ test("UF-05 hubungkan akun, UF-04 unggah otomatis, gagal lalu manual, putuskan",
   await expect(ytRow.getByText("Belum terhubung")).toBeVisible();
   await ytRow.getByRole("button", { name: "Hubungkan YouTube" }).click();
   await expect(page.getByText("Akun YouTube terhubung.")).toBeVisible();
-  await expect(ytRow.getByText("Kanal Palsu")).toBeVisible();
+  await expect(ytRow.getByText("Kanal Palsu", { exact: true })).toBeVisible();
 
   const fbRow = accounts.getByRole("listitem").filter({ hasText: "Facebook" });
   await fbRow.getByRole("button", { name: "Hubungkan Facebook" }).click();
   await expect(page.getByRole("heading", { name: "Pilih Halaman Facebook tujuan" })).toBeVisible();
   await page.getByRole("radio", { name: "Halaman Palsu B" }).check();
   await page.getByRole("button", { name: "Simpan pilihan" }).click();
-  await expect(fbRow.getByText("Halaman Palsu B")).toBeVisible();
+  await expect(fbRow.getByText("Halaman Palsu B", { exact: true })).toBeVisible();
+
+  // ── Halaman kedua dari login yang sama ikut terhubung; yang pertama tetap bawaan ──
+  await fbRow.getByRole("button", { name: "Tambah akun Facebook" }).click();
+  await page.getByRole("radio", { name: "Halaman Palsu A" }).check();
+  await page.getByRole("button", { name: "Simpan pilihan" }).click();
+  const fbAccounts = page.getByRole("list", { name: "Akun Facebook" }).getByRole("listitem");
+  await expect(fbAccounts).toHaveCount(2);
+  await expect(fbAccounts.filter({ hasText: "Halaman Palsu B" }).getByText("Bawaan", { exact: true })).toBeVisible();
+  await page.getByRole("button", { name: "Jadikan Halaman Palsu A bawaan" }).click();
+  await expect(fbAccounts.filter({ hasText: "Halaman Palsu A" }).getByText("Bawaan", { exact: true })).toBeVisible();
 
   // ── UF-04 otomatis ──
   await renderedClip(page, "e2eAutoUp01", "Momen Unggah Otomatis");
@@ -57,6 +68,10 @@ test("UF-05 hubungkan akun, UF-04 unggah otomatis, gagal lalu manual, putuskan",
 
   await dialog.getByRole("checkbox", { name: "Facebook" }).check();
   await dialog.getByRole("group", { name: "Mode unggah Facebook" }).getByRole("button", { name: "Otomatis" }).click();
+  const fbAccount = dialog.getByLabel("Akun Facebook");
+  await expect(fbAccount.locator("option:checked")).toHaveText("Halaman Palsu A (bawaan)");
+  await fbAccount.selectOption({ label: "Halaman Palsu B" });
+  await expect(dialog.getByText("Akun: Kanal Palsu")).toBeVisible();
   await expect(dialog.getByText("Menyiapkan caption…")).toHaveCount(0);
   const fbCaption = dialog.getByLabel("Caption", { exact: true });
   await fbCaption.fill("Caption Facebook [fake-gagal]");
@@ -71,15 +86,18 @@ test("UF-05 hubungkan akun, UF-04 unggah otomatis, gagal lalu manual, putuskan",
 
   await expect(dialog.getByText("Unggah otomatis ke Facebook gagal")).toBeVisible({ timeout: 30_000 });
   await expect(dialog.getByText("Unggahan ditolak platform (palsu).")).toBeVisible();
+  await expect(dialog.getByText("Akun: Halaman Palsu B")).toBeVisible();
   await dialog.getByRole("button", { name: "Unggah manual saja" }).click();
   await expect(dialog.getByText(/Paket siap\. Unduh video, salin caption, lalu posting di Facebook/)).toBeVisible();
 
   await dialog.getByRole("button", { name: "Tutup", exact: true }).click();
   await expect(dialog).not.toBeVisible();
+  // Label di daftar Klip mengikuti tanpa memuat ulang halaman.
+  await expect(page.getByText("YT: Terposting")).toBeVisible();
 
   // ── Putuskan YouTube ──
   await page.goto("/#/settings?tab=accounts");
-  await ytRow.getByRole("button", { name: "Putuskan" }).click();
+  await ytRow.getByRole("button", { name: "Putuskan Kanal Palsu" }).click();
   await page.getByRole("button", { name: "Putuskan akun" }).click();
   await expect(ytRow.getByText("Belum terhubung")).toBeVisible();
 

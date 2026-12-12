@@ -1,5 +1,5 @@
 # Product Requirements Document: Klipin
-> Versi 1.11 · 2026-12-12 · Status: Draf · Dokumen terkait: semua
+> Versi 1.12 · 2026-12-12 · Status: Draf · Dokumen terkait: semua
 
 ## 1. Ringkasan
 Klipin adalah aplikasi web lokal (berjalan di komputer sendiri, dibuka lewat browser di `localhost`) yang mengubah rekaman livestream YouTube dan Kick menjadi klip vertikal 9:16 siap upload. Klipin mengunduh VOD atau merekam live yang sedang berjalan. Setelah itu, Klipin mentranskripsi audio, mendeteksi posisi kamera/wajah untuk menyusun layout sesuai jenis stream (gaming, podcast, IRL, dll.), dan meranking momen yang berpotensi jadi klip berdasarkan gabungan sinyal audio, chat, dan analisis AI atas transkrip. Klip yang disetujui diberi subtitle otomatis (Indonesia/Inggris) dan dirender menjadi MP4 + .srt. Untuk tiap Klip, Pengguna memilih Mode Unggah: **manual** (Paket Unggah berisi file + caption siap salin) atau **otomatis** lewat API YouTube, TikTok, Instagram, dan Facebook. Pengguna MVP adalah satu orang: pemilik aplikasi yang membuat klip untuk dirinya sendiri.
@@ -46,7 +46,7 @@ Klipin adalah aplikasi web lokal (berjalan di komputer sendiri, dibuka lewat bro
 ### 5.2 Tidak termasuk (di luar lingkup / nanti)
 - Unggah otomatis (F-11, F-12): kerangka `Publisher`, OAuth per platform, dan adapter YouTube/TikTok/Instagram/Facebook dikerjakan di fase v1.1 (10-roadmap.md); prioritas Could.
 - Unggah otomatis yang sudah lolos review/audit platform: Klipin tidak menjamin unggahan otomatis bisa publik. Kemungkinan dibatasi (mis. terkunci private) sampai aplikasi/project milik Pengguna lolos audit masing-masing platform.
-- Penjadwalan posting (posting di jam tertentu) dan posting ke banyak akun per platform.
+- Penjadwalan posting (posting di jam tertentu) dan posting Klip yang sama ke banyak akun di satu platform. Menghubungkan beberapa akun per platform didukung (K-96).
 - Analisis otomatis bertahap selama live berlangsung (Could; lihat F-07).
 - Platform selain YouTube dan Kick (Twitch, TikTok Live) sebagai sumber.
 - Multi-pengguna, login, atau versi online/SaaS.
@@ -161,12 +161,13 @@ Sumber kebenaran untuk nama entitas, peran, dan status. Semua dokumen lain WAJIB
 - [TANYA] Apakah chat replay Kick bisa diambil secara andal? Perlu uji teknis.
 - [ASUMSI] Facebook yang dimaksud adalah Reels di **Halaman (Page)** Facebook milik Pengguna; API resmi Meta umumnya untuk Halaman, bukan profil pribadi. Perlu dikonfirmasi di 07-integrasi.md.
 - [ASUMSI] Instagram yang dimaksud adalah akun Professional (Business/Creator) yang bisa dihubungkan ke API Meta.
-- [ASUMSI] Satu Akun Unggah per Platform Tujuan sudah cukup.
+- Asumsi "satu Akun Unggah per Platform Tujuan sudah cukup" dicabut 2026-12-12: pemilik memegang beberapa akun (K-96 di 02-requirements.md).
 - [TANYA] Urutan prioritas integrasi otomatis antar platform? Default di 10-roadmap.md: TikTok → Instagram → Facebook → YouTube. (Pengguna)
 
 ## Riwayat Perubahan
 | Versi | Tanggal | Perubahan |
 |---|---|---|
+| 1.12 | 2026-12-12 | Beberapa Akun Unggah per Platform Tujuan; yang tetap di luar lingkup hanya mengunggah Klip yang sama ke banyak akun di satu platform (keputusan #96, K-96) |
 | 1.11 | 2026-12-12 | YouTube tidak lagi mengunci video project yang belum diaudit ke private sejak 2026-11-02 (keputusan #95) |
 | 1.10 | 2026-12-12 | Platform hanya Windows 10/11 (keputusan #89) |
 | 1.9 | 2026-12-11 | Tambah F-21 Klip 16:9; "Klip horizontal 16:9" keluar dari daftar di luar lingkup (keputusan #87) |

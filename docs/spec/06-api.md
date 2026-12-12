@@ -1,5 +1,5 @@
 # Spesifikasi API: Klipin
-> Versi 1.18 · 2026-12-12 · Status: Draf · Dokumen terkait: 02-requirements.md, 03-user-flow.md, 04-arsitektur.md, 05-database.md, 07-integrasi.md
+> Versi 1.19 · 2026-12-12 · Status: Draf · Dokumen terkait: 02-requirements.md, 03-user-flow.md, 04-arsitektur.md, 05-database.md, 07-integrasi.md
 
 API ini hanya dipakai oleh Web UI Klipin sendiri (React SPA) di komputer yang sama. API tidak dirancang untuk publik.
 
@@ -103,6 +103,7 @@ Semua dipakai peran **Pengguna**.
 | GET | `/oauth/{platform}/start` | Mulai OAuth platform (mengembalikan `authorize_url`) | FR-019 |
 | GET | `/oauth/callback/{platform}` (root, di luar `/api/v1`) | Callback OAuth platform | FR-019 |
 | GET/POST | `/oauth/{platform}/targets` | Pilih Halaman Facebook / akun Instagram Professional | FR-019 |
+| POST | `/upload-accounts/{id}/default` | Jadikan akun bawaan platform | FR-019 |
 | DELETE | `/upload-accounts/{id}` | Putuskan Akun Unggah | FR-019 |
 | GET | `/clips/{id}/upload-dialog` | Data dialog unggah (kesiapan per platform + draf caption) | FR-020, FR-025, FR-027 |
 | POST | `/clips/{id}/captions` | Buat/ulang draf caption per platform | FR-027 |
@@ -412,13 +413,14 @@ Untuk `language = id` (`mode = sentence`), `words` kosong dan setiap baris punya
 - **Response 200:**
 ```json
 { "platforms": [
-  { "platform": "youtube",   "configured": true,  "account": { "id": 1, "display_name": "NamaKanal", "account_status": "connected", "token_expires_at": null },
-    "limits": { "max_duration_s": 180, "caption_max": 5000, "title_max": 100, "visibility_options": ["private", "unlisted", "public"], "forced_private_reason": null } },
-  { "platform": "tiktok",    "configured": true,  "account": null, "limits": null },
-  { "platform": "instagram", "configured": false, "account": null, "limits": null, "setup_hint": "Isi META_APP_ID & META_APP_SECRET (lihat panduan)" },
-  { "platform": "facebook",  "configured": false, "account": null, "limits": null, "setup_hint": "Isi META_APP_ID & META_APP_SECRET (lihat panduan)" } ] }
+  { "platform": "youtube",   "configured": true,  "accounts": [
+    { "id": 1, "display_name": "NamaKanal", "account_status": "connected", "is_default": true, "token_expires_at": null,
+      "limits": { "max_duration_s": 180, "caption_max": 5000, "title_max": 100, "visibility_options": ["private", "unlisted", "public"], "forced_private_reason": null } } ] },
+  { "platform": "tiktok",    "configured": true,  "accounts": [] },
+  { "platform": "instagram", "configured": false, "accounts": [], "setup_hint": "Isi META_APP_ID & META_APP_SECRET (lihat panduan)" },
+  { "platform": "facebook",  "configured": false, "accounts": [], "setup_hint": "Isi META_APP_ID & META_APP_SECRET (lihat panduan)" } ] }
 ```
-`limits` berasal dari `Publisher.limits()` (07-integrasi.md); untuk TikTok, nilai `visibility_options` & `max_duration_s` diambil dari API info kreator dan di-cache 1 jam.
+`accounts` memuat akun `connected` dan `needs_reauth`, akun bawaan paling depan (K-96). `limits` per akun (`null` bila `needs_reauth`) berasal dari `Publisher.limits()` (07-integrasi.md); untuk TikTok, nilai `visibility_options` & `max_duration_s` diambil dari API info kreator dan di-cache 1 jam.
 
 ### `GET /api/v1/oauth/{platform}/start`
 - **FR:** FR-019 · `platform` ∈ `youtube`, `tiktok`, `instagram`, `facebook`. Membuat `state` acak (+ PKCE `code_verifier` bila platform mendukung), disimpan di memori server 10 menit bersama `platform`, lalu **Response 200** `{ "authorize_url": "https://…" }` (URL layar persetujuan penyedia, dibuka UI; K-91) dengan redirect URI `{KLIPIN_OAUTH_REDIRECT_BASE}/oauth/callback/{platform}` (default `http://localhost:8765/oauth/callback/{platform}`). Scope sesuai 07-integrasi.md.
@@ -438,8 +440,11 @@ Untuk `language = id` (`mode = sentence`), `words` kosong dan setiap baris punya
 - **POST Request:** `{ "target_id": "1029384756" }` → upsert `upload_accounts` (`target_id`, `display_name` = nama Halaman/akun) · **Response 201:** objek Akun Unggah.
 - **Error:** 409 `INVALID_STATE` (token sementara kedaluwarsa, ulangi Hubungkan); 400 (`target_id` tidak ada di daftar).
 
+### `POST /api/v1/upload-accounts/{id}/default`
+- **FR:** FR-019 · Menjadikan akun ini bawaan platformnya. · **Response 200:** objek Akun Unggah · **Error:** 404; 409 `INVALID_STATE` (akun `disconnected`).
+
 ### `DELETE /api/v1/upload-accounts/{id}`
-- Mencabut token di platform bila tersedia endpoint pencabutan, menghapus entri keyring, lalu `account_status = disconnected` (record dipertahankan jika punya riwayat Unggahan; selain itu dihapus). · **Response 200:** `{ "disconnected": true }`
+- Mencabut izin di platform bila tersedia endpoint pencabutan dan tidak ada akun lain yang memakai izin yang sama (K-96), menghapus entri keyring, lalu `account_status = disconnected` (record dipertahankan jika punya riwayat Unggahan; selain itu dihapus). · **Response 200:** `{ "disconnected": true }`
 
 ### `GET /api/v1/clips/{id}/upload-dialog`
 - **FR:** FR-020, FR-025, FR-027 · Data untuk membuka dialog unggah dalam satu panggilan. `clip.duration_ms` = durasi file hasil dari `render_manifest.output.duration_ms` (termasuk intro/outro); bila belum ada Manifest Render, `end_ms - start_ms - cut_ms` (K-79).
@@ -456,7 +461,7 @@ Untuk `language = id` (`mode = sentence`), `words` kosong dan setiap baris punya
   "default_mode": "manual"
 }
 ```
-`auto_blockers` ∈ `ACCOUNT_NOT_CONNECTED`, `ACCOUNT_NEEDS_REAUTH`, `PLATFORM_NOT_CONFIGURED`, `DURATION_EXCEEDS_LIMIT`, `FILE_TOO_LARGE` (BR-013). Platform dengan `existing_upload` aktif/berhasil tidak bisa dipilih (BR-009).
+`auto_blockers` ∈ `ACCOUNT_NOT_CONNECTED`, `ACCOUNT_NEEDS_REAUTH`, `PLATFORM_NOT_CONFIGURED`, `DURATION_EXCEEDS_LIMIT`, `FILE_TOO_LARGE` (BR-013). Platform dengan `existing_upload` aktif/berhasil tidak bisa dipilih (BR-009). Tiap platform juga memuat `accounts[]`: `id`, `display_name`, `is_default`, dan `auto_available`, `auto_blockers`, `visibility_options`, `forced_private`, `forced_private_reason`, `limits` milik akun itu; field yang sama di tingkat platform mengikuti akun bawaan (K-96).
 - **Error:** 409 `INVALID_STATE` (Klip bukan `rendered`, pesan "Render klip dulu.").
 
 ### `POST /api/v1/clips/{id}/captions` · `PATCH /api/v1/clips/{id}/captions`
@@ -482,8 +487,8 @@ Untuk `language = id` (`mode = sentence`), `words` kosong dan setiap baris punya
                  "output_folder": "C:\\Users\\nama\\Klipin\\output" } },
   { "id": 11, "platform": "youtube", "mode": "auto", "status": "pending", "job": { "id": 320, "job_type": "upload", "is_heavy": false } } ] }
 ```
-`upload_page_url` = halaman upload resmi platform (daftar di 07-integrasi.md), dibuka UI di tab baru.
-- **Error:** 400 `VALIDATION_ERROR` (judul YouTube 1–100, caption melebihi batas platform, hashtag tidak valid, `visibility` di luar `visibility_options`; `fields` memakai path `items[1].title`); 409 `INVALID_STATE` (Klip bukan `rendered`), `DUPLICATE_UPLOAD` ("Klip ini sudah/sedang diunggah ke {Platform}."), `AUTO_NOT_AVAILABLE` (mode `auto` dengan `auto_blockers`, BR-013).
+`upload_page_url` = halaman upload resmi platform (daftar di 07-integrasi.md), dibuka UI di tab baru. Item `auto` boleh memuat `upload_account_id`; kosong berarti akun bawaan (K-96). Objek Unggahan memuat `account_name` (`null` untuk manual).
+- **Error:** 400 `VALIDATION_ERROR` (judul YouTube 1–100, caption melebihi batas platform, hashtag tidak valid, `visibility` di luar `visibility_options`, `upload_account_id` tidak terhubung di platform itu; `fields` memakai path `items[1].title`); 409 `INVALID_STATE` (Klip bukan `rendered`), `DUPLICATE_UPLOAD` ("Klip ini sudah/sedang diunggah ke {Platform}."), `AUTO_NOT_AVAILABLE` (mode `auto` dengan `auto_blockers`, BR-013).
 
 ### `GET /api/v1/clips/{id}/uploads`
 - Riwayat Unggahan Klip (semua platform & mode), termasuk `package` untuk Unggahan manual `pending`.
@@ -501,7 +506,7 @@ Untuk `language = id` (`mode = sentence`), `words` kosong dan setiap baris punya
 ### `POST /api/v1/uploads/{id}/retry` · `POST /api/v1/uploads/{id}/switch-manual`
 - **FR:** FR-020 · Hanya Unggahan `auto` berstatus `failed`.
 - `retry` → Unggahan baru `auto` (`pending`) + Job `upload`, menyalin teks; `switch-manual` → Unggahan baru `manual` (`pending`) + `package`. Unggahan lama tetap di riwayat sebagai `failed`.
-- **Response 201:** objek Unggahan baru · **Error:** 409 `INVALID_STATE`, `AUTO_NOT_AVAILABLE` (retry saat akun bermasalah).
+- **Response 201:** objek Unggahan baru · **Error:** 409 `INVALID_STATE`, `AUTO_NOT_AVAILABLE` (retry saat akun semula bermasalah atau sudah diputus; retry tidak pindah akun, K-96).
 
 ### `GET /api/v1/events?t={token}`: Server-Sent Events
 - **FR:** FR-023 · `Content-Type: text/event-stream`; heartbeat komentar `: ping` setiap 15 detik. Klien menyambung ulang otomatis (EventSource) dan memuat ulang data via REST saat tersambung kembali.
@@ -579,6 +584,7 @@ Keputusan yang diambil saat implementasi karena spesifikasi belum merinci; nomor
 - **K-91** (disetujui pemilik 2026-12-12) `GET /oauth/{platform}/start` mengembalikan JSON `{authorize_url}`, bukan 302, karena navigasi browser tidak membawa `X-Klipin-Token`. `POST /jobs/{id}/retry` untuk Job `upload` → 409 `INVALID_STATE` "Coba lagi dari dialog unggah Klip."; pakai `POST /uploads/{id}/retry`. `upload-dialog` per platform menambah `visibility_options`, `forced_private`, `forced_private_reason`, batas `max_duration_s`/`max_bytes`/`caption_max`, dan `failed_upload`; Unggahan `auto` memuat `job`. Rincian lengkap di 02-requirements.md K-91 _(kode: `api/routes/oauth.py`, `publishing/manual.py`, `jobs.py`)_
 - **K-92** (disetujui pemilik 2026-12-12) `POST /uploads/{id}/retry` menyalin `platform_publish_id` Unggahan lama ke Unggahan baru, supaya adapter mengecek status publikasi lama sebelum memposting lagi. Rincian di 07-integrasi.md K-92 _(kode: `publishing/manual.py`)_
 - **K-95** (disetujui pemilik 2026-12-12) `POST /uploads/{id}/retry` juga memindahkan `resumable_session_url` dan hanya membawa sesi serta `platform_publish_id` lama bila Klip belum dirender ulang dan akunnya sama. `POST /clips/{id}/render` → 409 `INVALID_STATE` selama ada Unggahan `auto` `pending`/`uploading`; `render-approved` melewatinya dengan `reason: UPLOADING`. Rincian di 07-integrasi.md K-95 _(kode: `publishing/manual.py`, `clips.py`)_
+- **K-96** (disetujui pemilik 2026-12-12) Beberapa Akun Unggah per platform: `accounts[]` menggantikan `account`/`limits` di `GET /upload-accounts`, endpoint `POST /upload-accounts/{id}/default`, pilihan `upload_account_id` saat mengunggah, dan `account_name` di Unggahan. Rincian di 02-requirements.md K-96 _(kode: `api/routes/oauth.py`, `publishing/manual.py`)_
 
 ## Asumsi & Pertanyaan Terbuka
 - [ASUMSI] Pemilihan file lokal memakai penjelajah folder bawaan Klipin (`/fs/list`) karena browser tidak memberi path asli dari `<input type=file>`, dan menyalin file berukuran GB lewat HTTP tidak efisien.
@@ -590,6 +596,7 @@ Keputusan yang diambil saat implementasi karena spesifikasi belum merinci; nomor
 ## Riwayat Perubahan
 | Versi | Tanggal | Perubahan |
 |---|---|---|
+| 1.19 | 2026-12-12 | `accounts[]` di `GET /upload-accounts` dan `upload-dialog`, `POST /upload-accounts/{id}/default`, `upload_account_id` saat mengunggah, `account_name` di Unggahan (keputusan #96, K-96) |
 | 1.18 | 2026-12-12 | Visibilitas YouTube, kode error callback OAuth, render ditolak saat Klip diunggah, retry membawa sesi unggah (keputusan #95, K-95) |
 | 1.17 | 2026-12-12 | Retry Unggahan membawa `platform_publish_id` lama (keputusan #92, K-92) |
 | 1.16 | 2026-12-12 | OAuth start mengembalikan `authorize_url` (JSON), retry Job `upload` lewat dialog unggah, field baru `upload-dialog` (keputusan #91, K-91) |

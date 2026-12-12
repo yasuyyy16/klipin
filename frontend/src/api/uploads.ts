@@ -27,6 +27,7 @@ export interface UploadRecord {
   clip_id: number;
   platform: UploadPlatform;
   mode: "manual" | "auto";
+  account_name: string | null;
   status: UploadBadgeStatus;
   title: string | null;
   caption: string;
@@ -43,10 +44,8 @@ export interface UploadRecord {
   job?: UploadJobInfo | null;
 }
 
-export interface UploadPlatformInfo {
-  platform: UploadPlatform;
-  existing_upload: UploadRecord | null;
-  failed_upload: UploadRecord | null;
+/** Kesiapan mode otomatis untuk satu akun. */
+export interface AutoReadiness {
   auto_available: boolean;
   auto_blockers: string[];
   visibility_options: UploadVisibility[];
@@ -58,6 +57,20 @@ export interface UploadPlatformInfo {
     max_duration_s?: number;
     max_bytes?: number;
   };
+}
+
+export interface UploadAccountChoice extends AutoReadiness {
+  id: number;
+  display_name: string;
+  is_default: boolean;
+}
+
+/** Field `AutoReadiness` di tingkat platform mengikuti akun bawaan. */
+export interface UploadPlatformInfo extends AutoReadiness {
+  platform: UploadPlatform;
+  existing_upload: UploadRecord | null;
+  failed_upload: UploadRecord | null;
+  accounts: UploadAccountChoice[];
 }
 
 export interface CaptionDraftEntry {
@@ -90,6 +103,7 @@ export interface CreateUploadItemInput {
   caption: string;
   hashtags: string[];
   visibility?: UploadVisibility;
+  upload_account_id?: number;
 }
 
 export const UPLOAD_PLATFORMS: readonly UploadPlatform[] = [

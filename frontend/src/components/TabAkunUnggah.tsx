@@ -2,9 +2,10 @@ import { useId, useState } from "react";
 import { useQueryClient } from "@tanstack/react-query";
 import { ApiError } from "../api/client";
 import {
-  chooseOAuthTarget, disconnectUploadAccount, startOAuth, uploadAccountsKey, useOAuthTargets,
-  useUploadAccounts, type TargetPlatform, type UploadAccountPlatform,
+  chooseOAuthTarget, disconnectUploadAccount, setDefaultUploadAccount, startOAuth, uploadAccountsKey,
+  useOAuthTargets, useUploadAccounts, type TargetPlatform, type UploadAccount, type UploadAccountPlatform,
 } from "../api/uploadAccounts";
+import type { UploadPlatform } from "../api/clips";
 import { PLATFORM_FULL_LABEL } from "../api/uploads";
 import { navigate, useLocation } from "../router";
 import { Button } from "./Button";
@@ -28,90 +29,125 @@ function errorText(err: unknown, fallback: string): string {
   return err instanceof ApiError ? err.message : fallback;
 }
 
-function statusOf(row: UploadAccountPlatform): { text: string; tone: "success" | "warning" | "neutral" } {
-  if (!row.configured) return { text: "Belum dikonfigurasi", tone: "neutral" };
-  if (!row.account) return { text: "Belum terhubung", tone: "neutral" };
-  if (row.account.account_status === "needs_reauth") return { text: "Bermasalah: hubungkan ulang", tone: "warning" };
-  return { text: "Terhubung", tone: "success" };
-}
-
-function AccountRow({ row }: { row: UploadAccountPlatform }) {
-  const qc = useQueryClient();
+function useConnect(platform: UploadPlatform) {
   const toast = useToast();
-  const [busy, setBusy] = useState(false);
-  const [confirm, setConfirm] = useState(false);
-  const label = PLATFORM_FULL_LABEL[row.platform];
-  const status = statusOf(row);
-  const account = row.account;
-
+  const [connecting, setConnecting] = useState(false);
   async function connect() {
-    setBusy(true);
+    setConnecting(true);
     try {
-      const { authorize_url } = await startOAuth(row.platform);
+      const { authorize_url } = await startOAuth(platform);
       window.location.assign(authorize_url);
     } catch (err) {
-      toast(errorText(err, `Gagal memulai koneksi ${label}.`), "error");
-      setBusy(false);
+      toast(errorText(err, `Gagal memulai koneksi ${PLATFORM_FULL_LABEL[platform]}.`), "error");
+      setConnecting(false);
     }
   }
+  return { connect, connecting };
+}
 
-  async function disconnect() {
-    if (!account) return;
-    setBusy(true);
+function AccountItem({ account, single }: { account: UploadAccount; single: boolean }) {
+  const qc = useQueryClient();
+  const toast = useToast();
+  const { connect, connecting } = useConnect(account.platform);
+  const [saving, setSaving] = useState(false);
+  const [confirm, setConfirm] = useState(false);
+  const name = account.display_name;
+  const expired = account.account_status === "needs_reauth";
+  const busy = saving || connecting;
+
+  async function act(fn: () => Promise<unknown>, success: string, fallback: string) {
+    setSaving(true);
     try {
-      await disconnectUploadAccount(account.id);
-      toast(`Akun ${label} diputus.`, "info");
+      await fn();
+      toast(success, "success");
       setConfirm(false);
       await qc.invalidateQueries({ queryKey: uploadAccountsKey });
     } catch (err) {
-      toast(errorText(err, `Gagal memutus akun ${label}.`), "error");
+      toast(errorText(err, fallback), "error");
     } finally {
-      setBusy(false);
+      setSaving(false);
     }
   }
 
   return (
-    <li className="flex flex-wrap items-center justify-between gap-3 border-b border-border py-4 last:border-b-0">
+    <li className="flex flex-wrap items-center justify-between gap-3 border-t border-border py-3">
       <div className="min-w-0 flex-1 space-y-1">
-        <div className="flex flex-wrap items-center gap-2">
-          <h3 className="font-medium text-foreground">{label}</h3>
-          <Badge tone={status.tone}>{status.text}</Badge>
+        <div className="flex flex-wrap items-center gap-2 text-sm">
+          <span className="break-words text-text">{name}</span>
+          <Badge tone={expired ? "warning" : "success"}>{expired ? "Bermasalah: hubungkan ulang" : "Terhubung"}</Badge>
+          {account.is_default && !single && <Badge tone="neutral">Bawaan</Badge>}
         </div>
-        {account && account.account_status === "connected" && (
-          <p className="text-sm text-text">{account.display_name}</p>
-        )}
-        {account?.account_status === "needs_reauth" && (
+        {expired && (
           <p className="text-sm text-text">
-            Koneksi {account.display_name} kedaluwarsa atau dicabut. Hubungkan ulang supaya unggah otomatis jalan lagi.
+            Koneksi kedaluwarsa atau dicabut. Hubungkan ulang dengan akun ini supaya unggah otomatis jalan lagi.
           </p>
         )}
-        {row.setup_hint && <p className="text-sm text-muted-foreground">{row.setup_hint}</p>}
-        {row.limits?.forced_private_reason && account?.account_status === "connected" && (
+        {account.limits?.forced_private_reason && (
           <p className="text-xs text-muted-foreground">
-            Unggahan otomatis dipaksa private: {row.limits.forced_private_reason}.
+            Unggahan otomatis dipaksa private: {account.limits.forced_private_reason}.
           </p>
         )}
       </div>
       <div className="flex flex-wrap gap-2">
-        {account?.account_status !== "connected" && (
-          <Button variant="primary" disabled={busy || !row.configured} onClick={() => void connect()}>
-            {busy ? "Membuka…" : account ? "Hubungkan ulang" : `Hubungkan ${label}`}
+        {expired && (
+          <Button variant="primary" aria-label={`Hubungkan ulang ${name}`} disabled={busy} onClick={() => void connect()}>
+            {connecting ? "Membuka…" : "Hubungkan ulang"}
           </Button>
         )}
-        {account && (
-          <Button variant="danger" disabled={busy} onClick={() => setConfirm(true)}>Putuskan</Button>
+        {!account.is_default && (
+          <Button
+            aria-label={`Jadikan ${name} bawaan`}
+            disabled={busy}
+            onClick={() => void act(() => setDefaultUploadAccount(account.id), `${name} jadi akun bawaan.`, "Akun bawaan gagal diganti.")}
+          >
+            Jadikan bawaan
+          </Button>
         )}
+        <Button variant="danger" aria-label={`Putuskan ${name}`} disabled={busy} onClick={() => setConfirm(true)}>Putuskan</Button>
       </div>
       <ConfirmDialog
         open={confirm}
-        title={`Putuskan akun ${label}?`}
-        message={`Token ${label} dicabut dan dihapus dari keyring. Riwayat unggahan tetap tersimpan; platform lain tidak terpengaruh.`}
+        title={`Putuskan ${name}?`}
+        message="Token akun ini dihapus dari Klipin, jadi harus login lagi untuk memakainya. Riwayat unggahan tetap tersimpan; akun lain tidak terpengaruh."
         confirmLabel="Putuskan akun"
         danger
         busy={busy}
         onCancel={() => setConfirm(false)}
-        onConfirm={() => void disconnect()}
+        onConfirm={() => void act(() => disconnectUploadAccount(account.id), `${name} diputus.`, `Gagal memutus ${name}.`)}
       />
+    </li>
+  );
+}
+
+function PlatformRow({ row }: { row: UploadAccountPlatform }) {
+  const { connect, connecting } = useConnect(row.platform);
+  const label = PLATFORM_FULL_LABEL[row.platform];
+  const empty = row.accounts.length === 0;
+
+  return (
+    <li className="border-b border-border py-4 last:border-b-0">
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <div className="min-w-0 flex-1 space-y-1">
+          <div className="flex flex-wrap items-center gap-2">
+            <h3 className="font-medium text-foreground">{label}</h3>
+            {empty && <Badge tone="neutral">{row.configured ? "Belum terhubung" : "Belum dikonfigurasi"}</Badge>}
+          </div>
+          {row.setup_hint && <p className="break-words text-sm text-muted-foreground">{row.setup_hint}</p>}
+        </div>
+        <Button
+          variant={empty ? "primary" : "secondary"}
+          aria-label={empty ? undefined : `Tambah akun ${label}`}
+          disabled={connecting || !row.configured}
+          onClick={() => void connect()}
+        >
+          {connecting ? "Membuka…" : empty ? `Hubungkan ${label}` : "Tambah akun"}
+        </Button>
+      </div>
+      {!empty && (
+        <ul aria-label={`Akun ${label}`} className="mt-3">
+          {row.accounts.map((a) => <AccountItem key={a.id} account={a} single={row.accounts.length === 1} />)}
+        </ul>
+      )}
     </li>
   );
 }
@@ -204,6 +240,9 @@ export function TabAkunUnggah() {
         <p className="text-sm text-muted-foreground">
           Unggah otomatis memakai aplikasi developer milikmu sendiri di tiap platform. Mode manual (Paket Unggah) selalu bisa dipakai tanpa akun.
         </p>
+        <p className="text-sm text-muted-foreground">
+          Tiap platform bisa punya beberapa akun, dan akunnya dipilih saat mengunggah. Untuk menambah akun lain, login dulu ke akun itu di browser ini.
+        </p>
         {isLoading && <p role="status" className="text-sm text-muted-foreground">Memuat akun…</p>}
         {isError && (
           <div role="alert" className="flex flex-wrap items-center gap-3">
@@ -213,7 +252,7 @@ export function TabAkunUnggah() {
         )}
         {data && (
           <ul aria-label="Platform tujuan">
-            {data.platforms.map((row) => <AccountRow key={row.platform} row={row} />)}
+            {data.platforms.map((row) => <PlatformRow key={row.platform} row={row} />)}
           </ul>
         )}
       </Card>

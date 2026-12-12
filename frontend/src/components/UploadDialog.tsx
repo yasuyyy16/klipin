@@ -26,6 +26,17 @@ const VISIBILITY_LABEL: Record<UploadVisibility, string> = {
   followers: "Pengikut",
 };
 
+/** Info platform memakai kesiapan dan batas akun yang dipilih. */
+function withAccount(info: UploadPlatformInfo, accountId: number | undefined): UploadPlatformInfo & { accountId?: number } {
+  const account = info.accounts.find((a) => a.id === accountId) ?? info.accounts[0];
+  if (!account) return info;
+  const { auto_available, auto_blockers, visibility_options, forced_private, forced_private_reason, limits } = account;
+  return {
+    ...info, accountId: account.id,
+    auto_available, auto_blockers, visibility_options, forced_private, forced_private_reason, limits,
+  };
+}
+
 function blockerText(info: UploadPlatformInfo): string {
   const label = PLATFORM_FULL_LABEL[info.platform];
   const b = info.auto_blockers;
@@ -54,7 +65,7 @@ function AutoProgressCard({ upload }: { upload: UploadRecord }) {
   return (
     <div className="space-y-2 rounded-input border border-border bg-bg p-3 text-sm">
       <div className="flex flex-wrap items-center justify-between gap-2">
-        <p className="font-medium text-text">{stage}</p>
+        <p className="font-medium text-text">{stage}{upload.account_name ? ` (${upload.account_name})` : ""}</p>
         <span className="font-mono text-xs tabular-nums text-muted">{pct}%</span>
       </div>
       <div
@@ -93,6 +104,7 @@ function FailedAutoCard({ upload, onMutated }: { upload: UploadRecord; onMutated
   return (
     <div role="alert" className="space-y-2 rounded-input border border-danger/40 bg-bg p-3 text-sm">
       <p className="font-medium text-danger">Unggah otomatis ke {label} gagal</p>
+      {upload.account_name && <p className="text-xs text-muted">Akun: {upload.account_name}</p>}
       {upload.error_message && <p className="text-xs text-text">{upload.error_message}</p>}
       <div className="flex flex-wrap gap-2">
         <Button className="min-h-9 text-xs" disabled={busy} onClick={() => void act(() => retryUpload(upload.id), `Unggah ulang ke ${label} dimulai.`)}>
@@ -240,7 +252,7 @@ function PackageCard({
         )}
         <div className="flex flex-wrap items-center justify-between gap-2">
           <p className="text-xs text-muted">
-            Klip ini sudah/sedang diunggah ke {label}.
+            Klip ini sudah diunggah ke {label}{upload.account_name ? ` (${upload.account_name})` : ""}.
           </p>
           {!confirmDelete ? (
             <Button className="min-h-8 text-xs" disabled={busy} onClick={() => setConfirmDelete(true)}>
@@ -370,6 +382,7 @@ function PackageCard({
 
 function PlatformDraftRow({
   info,
+  accountId,
   checked,
   mode,
   visibility,
@@ -380,11 +393,14 @@ function PlatformDraftRow({
   onToggle,
   onModeChange,
   onVisibilityChange,
+  onAccountChange,
   onChangeDraft,
   onRegenerate,
   onCloseForSettings,
 }: {
   info: UploadPlatformInfo;
+  accountId: number | undefined;
+  onAccountChange: (accountId: number) => void;
   checked: boolean;
   mode: UploadMode;
   visibility: UploadVisibility | undefined;
@@ -407,6 +423,7 @@ function PlatformDraftRow({
   const captionId = useId();
   const tagInputId = useId();
   const visibilityId = useId();
+  const accountSelectId = useId();
 
   const titleValue = draft.title ?? "";
   const titleInvalid = platform === "youtube" && (titleValue.trim().length === 0 || titleValue.trim().length > TITLE_MAX || titleValue.includes("<") || titleValue.includes(">"));
@@ -464,6 +481,27 @@ function PlatformDraftRow({
           })}
         </div>
       </div>
+
+      {info.accounts.length === 1 && mode === "auto" && (
+        <p className="text-xs text-muted">
+          Akun: <span className="text-text">{info.accounts[0].display_name}</span>
+        </p>
+      )}
+      {info.accounts.length > 1 && (mode === "auto" || !info.auto_available) && (
+        <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs">
+          <label htmlFor={accountSelectId} className="font-medium text-text">Akun {label}</label>
+          <select
+            id={accountSelectId}
+            value={accountId}
+            onChange={(e) => onAccountChange(Number(e.target.value))}
+            className={`${inputClass} w-auto min-w-36 max-w-full py-1.5`}
+          >
+            {info.accounts.map((a) => (
+              <option key={a.id} value={a.id}>{a.display_name}{a.is_default ? " (bawaan)" : ""}</option>
+            ))}
+          </select>
+        </div>
+      )}
 
       {!info.auto_available && (
         <p className="text-xs text-muted">
@@ -658,6 +696,7 @@ function UploadDialogContent({
   const [submitting, setSubmitting] = useState(false);
   const [modes, setModes] = useState<Partial<Record<UploadPlatform, UploadMode>>>({});
   const [visibilities, setVisibilities] = useState<Partial<Record<UploadPlatform, UploadVisibility>>>({});
+  const [accountIds, setAccountIds] = useState<Partial<Record<UploadPlatform, number>>>({});
   const autoRequestedRef = useRef<Set<UploadPlatform>>(new Set());
   const saveTimersRef = useRef<Partial<Record<UploadPlatform, number>>>({});
   const mountedRef = useRef(true);
@@ -782,7 +821,8 @@ function UploadDialogContent({
     return m === "auto" && info.auto_available ? "auto" : "manual";
   };
 
-  const selectedInfos = data.platforms.filter(
+  const platforms = data.platforms.map((info) => withAccount(info, accountIds[info.platform]));
+  const selectedInfos = platforms.filter(
     (info) => info.existing_upload === null && Boolean(selected[info.platform]),
   );
 
@@ -812,6 +852,7 @@ function UploadDialogContent({
           title: info.platform === "youtube" ? (d.title ?? "").trim() : undefined,
           caption: d.caption,
           hashtags: d.hashtags,
+          ...(mode === "auto" ? { upload_account_id: info.accountId } : {}),
           ...(mode === "auto" && info.visibility_options.length > 0
             ? { visibility: visibilities[info.platform] ?? info.visibility_options[0] }
             : {}),
@@ -831,7 +872,7 @@ function UploadDialogContent({
   return (
     <div className="space-y-4">
       <div className="space-y-3">
-        {data.platforms.map((info) =>
+        {platforms.map((info) =>
           info.existing_upload ? (
             <div key={info.platform} className="space-y-2 rounded-card border border-border bg-bg p-3">
               <h3 className="font-medium text-text">{PLATFORM_FULL_LABEL[info.platform]}</h3>
@@ -852,6 +893,12 @@ function UploadDialogContent({
             {info.failed_upload && <FailedAutoCard upload={info.failed_upload} onMutated={refreshUploads} />}
             <PlatformDraftRow
               info={info}
+              accountId={info.accountId}
+              onAccountChange={(id) => {
+                setAccountIds((prev) => ({ ...prev, [info.platform]: id }));
+                setModes((prev) => ({ ...prev, [info.platform]: "auto" }));
+                setVisibilities((prev) => ({ ...prev, [info.platform]: undefined }));
+              }}
               checked={Boolean(selected[info.platform])}
               mode={modeOf(info)}
               visibility={visibilities[info.platform]}

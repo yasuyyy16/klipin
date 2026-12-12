@@ -268,17 +268,13 @@ def test_retry_upload_takes_over_upload_session(api, rendered, monkeypatch):
     assert _upload(rendered, new_id)["resumable_session_url"] is None
 
 
-@pytest.mark.parametrize("change", [
-    "UPDATE clips SET rendered_at = '2999-01-01T00:00:00Z'",
-    "UPDATE uploads SET upload_account_id = 2",
-])
-def test_retry_upload_ignores_session_of_other_file_or_account(api, rendered, monkeypatch, change):
-    """Klip dirender ulang atau akunnya diganti: sesi lama berisi video lama, jadi mulai dari awal."""
+def test_retry_upload_ignores_session_of_other_file(api, rendered, monkeypatch):
+    """Klip dirender ulang: sesi lama berisi video lama, jadi mulai dari awal."""
     seen = _fail_after_session(monkeypatch)
     uid = _send(api, _auto("youtube")).json()["uploads"][0]["id"]
     _run_queued(rendered)
     with rendered.begin() as conn:
-        conn.execute(text(change))
+        conn.execute(text("UPDATE clips SET rendered_at = '2999-01-01T00:00:00Z'"))
     assert api.post(f"/api/v1/uploads/{uid}/retry").status_code == 201
     _run_queued(rendered)
     assert seen == [(None, None), (None, None)]
@@ -401,3 +397,91 @@ def test_cancelling_upload_job_fails_the_upload(api, rendered):
     retry_job = api.post(f"/api/v1/jobs/{up['job']['id']}/retry")
     assert retry_job.status_code == 409
     assert retry_job.json()["error"]["message"] == "Coba lagi dari dialog unggah Klip."
+
+
+@pytest.fixture
+def two_channels(rendered):
+    """Akun 1 (bawaan) dan akun 3, keduanya YouTube."""
+    with rendered.begin() as conn:
+        conn.execute(text("UPDATE upload_accounts SET is_default = 1 WHERE id = 1"))
+        conn.execute(text(
+            "INSERT INTO upload_accounts (id, platform, external_account_id, display_name, keyring_ref, "
+            "scopes) VALUES (3, 'youtube', 'UC3', 'Kanal Kedua', 'klipin/youtube/UC3', 's')"))
+    tokens.save_tokens("klipin/youtube/UC3", {"access_token": "tok-kedua"})
+    return rendered
+
+
+def _posting_tokens(monkeypatch) -> list[str]:
+    real, seen = FakePublisher.publish, []
+
+    def publish(self, request, store, hooks):
+        seen.append(store.load()["access_token"])
+        return real(self, request, store, hooks)
+
+    monkeypatch.setattr(FakePublisher, "publish", publish)
+    return seen
+
+
+def test_dialog_lists_accounts_with_own_limits(api, two_channels):
+    with two_channels.begin() as conn:
+        conn.execute(text("UPDATE upload_accounts SET account_status = 'needs_reauth' WHERE id = 3"))
+    yt = api.get("/api/v1/clips/1/upload-dialog").json()["platforms"][0]
+    assert [(a["id"], a["display_name"], a["is_default"], a["auto_available"], a["auto_blockers"])
+            for a in yt["accounts"]] == [
+        (1, "Akun youtube", True, True, []),
+        (3, "Kanal Kedua", False, False, ["ACCOUNT_NEEDS_REAUTH"])]
+    assert yt["accounts"][0]["visibility_options"] == ["private", "unlisted", "public"]
+    assert yt["auto_available"] is True  # mengikuti akun bawaan
+
+
+def test_upload_goes_to_chosen_account(api, two_channels, monkeypatch):
+    seen = _posting_tokens(monkeypatch)
+    res = _send(api, _auto("youtube", upload_account_id=3))
+    assert res.status_code == 201, res.text
+    assert res.json()["uploads"][0]["account_name"] == "Kanal Kedua"
+    _run_queued(two_channels)
+    assert seen == ["tok-kedua"]
+
+
+def test_upload_without_choice_goes_to_default_account(api, two_channels, monkeypatch):
+    seen = _posting_tokens(monkeypatch)
+    with two_channels.begin() as conn:
+        conn.execute(text("UPDATE upload_accounts SET is_default = 0"))
+        conn.execute(text("UPDATE upload_accounts SET is_default = 1 WHERE id = 3"))
+    assert _send(api, _auto("youtube")).status_code == 201
+    _run_queued(two_channels)
+    assert seen == ["tok-kedua"]
+
+
+@pytest.mark.parametrize("account_id", [2, 99])  # 2 milik TikTok
+def test_unknown_account_rejected(api, two_channels, account_id):
+    res = _send(api, _auto("youtube", upload_account_id=account_id))
+    assert res.status_code == 400
+    assert list(res.json()["error"]["fields"]) == ["items[0].upload_account_id"]
+
+
+def test_same_clip_stays_one_upload_per_platform(api, two_channels):
+    """BR-009 per platform, walau akunnya beda."""
+    assert _send(api, _auto("youtube")).status_code == 201
+    res = _send(api, _auto("youtube", upload_account_id=3))
+    assert res.status_code == 409 and res.json()["error"]["code"] == "DUPLICATE_UPLOAD"
+
+
+def test_retry_returns_to_the_same_account(api, two_channels, monkeypatch):
+    seen = _fail_after_session(monkeypatch)
+    uid = _send(api, _auto("youtube", upload_account_id=3)).json()["uploads"][0]["id"]
+    _run_queued(two_channels)
+    retried = api.post(f"/api/v1/uploads/{uid}/retry")
+    assert retried.status_code == 201 and retried.json()["account_name"] == "Kanal Kedua"
+    _run_queued(two_channels)
+    assert seen == [(None, None), ("pub-1", "https://sesi/1")]
+
+
+def test_retry_refused_when_account_was_disconnected(api, two_channels, monkeypatch):
+    _fail_after_session(monkeypatch)
+    uid = _send(api, _auto("youtube", upload_account_id=3)).json()["uploads"][0]["id"]
+    _run_queued(two_channels)
+    assert api.delete("/api/v1/upload-accounts/3").status_code == 200
+    res = api.post(f"/api/v1/uploads/{uid}/retry")
+    assert res.status_code == 409 and res.json()["error"]["code"] == "AUTO_NOT_AVAILABLE"
+    assert "Kanal Kedua" in res.json()["error"]["message"]

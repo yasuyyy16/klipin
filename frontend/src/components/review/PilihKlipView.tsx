@@ -216,7 +216,7 @@ function CandidateItem({ clip, selected, checked, onCheck, onSelect, setRef }: {
             {clip.needs_rerender && <span className="text-[11px] text-warning">Perlu render ulang</span>}
             {clip.uploads.map((u) => (
               <span key={`${u.platform}-${u.status}`} className="text-[11px] text-text-2">
-                {UPLOAD_PLATFORM_LABEL[u.platform]}: {UPLOAD_STATUS_META[u.status].label}
+                {UPLOAD_PLATFORM_LABEL[u.platform]}: {u.mode === "auto" && u.status === "pending" ? "Antre diunggah" : UPLOAD_STATUS_META[u.status].label}
               </span>
             ))}
           </span>

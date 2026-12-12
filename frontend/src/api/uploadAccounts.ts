@@ -12,12 +12,8 @@ export interface UploadAccount {
   token_expires_at: string | null;
   connected_at: string;
   last_error: string | null;
-}
-
-export interface UploadAccountPlatform {
-  platform: UploadPlatform;
-  configured: boolean;
-  account: UploadAccount | null;
+  /** Dipakai dialog unggah bila tidak memilih akun lain. */
+  is_default: boolean;
   limits: {
     max_duration_s: number;
     max_bytes: number;
@@ -26,6 +22,12 @@ export interface UploadAccountPlatform {
     visibility_options: UploadVisibility[];
     forced_private_reason: string | null;
   } | null;
+}
+
+export interface UploadAccountPlatform {
+  platform: UploadPlatform;
+  configured: boolean;
+  accounts: UploadAccount[];
   setup_hint: string | null;
 }
 
@@ -55,6 +57,9 @@ export const startOAuth = (platform: UploadPlatform) =>
 
 export const chooseOAuthTarget = (platform: TargetPlatform, targetId: string) =>
   post<UploadAccount>(`/oauth/${platform}/targets`, { target_id: targetId });
+
+export const setDefaultUploadAccount = (accountId: number) =>
+  post<UploadAccount>(`/upload-accounts/${accountId}/default`);
 
 export const disconnectUploadAccount = (accountId: number) =>
   del<{ disconnected: boolean }>(`/upload-accounts/${accountId}`);

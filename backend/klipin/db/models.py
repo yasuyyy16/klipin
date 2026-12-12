@@ -321,8 +321,8 @@ class UploadAccount(Base):
     __tablename__ = "upload_accounts"
     __table_args__ = (
         UniqueConstraint("platform", "external_account_id"),
-        Index("ux_accounts_one_connected", "platform", unique=True,
-              sqlite_where=text("account_status = 'connected'")),
+        Index("ux_accounts_one_default", "platform", unique=True,
+              sqlite_where=text("is_default = 1")),
     )
     id: Mapped[int] = pk()
     platform: Mapped[str] = mapped_column(Text, nullable=False)
@@ -336,6 +336,7 @@ class UploadAccount(Base):
     token_expires_at: Mapped[str | None] = mapped_column(Text)
     connected_at: Mapped[str] = created()
     last_error: Mapped[str | None] = mapped_column(Text)
+    is_default: Mapped[int] = flag()
 
 
 class Upload(Base):

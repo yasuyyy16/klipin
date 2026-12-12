@@ -1,5 +1,5 @@
 # Skema Database: Klipin
-> Versi 1.17 · 2026-12-12 · Status: Draf · Dokumen terkait: 01-prd.md, 02-requirements.md, 03-user-flow.md, 04-arsitektur.md
+> Versi 1.18 · 2026-12-12 · Status: Draf · Dokumen terkait: 01-prd.md, 02-requirements.md, 03-user-flow.md, 04-arsitektur.md
 
 Database: **SQLite 3.35+** (butuh `RETURNING`), mode WAL, `PRAGMA foreign_keys = ON`, `PRAGMA busy_timeout = 5000`. Dikelola dengan SQLAlchemy 2 + Alembic. File: `{KLIPIN_HOME}/klipin.db`.
 
@@ -273,7 +273,7 @@ Satu tabel untuk tiga pemilik: default Kanal, hasil deteksi Stream Sumber, dan o
 |---|---|---|---|---|---|
 | id | INTEGER | tidak | auto | PK | |
 | platform | TEXT | tidak | | CHECK IN (`youtube`,`tiktok`,`instagram`,`facebook`) | Platform Tujuan |
-| external_account_id | TEXT | tidak | | UNIQUE(platform, external_account_id) | ID kanal YouTube / open_id TikTok / IG user ID / Facebook user ID |
+| external_account_id | TEXT | tidak | | UNIQUE(platform, external_account_id) | ID kanal YouTube / open_id TikTok / IG user ID / Facebook Page ID (K-96) |
 | target_id | TEXT | ya | | | Tujuan posting jika berbeda dari akun: Facebook Page ID; IG user ID Professional |
 | display_name | TEXT | tidak | | | Nama kanal/akun/Halaman yang tampil di P-07 |
 | keyring_ref | TEXT | tidak | | UNIQUE | Nama entri keyring berisi token, mis. `klipin/{platform}/{external_account_id}` |
@@ -282,8 +282,9 @@ Satu tabel untuk tiga pemilik: default Kanal, hasil deteksi Stream Sumber, dan o
 | token_expires_at | TEXT | ya | | | Perkiraan kedaluwarsa refresh/long-lived token (jika diketahui) untuk peringatan di P-07 |
 | connected_at | TEXT | tidak | now UTC | | |
 | last_error | TEXT | ya | | | Mis. token dicabut |
+| is_default | INTEGER | tidak | 0 | CHECK IN (0,1) | Akun bawaan platform, dipakai bila Unggahan tidak memilih akun (migrasi `0014`, K-96) |
 
-Satu Akun Unggah `connected` per platform (index unik parsial, asumsi 01-prd.md).
+Boleh banyak akun `connected` per platform, dengan paling banyak satu `is_default = 1` (index unik parsial).
 
 ### `uploads`: Unggahan
 | Kolom | Tipe | Null | Default | Constraint | Keterangan |
@@ -492,7 +493,7 @@ Tidak ada soft delete: aplikasi pribadi tanpa kebutuhan audit; pemulihan cukup d
 | uploads | (upload_account_id) | B-tree | FK |
 | uploads | (clip_id, platform) WHERE status IN ('pending','uploading','uploaded') | UNIQUE parsial | BR-009 (per Platform Tujuan, semua mode) |
 | uploads | (status, mode) | B-tree | Badge "Menunggu ditandai" & daftar unggahan aktif |
-| upload_accounts | (platform) WHERE account_status = 'connected' | UNIQUE parsial | Satu akun aktif per platform |
+| upload_accounts | (platform) WHERE is_default = 1 | UNIQUE parsial | Satu akun bawaan per platform (migrasi `0014`) |
 
 ## 5. DDL
 ```sql
@@ -635,11 +636,13 @@ CREATE TABLE upload_accounts (
   token_expires_at     TEXT,
   connected_at         TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%SZ','now')),
   last_error           TEXT,
+  -- migrasi 0014 menambah: is_default INTEGER NOT NULL DEFAULT 0 CHECK (is_default IN (0,1)),
   UNIQUE (platform, external_account_id),
   CHECK (platform NOT IN ('facebook','instagram') OR target_id IS NOT NULL)
 );
-CREATE UNIQUE INDEX ux_accounts_one_connected ON upload_accounts(platform)
-  WHERE account_status = 'connected';
+-- sebelum migrasi 0014: ux_accounts_one_connected ... WHERE account_status = 'connected'
+CREATE UNIQUE INDEX ux_accounts_one_default ON upload_accounts(platform)
+  WHERE is_default = 1;
 
 CREATE TABLE uploads (
   id                     INTEGER PRIMARY KEY,
@@ -977,6 +980,7 @@ Keputusan yang diambil saat implementasi karena spesifikasi belum merinci; nomor
 - **K-16** Jenis Pesan Chat: `liveChatTextMessageRenderer` → `text`; Paid Message/Sticker → `donation`; Membership + hadiah membership → `membership`; pesan sistem YouTube & ticker diabaikan (tidak disimpan). Chat tidak ada / gagal / VOD Kick → Pesan Chat lama dihapus dan `has_chat = 0` _(kode: `media/chat_replay.py`, `worker/handlers/download.py`)_
 - **K-80** Transkrip di Manifest Render: `inputs.transcript_sha256` mencatat Kata Transkrip di rentang Klip agar perubahan transkrip setelah render (mis. "Lengkapi transkrip") terdeteksi sebagai perlu render ulang (FR-018). Untuk Manifest Render yang ditulis sebelum kunci ini ada, pembandingan hash dilakukan tanpa `transcript_sha256`, jadi Klip lama tidak mendadak ditandai render ulang. Disetujui pemilik 2026-11-28 _(kode: `render_manifest.py`; tes: `test_render_manifest_tracks_transcript_words`)_
 - **K-84** Layout Tersimpan: tabel induk + tabel lapisan (bukan satu tabel JSON atau tabel cermin penuh) agar FK `asset_id RESTRICT` menjaga file pustaka. Region Cam & teks disimpan JSON karena CHECK pemilik `cam_regions` tidak bisa ditambah pemilik baru tanpa membangun ulang tabel; validasinya memakai skema server yang sama. Disetujui pemilik 2026-11-29 _(kode: `saved_layouts.py`; migrasi `0011`)_
+- **K-96** (disetujui pemilik 2026-12-12) Migrasi `0014`: akun yang sedang dipakai tiap platform (`connected`, lalu `needs_reauth` terbaru) menjadi bawaan. Downgrade menyisakan satu akun per platform dan menandai yang lain `disconnected`. Rincian di 02-requirements.md K-96 _(kode: `db/migrations/versions/0014_multi_accounts.py`)_
 
 ## Asumsi & Pertanyaan Terbuka
 - [ASUMSI] SQLite bawaan Python 3.11 di Windows sudah ≥ 3.35 dengan JSON1 (diperiksa `klipin doctor`).
@@ -988,6 +992,7 @@ Keputusan yang diambil saat implementasi karena spesifikasi belum merinci; nomor
 ## Riwayat Perubahan
 | Versi | Tanggal | Perubahan |
 |---|---|---|
+| 1.18 | 2026-12-12 | `upload_accounts.is_default` dan index `ux_accounts_one_default` menggantikan `ux_accounts_one_connected` (migrasi `0014`) (keputusan #96, K-96) |
 | 1.17 | 2026-12-12 | `uploads.resumable_session_url` dipertahankan saat `failed` agar Coba lagi tidak memposting dobel; arti `posted_as_private` diperjelas (keputusan #95) |
 | 1.16 | 2026-12-12 | Asumsi SQLite hanya untuk Windows (keputusan #89) |
 | 1.15 | 2026-12-10 | Kolom `aspect_ratio` & `frame_crop` di `clips` dan `saved_layouts` (migrasi `0013`, keputusan #87, FR-031) |

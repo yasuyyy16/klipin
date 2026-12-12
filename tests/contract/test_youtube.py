@@ -130,7 +130,7 @@ def test_authorize_url():
     assert {k: v[0] for k, v in parse_qs(url.query).items()} == {
         "client_id": "id-uji", "redirect_uri": REDIRECT, "response_type": "code", "scope": SCOPES,
         "state": "st4te", "code_challenge": "chal", "code_challenge_method": "S256",
-        "access_type": "offline", "prompt": "consent"}
+        "access_type": "offline", "prompt": "consent select_account"}
 
 
 @respx.mock

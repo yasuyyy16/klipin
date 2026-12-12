@@ -1,5 +1,5 @@
 # Tasks Implementasi: Klipin
-> Versi 1.9 · 2026-12-12 · Sumber: 01-prd.md (v1.3) s/d 10-roadmap.md (v1.1)
+> Versi 1.10 · 2026-12-12 · Sumber: 01-prd.md (v1.3) s/d 10-roadmap.md (v1.1)
 > Cara pakai: kerjakan berurutan, centang `[x]` saat selesai. Jangan mulai fase baru sebelum checkpoint fase sebelumnya lulus. `[P]` = boleh dikerjakan paralel dengan task lain di fase yang sama.
 > Fase di sini memetakan 10-roadmap.md: Fase 0–1 = M0 Fondasi, Fase 2 = MVP-1, Fase 3 = MVP-2, Fase 4 = pengujian & rilis pribadi. v1.1 (unggah otomatis) ada di bagian "Di luar MVP".
 
@@ -187,10 +187,12 @@
   - Catatan: adapter dan tes kontrak selesai 2026-12-12 (keputusan #93, K-93 di `07-integrasi.md v2.12`), TC-060 lulus. Belum dicentang karena smoke test menunggu `META_APP_ID` & `META_APP_SECRET` pemilik.
 - [ ] **F-12 Facebook** (INT-12): adapter + tes kontrak + smoke test ke Halaman percobaan.
   - Catatan: adapter dan tes kontrak selesai 2026-12-12 (keputusan #94, K-94 di `07-integrasi.md v2.13`). Belum dicentang karena smoke test menunggu `META_APP_ID` & `META_APP_SECRET` pemilik.
-- [ ] **F-11 YouTube** (INT-07): adapter + tes kontrak + smoke test unggahan private.
-  - Catatan: adapter dan tes kontrak selesai 2026-12-12 (keputusan #95, K-95 di `07-integrasi.md v2.14`). Belum dicentang karena smoke test menunggu `GOOGLE_OAUTH_CLIENT_ID` & `GOOGLE_OAUTH_CLIENT_SECRET` pemilik.
+- [x] **F-11 YouTube** (INT-07): adapter + tes kontrak + smoke test unggahan private.
+  - Catatan: adapter dan tes kontrak selesai 2026-12-12 (keputusan #95, K-95 di `07-integrasi.md v2.14`). Smoke test lulus 2026-12-12: satu Klip terunggah private ke kanal pemilik dalam satu percobaan.
+- [x] **Beberapa Akun Unggah per platform** (FR-019, FR-020): migrasi `0014`, akun bawaan, pilih akun di dialog unggah.
+  - Catatan: selesai 2026-12-12 (keputusan #96, K-96 di `02-requirements.md v1.17`). TC-082 sampai TC-084 lulus dengan `FakePublisher`; akun kedua lewat platform sungguhan belum dicoba.
 - **INT-03 Chat live Kick (eksperimental)**, mati secara default.
-- v2: transkripsi lokal, penjadwalan posting, banyak akun per platform, klip 16:9, mode review layar penuh, notifikasi desktop.
+- v2: transkripsi lokal, penjadwalan posting, klip 16:9, mode review layar penuh, notifikasi desktop.
 
 ## Ringkasan
 | Fase | Jumlah task | FR yang tercakup |
@@ -207,6 +209,7 @@ Cakupan FR prioritas Must (F-01, F-04, F-05, F-06, F-08, F-09, F-10, F-13, F-15,
 ## Riwayat Perubahan
 | Versi | Tanggal | Perubahan |
 |---|---|---|
+| 1.10 | 2026-12-12 | F-11 YouTube dicentang: smoke test unggahan private lulus; beberapa Akun Unggah per platform selesai (keputusan #96) |
 | 1.9 | 2026-12-12 | Adapter YouTube dibuat, smoke test menunggu kredensial (keputusan #95) |
 | 1.8 | 2026-12-12 | Adapter Facebook dibuat, smoke test menunggu kredensial (keputusan #94) |
 | 1.7 | 2026-12-12 | Adapter Instagram dibuat, smoke test menunggu kredensial (keputusan #93) |
