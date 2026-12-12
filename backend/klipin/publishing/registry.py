@@ -5,6 +5,7 @@ from collections.abc import Callable
 from klipin.config import Config, get_config
 from klipin.publishing.base import Publisher
 from klipin.publishing.fake import FakePublisher
+from klipin.publishing.instagram import InstagramPublisher
 from klipin.publishing.tiktok import TikTokPublisher
 
 PLATFORM_NAMES = {"youtube": "YouTube", "tiktok": "TikTok", "instagram": "Instagram",
@@ -23,8 +24,13 @@ def _tiktok(cfg: Config) -> Publisher:
                            audited=cfg.tiktok_app_audited)
 
 
+def _instagram(cfg: Config) -> Publisher:
+    secret = cfg.meta_app_secret
+    return InstagramPublisher(cfg.meta_app_id or "", secret.get_secret_value() if secret else "")
+
+
 # Adapter sungguhan mendaftar di sini saat dibuat (F-11, F-12).
-ADAPTERS: dict[str, Callable[[Config], Publisher]] = {"tiktok": _tiktok}
+ADAPTERS: dict[str, Callable[[Config], Publisher]] = {"tiktok": _tiktok, "instagram": _instagram}
 
 
 def credentials_present(cfg: Config, platform: str) -> bool:

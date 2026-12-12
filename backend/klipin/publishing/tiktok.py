@@ -25,13 +25,13 @@ from klipin.publishing.base import (
     PublishResult,
     TokenStore,
 )
+from klipin.publishing.http import send
 
 AUTHORIZE_URL = "https://www.tiktok.com/v2/auth/authorize/"
 BASE_URL = "https://open.tiktokapis.com/v2"
 POST_SCOPE = "video.publish"
 SCOPES = ("user.info.basic", POST_SCOPE)
 
-API_TIMEOUT_S = 10.0
 CHUNK_TIMEOUT_S = 120.0
 REFRESH_MARGIN_S = 300
 CREATOR_TTL_S = 3600
@@ -82,14 +82,6 @@ def reset_cache() -> None:
     _creator_cache.clear()
 
 
-def _send(method: str, url: str, *, timeout: float = API_TIMEOUT_S, **kwargs: Any) -> httpx.Response:
-    # Pesan error hanya nama jenisnya: `upload_url` memuat token unggah.
-    try:
-        return httpx.request(method, url, timeout=timeout, **kwargs)
-    except httpx.HTTPError as exc:
-        raise PublisherTransientError(f"jaringan: {type(exc).__name__}") from None
-
-
 def _error(code: str, status: int = 200) -> PublisherError:
     if code in AUTH_CODES:
         return PublisherAuthError(f"TikTok: {code}")
@@ -137,7 +129,7 @@ class TikTokPublisher:
             "code_challenge": digest.hex(), "code_challenge_method": "S256"})
 
     def _request_token(self, **form: str) -> dict[str, Any]:
-        resp = _send("POST", f"{BASE_URL}/oauth/token/", data={**self._credentials, **form})
+        resp = send("POST", f"{BASE_URL}/oauth/token/", data={**self._credentials, **form})
         body = _json(resp)
         if body.get("error") or resp.status_code >= 400:
             raise _error(str(body.get("error") or ""), resp.status_code)
@@ -155,7 +147,7 @@ class TikTokPublisher:
         scopes = tokens.pop("scope").split(",")
         if POST_SCOPE not in scopes:
             raise PublisherError("Akun TikTok tidak memberi izin memposting video.")
-        user = _data(_send("GET", f"{BASE_URL}/user/info/", params={"fields": "open_id,display_name"},
+        user = _data(send("GET", f"{BASE_URL}/user/info/", params={"fields": "open_id,display_name"},
                            headers={"Authorization": f"Bearer {tokens['access_token']}"})).get("user") or {}
         expires = datetime.fromtimestamp(tokens["refresh_expires_at"], UTC)
         return OAuthResult(external_account_id=tokens["open_id"],
@@ -189,7 +181,7 @@ class TikTokPublisher:
     def _post(self, store: TokenStore, path: str, body: dict[str, Any]) -> dict[str, Any]:
         access = self._fresh_tokens(store)["access_token"]
         for attempt in range(2):
-            resp = _send("POST", BASE_URL + path, json=body, headers={
+            resp = send("POST", BASE_URL + path, json=body, headers={
                 "Authorization": f"Bearer {access}", "Content-Type": "application/json; charset=UTF-8"})
             try:
                 return _data(resp)
@@ -201,7 +193,7 @@ class TikTokPublisher:
 
     def revoke(self, store: TokenStore) -> None:
         access = self._fresh_tokens(store)["access_token"]
-        resp = _send("POST", f"{BASE_URL}/oauth/revoke/", data={**self._credentials, "token": access})
+        resp = send("POST", f"{BASE_URL}/oauth/revoke/", data={**self._credentials, "token": access})
         if resp.status_code >= 400:
             raise _error("", resp.status_code)
 
@@ -286,7 +278,7 @@ class TikTokPublisher:
                     end = total if index == count - 1 else start + chunk
                     hooks.progress(round(start * 80 / total), "Mengunggah ke TikTok")
                     file.seek(start)
-                    resp = _send("PUT", upload_url, timeout=CHUNK_TIMEOUT_S, content=file.read(end - start),
+                    resp = send("PUT", upload_url, timeout=CHUNK_TIMEOUT_S, content=file.read(end - start),
                                  headers={"Content-Type": "video/mp4",
                                           "Content-Range": f"bytes {start}-{end - 1}/{total}"})
                     if resp.status_code in (403, 404, 416):

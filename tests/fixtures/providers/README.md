@@ -12,7 +12,8 @@ pola `{penyedia}_{kasus}.json`, misalnya `deepgram_success.json`, `deepgram_401.
 | AssemblyAI | T-029 (ada) |
 | Anthropic (HighlightJudge, Translator, CaptionWriter) | T-038 (ada), T-044, T-056 |
 | TikTok | F-12 (ada) |
-| YouTube, Instagram, Facebook | v1.1 |
+| Instagram | F-12 (ada) |
+| YouTube, Facebook | v1.1 |
 
 ## Deepgram (T-028)
 
@@ -75,3 +76,8 @@ Mengikuti bentuk respons Messages API yang sama dengan `HighlightJudge`.
 
 Dari dokumentasi resmi TikTok for Developers (dicek 2026-12-12: get user access token, get user
 info, query creator info, direct post, get video status). Semua token, ID, dan nama fiktif.
+
+## Instagram (F-12)
+
+Dari dokumentasi resmi Meta (dicek 2026-12-12: content publishing, resumable uploads, IG container,
+error codes, manual login flow, long-lived tokens). Semua token, ID, dan nama fiktif.

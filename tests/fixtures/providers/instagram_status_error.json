@@ -1,0 +1,14 @@
+{
+  "id": "900001",
+  "status_code": "ERROR",
+  "status": "Error: Media upload has failed with error code 2207026",
+  "video_status": {
+    "uploading_phase": {
+      "status": "complete",
+      "bytes_transferred": 1000
+    },
+    "processing_phase": {
+      "status": "not_started"
+    }
+  }
+}

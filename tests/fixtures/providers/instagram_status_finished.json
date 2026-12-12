@@ -1,0 +1,14 @@
+{
+  "id": "900001",
+  "status_code": "FINISHED",
+  "status": "FINISHED",
+  "video_status": {
+    "uploading_phase": {
+      "status": "complete",
+      "bytes_transferred": 1000
+    },
+    "processing_phase": {
+      "status": "not_started"
+    }
+  }
+}

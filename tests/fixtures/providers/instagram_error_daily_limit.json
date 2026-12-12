@@ -1,0 +1,11 @@
+{
+  "error": {
+    "message": "Contoh pesan error",
+    "type": "OAuthException",
+    "code": 9,
+    "error_subcode": 2207042,
+    "is_transient": false,
+    "fbtrace_id": "fiktif",
+    "error_user_msg": "You reached the limit."
+  }
+}

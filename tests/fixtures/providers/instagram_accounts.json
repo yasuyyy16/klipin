@@ -1,0 +1,18 @@
+{
+  "data": [
+    {
+      "id": "501",
+      "name": "Halaman Horor",
+      "access_token": "EAAcontohhalaman501",
+      "instagram_business_account": {
+        "id": "178001",
+        "username": "klip.horor"
+      }
+    },
+    {
+      "id": "502",
+      "name": "Halaman Tanpa IG",
+      "access_token": "EAAcontohhalaman502"
+    }
+  ]
+}

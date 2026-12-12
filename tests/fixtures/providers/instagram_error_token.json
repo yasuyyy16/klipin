@@ -1,0 +1,10 @@
+{
+  "error": {
+    "message": "Contoh pesan error",
+    "type": "OAuthException",
+    "code": 190,
+    "error_subcode": 463,
+    "is_transient": false,
+    "fbtrace_id": "fiktif"
+  }
+}
