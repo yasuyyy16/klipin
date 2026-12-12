@@ -1,5 +1,5 @@
 # Spesifikasi API: Klipin
-> Versi 1.16 · 2026-12-12 · Status: Draf · Dokumen terkait: 02-requirements.md, 03-user-flow.md, 04-arsitektur.md, 05-database.md, 07-integrasi.md
+> Versi 1.17 · 2026-12-12 · Status: Draf · Dokumen terkait: 02-requirements.md, 03-user-flow.md, 04-arsitektur.md, 05-database.md, 07-integrasi.md
 
 API ini hanya dipakai oleh Web UI Klipin sendiri (React SPA) di komputer yang sama. API tidak dirancang untuk publik.
 
@@ -577,6 +577,7 @@ Keputusan yang diambil saat implementasi karena spesifikasi belum merinci; nomor
 - **K-79** Durasi di dialog unggah: `GET /api/v1/clips/{id}/upload-dialog` mengisi `clip.duration_ms` dari `render_manifest.output.duration_ms`, yaitu durasi file yang benar-benar diunggah (sudah termasuk intro/outro, FR-028); fallback `end_ms - start_ms - cut_ms` bila Klip belum punya Manifest Render. Disetujui pemilik 2026-11-28 _(kode: `publishing/manual.py`; tes: `test_render_with_all_layer_roles`)_
 - **K-84** Layout Tersimpan: endpoint `saved-layouts` & `POST /clips/{id}/apply-layout` (FR-030). Penerapan menyalin isi layout, bukan merujuknya, sehingga tidak ada perhitungan `needs_rerender` baru; validasi lapisan/teks/region memakai fungsi yang sama dengan `PUT /clips/{id}/edit` & `/regions`. Disetujui pemilik 2026-11-29 _(kode: `saved_layouts.py`, `api/routes/saved_layouts.py`)_
 - **K-91** (disetujui pemilik 2026-12-12) `GET /oauth/{platform}/start` mengembalikan JSON `{authorize_url}`, bukan 302, karena navigasi browser tidak membawa `X-Klipin-Token`. `POST /jobs/{id}/retry` untuk Job `upload` → 409 `INVALID_STATE` "Coba lagi dari dialog unggah Klip."; pakai `POST /uploads/{id}/retry`. `upload-dialog` per platform menambah `visibility_options`, `forced_private`, `forced_private_reason`, batas `max_duration_s`/`max_bytes`/`caption_max`, dan `failed_upload`; Unggahan `auto` memuat `job`. Rincian lengkap di 02-requirements.md K-91 _(kode: `api/routes/oauth.py`, `publishing/manual.py`, `jobs.py`)_
+- **K-92** (disetujui pemilik 2026-12-12) `POST /uploads/{id}/retry` menyalin `platform_publish_id` Unggahan lama ke Unggahan baru, supaya adapter mengecek status publikasi lama sebelum memposting lagi. Rincian di 07-integrasi.md K-92 _(kode: `publishing/manual.py`)_
 
 ## Asumsi & Pertanyaan Terbuka
 - [ASUMSI] Pemilihan file lokal memakai penjelajah folder bawaan Klipin (`/fs/list`) karena browser tidak memberi path asli dari `<input type=file>`, dan menyalin file berukuran GB lewat HTTP tidak efisien.
@@ -588,6 +589,7 @@ Keputusan yang diambil saat implementasi karena spesifikasi belum merinci; nomor
 ## Riwayat Perubahan
 | Versi | Tanggal | Perubahan |
 |---|---|---|
+| 1.17 | 2026-12-12 | Retry Unggahan membawa `platform_publish_id` lama (keputusan #92, K-92) |
 | 1.16 | 2026-12-12 | OAuth start mengembalikan `authorize_url` (JSON), retry Job `upload` lewat dialog unggah, field baru `upload-dialog` (keputusan #91, K-91) |
 | 1.15 | 2026-12-10 | `PATCH /clips/{id}` menerima `aspect_ratio` & `frame_crop`; daftar/rincian Klip dan Layout Tersimpan memuatnya (FR-031, keputusan #87) |
 | 1.14 | 2026-12-09 | `GET /uploads` lintas Klip (baca saja) dan pengaturan `queue_paused` (keputusan #85) |

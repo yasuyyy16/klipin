@@ -1,0 +1,11 @@
+{
+  "data": {
+    "publish_id": "v_pub_file~v2-1.fiktif",
+    "upload_url": "https://open-upload.tiktokapis.com/video/?upload_id=fiktif&upload_token=rahasia-unggah"
+  },
+  "error": {
+    "code": "ok",
+    "message": "",
+    "log_id": "202612120000000000000000000000FIKTIF"
+  }
+}

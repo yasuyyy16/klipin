@@ -68,10 +68,17 @@ class PublishRequest:
 
 
 @dataclass(frozen=True)
+class TokenStore:
+    """Token satu Akun Unggah di keyring; hasil refresh wajib langsung disimpan lewat `save`."""
+
+    load: Callable[[], dict[str, Any] | None]
+    save: Callable[[dict[str, Any]], None]
+
+
+@dataclass(frozen=True)
 class PublishHooks:
     progress: Callable[[int, str], None]
     save_state: Callable[..., None]  # platform_publish_id=…, resumable_session_url=…
-    save_tokens: Callable[[dict[str, Any]], None]  # token hasil refresh
     should_cancel: Callable[[], bool]
 
 
@@ -85,13 +92,13 @@ class PublishResult:
 class Publisher(Protocol):
     platform: str
 
-    def limits(self, tokens: dict[str, Any] | None) -> Limits: ...
+    def limits(self, store: TokenStore) -> Limits: ...
 
     def authorize_url(self, state: str, code_challenge: str, redirect_uri: str) -> str: ...
 
     def finish_oauth(self, code: str, code_verifier: str, redirect_uri: str) -> OAuthResult: ...
 
-    def publish(self, request: PublishRequest, tokens: dict[str, Any],
+    def publish(self, request: PublishRequest, store: TokenStore,
                 hooks: PublishHooks) -> PublishResult: ...
 
-    def revoke(self, tokens: dict[str, Any]) -> None: ...
+    def revoke(self, store: TokenStore) -> None: ...

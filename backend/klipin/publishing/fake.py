@@ -3,7 +3,6 @@
 Penanda di caption untuk tes & E2E: `[fake-auth]` → error otorisasi, `[fake-gagal]` → gagal permanen.
 """
 
-from typing import Any
 from urllib.parse import urlencode
 
 from klipin.publishing.base import (
@@ -15,6 +14,7 @@ from klipin.publishing.base import (
     PublishHooks,
     PublishRequest,
     PublishResult,
+    TokenStore,
 )
 
 GB = 1024**3
@@ -46,7 +46,7 @@ class FakePublisher:
     def __init__(self, platform: str) -> None:
         self.platform = platform
 
-    def limits(self, tokens: dict[str, Any] | None) -> Limits:
+    def limits(self, store: TokenStore) -> Limits:
         return LIMITS[self.platform]
 
     def authorize_url(self, state: str, code_challenge: str, redirect_uri: str) -> str:
@@ -60,7 +60,7 @@ class FakePublisher:
                            scopes=["fake.upload"], tokens={"access_token": f"tok-{self.platform}"},
                            targets=list(targets) if targets else None)
 
-    def publish(self, request: PublishRequest, tokens: dict[str, Any],
+    def publish(self, request: PublishRequest, store: TokenStore,
                 hooks: PublishHooks) -> PublishResult:
         if "[fake-auth]" in request.caption:
             raise PublisherAuthError("Token ditolak (palsu).")
@@ -74,5 +74,5 @@ class FakePublisher:
                              external_url=POST_URLS[self.platform].format(id=post_id),
                              posted_as_private=LIMITS[self.platform].forced_private_reason is not None)
 
-    def revoke(self, tokens: dict[str, Any]) -> None:
+    def revoke(self, store: TokenStore) -> None:
         return None

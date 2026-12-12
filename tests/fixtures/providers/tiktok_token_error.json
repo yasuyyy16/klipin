@@ -1,0 +1,5 @@
+{
+  "error": "invalid_grant",
+  "error_description": "Refresh token is invalid or expired.",
+  "log_id": "202612120000000000000000000000FIKTIF"
+}

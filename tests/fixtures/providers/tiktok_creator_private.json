@@ -1,0 +1,20 @@
+{
+  "data": {
+    "creator_username": "klip.horor",
+    "creator_nickname": "Klip Horor",
+    "privacy_level_options": [
+      "FOLLOWER_OF_CREATOR",
+      "MUTUAL_FOLLOW_FRIENDS",
+      "SELF_ONLY"
+    ],
+    "comment_disabled": false,
+    "duet_disabled": true,
+    "stitch_disabled": true,
+    "max_video_post_duration_sec": 300
+  },
+  "error": {
+    "code": "ok",
+    "message": "",
+    "log_id": "202612120000000000000000000000FIKTIF"
+  }
+}

@@ -30,6 +30,7 @@ class Config(BaseSettings):
     google_oauth_client_secret: SecretStr | None = None
     tiktok_client_key: str | None = None
     tiktok_client_secret: SecretStr | None = None
+    tiktok_app_audited: bool = False
     meta_app_id: str | None = None
     meta_app_secret: SecretStr | None = None
     klipin_oauth_redirect_base: str = "http://localhost:8765"

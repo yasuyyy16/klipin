@@ -1,0 +1,12 @@
+{
+  "data": {
+    "status": "FAILED",
+    "fail_reason": "frame_rate_check_failed",
+    "publicaly_available_post_id": []
+  },
+  "error": {
+    "code": "ok",
+    "message": "",
+    "log_id": "202612120000000000000000000000FIKTIF"
+  }
+}

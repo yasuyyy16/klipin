@@ -224,7 +224,7 @@ def platform_limits(cfg: Config, platform: str, account: UploadAccount | None) -
     if publisher is None or account is None:
         return None
     try:
-        return publisher.limits(tokens.load_tokens(account.keyring_ref)).as_dict()
+        return publisher.limits(tokens.store(account.keyring_ref)).as_dict()
     except PublisherError as exc:  # mis. info kreator TikTok gagal diambil
         log.warning("limits platform gagal", platform=platform, error=str(exc))
         return None
@@ -250,10 +250,9 @@ def disconnect(session: Session, cfg: Config, account_id: int) -> dict[str, Any]
     if account is None:
         raise ApiError(404, "NOT_FOUND", "Akun Unggah tidak ditemukan.")
     publisher = registry.get_publisher(account.platform, cfg)
-    saved = tokens.load_tokens(account.keyring_ref)
-    if publisher is not None and saved:
+    if publisher is not None and tokens.load_tokens(account.keyring_ref):
         try:
-            publisher.revoke(saved)
+            publisher.revoke(tokens.store(account.keyring_ref))
         except Exception as exc:  # noqa: BLE001 - pencabutan di platform best-effort
             log.warning("cabut token gagal", platform=account.platform, error=str(exc))
     _drop_account(session, account)

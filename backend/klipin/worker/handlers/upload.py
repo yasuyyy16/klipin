@@ -4,6 +4,7 @@ Error jaringan/5xx/429 dicoba ulang sampai 3 percobaan (`uploads.attempts`); err
 Akun Unggah `needs_reauth`. Gagal/batal → `pipeline.on_failed` menandai Unggahan `failed`.
 """
 
+from dataclasses import replace
 from time import sleep
 from typing import Any
 
@@ -80,16 +81,18 @@ def _publish_with_retry(ctx: JobContext, upload: Upload, account: UploadAccount,
     publisher = registry.get_publisher(upload.platform)
     if publisher is None:
         raise RuntimeError(registry.setup_hint(get_config(), upload.platform))
-    saved = tokens.load_tokens(account.keyring_ref)
-    if not saved:
+    store = tokens.store(account.keyring_ref)
+    if not store.load():
         _mark_needs_reauth(ctx, account.id, "Token tidak ditemukan di keyring.")
         raise RuntimeError(MSG_REAUTH.format(platform=label))
 
     def save_state(**cols: Any) -> None:
-        _update_upload(ctx, **{k: v for k, v in cols.items() if k in STATE_COLUMNS})
+        nonlocal request  # percobaan berikutnya harus tahu publish_id yang sudah dibuat
+        cols = {k: v for k, v in cols.items() if k in STATE_COLUMNS}
+        request = replace(request, **cols)
+        _update_upload(ctx, **cols)
 
     hooks = PublishHooks(progress=ctx.progress, save_state=save_state,
-                         save_tokens=lambda t: tokens.save_tokens(account.keyring_ref, t),
                          should_cancel=ctx.cancel_event.is_set)
     attempts = upload.attempts
     while True:
@@ -99,7 +102,7 @@ def _publish_with_retry(ctx: JobContext, upload: Upload, account: UploadAccount,
         _update_upload(ctx, status="uploading", attempts=attempts)
         ctx.progress(0, f"Mengunggah ke {label} (percobaan {attempts}/{MAX_ATTEMPTS})")
         try:
-            return publisher.publish(request, saved, hooks)
+            return publisher.publish(request, store, hooks)
         except PublisherAuthError as exc:
             _mark_needs_reauth(ctx, account.id, str(exc))
             raise RuntimeError(MSG_REAUTH.format(platform=label)) from exc
@@ -109,6 +112,8 @@ def _publish_with_retry(ctx: JobContext, upload: Upload, account: UploadAccount,
                 sleep(BACKOFF_S[attempts - 1])
                 ctx.check_cancelled()
         except PublisherError as exc:
+            if ctx.cancel_event.is_set():  # Unggahan sudah `failed` oleh pembatalan: simpan peringatannya
+                _update_upload(ctx, error_message=str(exc))
             raise RuntimeError(str(exc)) from exc
 
 

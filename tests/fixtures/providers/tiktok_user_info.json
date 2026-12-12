@@ -1,0 +1,13 @@
+{
+  "data": {
+    "user": {
+      "open_id": "oid-fiktif-1",
+      "display_name": "Klip Horor"
+    }
+  },
+  "error": {
+    "code": "ok",
+    "message": "",
+    "log_id": "202612120000000000000000000000FIKTIF"
+  }
+}

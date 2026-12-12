@@ -7,7 +7,7 @@ from sqlalchemy import text
 
 from klipin.config import get_config
 from klipin.publishing import tokens
-from klipin.publishing.base import PublisherTransientError
+from klipin.publishing.base import PublisherError, PublisherTransientError
 from klipin.publishing.fake import FakePublisher
 from klipin.worker import loop
 from klipin.worker.handlers import upload as upload_handler
@@ -94,6 +94,19 @@ def test_duration_over_platform_limit_blocks_auto(api, rendered):
                                    "message": "Durasi klip melebihi batas YouTube."}
 
 
+def test_dialog_asks_platform_limits_once_per_platform(api, rendered, monkeypatch):
+    """Batas TikTok lewat jaringan: saat TikTok mati, dialog tidak menunggu dua kali."""
+    calls = []
+
+    def down(self, toks):
+        calls.append(self.platform)
+        raise PublisherTransientError("timeout")
+
+    monkeypatch.setattr(FakePublisher, "limits", down)
+    assert api.get("/api/v1/clips/1/upload-dialog").status_code == 200
+    assert sorted(calls) == ["tiktok", "youtube"]
+
+
 def test_visibility_outside_options_rejected(api, rendered):
     res = _send(api, _auto("youtube", visibility="public"))
     assert res.status_code == 400
@@ -171,6 +184,59 @@ def test_transient_errors_give_up_after_three_attempts(api, rendered, monkeypatc
     row = _upload(rendered, uid)
     assert row["status"] == "failed" and row["attempts"] == 3
     assert row["error_message"] == "Gagal mengunggah ke TikTok setelah 3 percobaan."
+
+
+def test_retry_attempt_gets_publish_state_of_previous_attempt(api, rendered, monkeypatch):
+    real = FakePublisher.publish
+    seen = []
+
+    def flaky(self, request, toks, hooks):
+        seen.append((request.platform_publish_id, request.resumable_session_url))
+        if len(seen) == 1:
+            hooks.save_state(platform_publish_id="pub-1", resumable_session_url="https://unggah/1")
+            raise PublisherTransientError("respons hilang")
+        return real(self, request, toks, hooks)
+
+    monkeypatch.setattr(FakePublisher, "publish", flaky)
+    _send(api, _auto("tiktok"))
+    _run_queued(rendered)
+    assert seen == [(None, None), ("pub-1", "https://unggah/1")]
+
+
+def test_retry_upload_carries_old_publish_id(api, rendered, monkeypatch):
+    """Unggahan gagal mungkin sudah terkirim: adapter mengecek publish_id lama sebelum memposting."""
+    real = FakePublisher.publish
+    seen = []
+
+    def sent_then_lost(self, request, toks, hooks):
+        seen.append(request.platform_publish_id)
+        if len(seen) == 1:
+            hooks.save_state(platform_publish_id="pub-1")
+            raise PublisherError("Video sudah terkirim.")
+        return real(self, request, toks, hooks)
+
+    monkeypatch.setattr(FakePublisher, "publish", sent_then_lost)
+    uid = _send(api, _auto("tiktok")).json()["uploads"][0]["id"]
+    _run_queued(rendered)
+    assert api.post(f"/api/v1/uploads/{uid}/retry").status_code == 201
+    _run_queued(rendered)
+    assert seen == [None, "pub-1"]
+
+
+def test_cancel_after_file_was_sent_keeps_warning(api, rendered, monkeypatch):
+    def sent(self, request, toks, hooks):
+        with rendered.connect() as conn:
+            job_id = conn.execute(text("SELECT id FROM jobs WHERE status = 'running'")).scalar()
+        assert api.post(f"/api/v1/jobs/{job_id}/cancel").status_code == 200
+        running.cancel_event.set()
+        raise PublisherError("Video sudah terkirim.")
+
+    monkeypatch.setattr(FakePublisher, "publish", sent)
+    uid = _send(api, _auto("tiktok")).json()["uploads"][0]["id"]
+    running = loop.claim(rendered, heavy=False)
+    loop.run_job(running)
+    row = _upload(rendered, uid)
+    assert row["status"] == "failed" and row["error_message"] == "Video sudah terkirim."
 
 
 def test_known_post_id_is_not_posted_twice(api, rendered, monkeypatch):

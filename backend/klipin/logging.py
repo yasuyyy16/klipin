@@ -89,6 +89,7 @@ def setup_logging(cfg: Config, process: str) -> None:
     root = logging.getLogger()
     root.handlers[:] = [file_handler, console]
     root.setLevel(cfg.klipin_log_level)
+    logging.getLogger("httpx").setLevel(logging.WARNING)  # INFO mencatat URL, termasuk URL sesi unggah
 
     structlog.configure(
         processors=[*shared, structlog.stdlib.ProcessorFormatter.wrap_for_formatter],

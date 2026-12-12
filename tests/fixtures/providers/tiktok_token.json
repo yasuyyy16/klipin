@@ -1,0 +1,9 @@
+{
+  "access_token": "act.contoh-akses-baru-000001",
+  "expires_in": 7200,
+  "open_id": "oid-fiktif-1",
+  "refresh_expires_in": 15552000,
+  "refresh_token": "rft.contoh-refresh-baru-000001",
+  "scope": "user.info.basic,video.publish",
+  "token_type": "Bearer"
+}

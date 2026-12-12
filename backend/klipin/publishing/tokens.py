@@ -9,6 +9,7 @@ from typing import Any
 import keyring
 from keyring.errors import KeyringError, PasswordDeleteError
 
+from klipin.publishing.base import PublisherError, TokenStore
 from klipin.secrets import SERVICE, keyring_available
 
 
@@ -34,6 +35,16 @@ def load_tokens(ref: str) -> dict[str, Any] | None:
     except KeyringError:
         return None
     return json.loads(raw) if raw else None
+
+
+def store(ref: str) -> TokenStore:
+    def save(tokens: dict[str, Any]) -> None:
+        try:
+            save_tokens(ref, tokens)
+        except (TokenStoreUnavailable, KeyringError) as exc:
+            raise PublisherError("Keyring OS tidak tersedia, token tidak bisa disimpan.") from exc
+
+    return TokenStore(load=lambda: load_tokens(ref), save=save)
 
 
 def delete_tokens(ref: str) -> None:

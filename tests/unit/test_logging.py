@@ -75,3 +75,14 @@ def test_log_file_created_and_masked(tmp_path, restore_root_logger):
     text = "\n".join(lines)
     assert "RahasiaSekali" not in text
     assert "TokenSesi99" not in text
+
+
+def test_http_request_urls_are_not_logged(tmp_path, restore_root_logger):
+    """URL sesi unggah (`uploads.resumable_session_url`) tidak boleh masuk log (05-database.md)."""
+    setup_logging(Config(_env_file=None, klipin_home=tmp_path), "test")
+    logging.getLogger("httpx").info("HTTP Request: PUT https://unggah.contoh/video/?upload_id=sesi-1")
+    logging.getLogger("klipin.test").info("penanda")
+    for h in logging.getLogger().handlers:
+        h.flush()
+    logged = (tmp_path / "logs" / "klipin.log").read_text(encoding="utf-8")
+    assert "penanda" in logged and "sesi-1" not in logged

@@ -4,8 +4,16 @@ import pytest
 
 from klipin.config import get_config
 from klipin.publishing import registry, tokens
-from klipin.publishing.base import PublisherAuthError, PublisherError, PublishHooks, PublishRequest
+from klipin.publishing.base import (
+    PublisherAuthError,
+    PublisherError,
+    PublishHooks,
+    PublishRequest,
+    TokenStore,
+)
 from klipin.publishing.fake import FakePublisher
+
+STORE = TokenStore(load=lambda: {"access_token": "a"}, save=lambda t: None)
 
 
 @pytest.fixture
@@ -52,6 +60,25 @@ def test_tokens_refused_without_keyring(monkeypatch):
         tokens.save_tokens("klipin/youtube/x", {"access_token": "a"})
 
 
+def test_token_store_reports_save_failure_as_publisher_error(memory_keyring, monkeypatch):
+    store = tokens.store("klipin/tiktok/x")
+    store.save({"access_token": "a"})
+    assert store.load() == {"access_token": "a"}
+    monkeypatch.setattr(tokens, "keyring_available", lambda: False)
+    with pytest.raises(PublisherError, match="Keyring OS tidak tersedia"):
+        store.save({"access_token": "b"})
+
+
+def test_tiktok_adapter_is_registered_and_defaults_to_unaudited(home, monkeypatch):
+    monkeypatch.setenv("KLIPIN_PROVIDERS", "real")
+    monkeypatch.setenv("TIKTOK_CLIENT_KEY", "")
+    monkeypatch.setenv("TIKTOK_CLIENT_SECRET", "")
+    monkeypatch.delenv("TIKTOK_APP_AUDITED", raising=False)
+    get_config.cache_clear()
+    publisher = registry.get_publisher("tiktok", get_config())
+    assert publisher.platform == "tiktok" and publisher.audited is False
+
+
 def _request(caption: str = "halo", visibility: str | None = "private") -> PublishRequest:
     return PublishRequest(upload_id=7, platform="youtube", file_path="x.mp4", file_bytes=10,
                           duration_ms=30_000, title="Judul", caption=caption, hashtags=["#a"],
@@ -70,8 +97,8 @@ def test_fake_publisher_oauth_and_publish():
     saved: dict = {}
     hooks = PublishHooks(progress=lambda pct, stage: None,
                          save_state=lambda **kw: saved.update(kw),
-                         save_tokens=lambda t: None, should_cancel=lambda: False)
-    res = FakePublisher("youtube").publish(_request(), {"access_token": "a"}, hooks)
+                         should_cancel=lambda: False)
+    res = FakePublisher("youtube").publish(_request(), STORE, hooks)
     assert res.external_post_id == "fake-youtube-7"
     assert res.posted_as_private is True
     assert saved == {"platform_publish_id": "fake-pub-7"}
@@ -79,11 +106,11 @@ def test_fake_publisher_oauth_and_publish():
 
 def test_fake_publisher_failure_markers():
     hooks = PublishHooks(progress=lambda *a: None, save_state=lambda **kw: None,
-                         save_tokens=lambda t: None, should_cancel=lambda: False)
+                         should_cancel=lambda: False)
     with pytest.raises(PublisherAuthError):
-        FakePublisher("youtube").publish(_request("x [fake-auth]"), {}, hooks)
+        FakePublisher("youtube").publish(_request("x [fake-auth]"), STORE, hooks)
     with pytest.raises(PublisherError, match="Unggahan ditolak platform"):
-        FakePublisher("youtube").publish(_request("x [fake-gagal]"), {}, hooks)
+        FakePublisher("youtube").publish(_request("x [fake-gagal]"), STORE, hooks)
 
 
 def test_limits_shape():

@@ -72,25 +72,28 @@ def _file_bytes(clip: Clip) -> int | None:
     return None
 
 
-def platform_auto_blockers(session: Session, cfg: Config, platform: str,
-                           clip: Clip | None = None) -> list[str]:
-    """BR-013: alasan mode `auto` tidak bisa dipilih; kosong = tersedia."""
+def platform_auto_status(session: Session, cfg: Config, platform: str,
+                         clip: Clip) -> tuple[list[str], dict[str, Any] | None]:
+    """BR-013: alasan mode `auto` tidak bisa dipilih (kosong = tersedia) dan batas platform.
+
+    Keduanya dari satu panggilan karena batas bisa lewat jaringan (TikTok).
+    """
     if not registry.is_platform_configured(cfg, platform):
-        return ["PLATFORM_NOT_CONFIGURED"]
+        return ["PLATFORM_NOT_CONFIGURED"], None
     account = oauth.active_account(session, platform)
     if account is None:
-        return ["ACCOUNT_NOT_CONNECTED"]
+        return ["ACCOUNT_NOT_CONNECTED"], None
     if account.account_status == "needs_reauth":
-        return ["ACCOUNT_NEEDS_REAUTH"]
+        return ["ACCOUNT_NEEDS_REAUTH"], None
     limits = oauth.platform_limits(cfg, platform, account)
     blockers: list[str] = []
-    if clip is not None and limits:
+    if limits:
         if output_duration_ms(clip) > limits["max_duration_s"] * 1000:
             blockers.append("DURATION_EXCEEDS_LIMIT")
         size = _file_bytes(clip)
         if size is not None and size > limits["max_bytes"]:
             blockers.append("FILE_TOO_LARGE")
-    return blockers
+    return blockers, limits
 
 
 def _auto_blocker_message(platform: str, blockers: list[str]) -> str:
@@ -276,10 +279,7 @@ def get_upload_dialog(session: Session, clip_id: int) -> dict[str, Any]:
 
     platforms_info: list[dict[str, Any]] = []
     for platform in PLATFORMS:
-        blockers = platform_auto_blockers(session, cfg, platform, clip)
-        account = oauth.active_account(session, platform)
-        lim = (oauth.platform_limits(cfg, platform, account)
-               if registry.is_platform_configured(cfg, platform) else None)
+        blockers, lim = platform_auto_status(session, cfg, platform, clip)
         existing = by_platform.get(platform)
         existing_data = (
             _upload_dict(
@@ -486,12 +486,12 @@ def _prepare_auto(session: Session, cfg: Config, clip: Clip, item: dict[str, Any
                   fields: dict[str, str], path: str) -> None:
     """BR-013 + visibilitas: isi `account_id` & `visibility`, atau tolak."""
     platform = item["platform"]
-    blockers = platform_auto_blockers(session, cfg, platform, clip)
+    blockers, limits = platform_auto_status(session, cfg, platform, clip)
     if blockers:
         raise ApiError(409, "AUTO_NOT_AVAILABLE", _auto_blocker_message(platform, blockers))
     account = oauth.active_account(session, platform)
     assert account is not None  # dijamin blockers kosong
-    options = (oauth.platform_limits(cfg, platform, account) or {}).get("visibility_options") or []
+    options = (limits or {}).get("visibility_options") or []
     visibility = item["visibility"]
     if options and visibility is None:
         visibility = options[0]
@@ -547,7 +547,8 @@ def retry_upload(session: Session, upload_id: int) -> dict[str, Any]:
         _prepare_auto(session, get_config(), clip, item, {}, "visibility")
     upload = Upload(clip_id=clip.id, platform=old.platform, mode="auto", status="pending",
                     title=old.title, caption=old.caption, hashtags=list(old.hashtags or []),
-                    visibility=item["visibility"], upload_account_id=item["account_id"])
+                    visibility=item["visibility"], upload_account_id=item["account_id"],
+                    platform_publish_id=old.platform_publish_id)
     session.add(upload)
     session.flush()
     return _new_upload_response(session, clip, upload, _queue_upload_job(session, upload))
