@@ -8,12 +8,17 @@
    Mode kandidat dulu: hanya jendela yang dinilai LLM yang jadi kandidat, bila ada.
 4. Klip `auto` berstatus `candidate` diganti; Klip yang sudah direview, `live_marker`, dan
    `manual` tidak disentuh dan rentangnya dihindari (BR-005).
+
+Fase `live_block` (FR-013): satu blok rekaman live (`scope_*`). Sinyal Audio dari segmen `.ts`
+(baseline 60 dtk sebelum blok), tanpa Sinyal Chat; hanya Kandidat `auto` di rentang blok yang
+diganti, dan hanya selama stream masih `recording`.
 """
 
 import json
 from collections.abc import Callable, Sequence
 from pathlib import Path
 
+import numpy as np
 from sqlalchemy import Connection, Engine, text
 
 from klipin import app_settings, usage
@@ -25,10 +30,13 @@ from klipin.providers.llm import HighlightJudge, JudgeUnavailable, get_judge, ju
 from klipin.providers.llm.base import JudgeResult, WindowInput
 from klipin.worker.context import JobContext
 from klipin.worker.handlers import register
+from klipin.worker.handlers.download import stream_dir
+from klipin.worker.handlers.transcribe import resolve_live_segments, write_concat_list
 
 CONTEXT_MS = 15_000  # transkrip jendela 60 dtk + 15 dtk di kiri-kanan ≈ "±90 detik" (INT-05)
 MERGE_GAP_MS = 2_000
 MSG_NO_SOURCE = "Video sumber tidak tersedia, Sinyal Audio tidak bisa dihitung."
+MSG_NO_SEGMENTS = "Segmen live tidak tersedia, Sinyal Audio blok tidak bisa dihitung."
 REVIEWED = ("approved", "rejected", "rendering", "rendered", "render_failed")
 
 
@@ -153,10 +161,20 @@ def _judge(ctx: JobContext, windows: list[preselect.Window],
 
 
 def _replace_clips(ctx: JobContext, chosen: list[candidates.Candidate], preset: int,
-                   style: int, name: str) -> None:
+                   style: int, name: str, within: tuple[int, int] | None = None) -> bool:
     with ctx.engine.begin() as conn:
-        conn.execute(text("DELETE FROM clips WHERE source_stream_id = :s AND origin = 'auto' "
-                          "AND status = 'candidate'"), {"s": ctx.source_stream_id})
+        if within is None:
+            conn.execute(text("DELETE FROM clips WHERE source_stream_id = :s AND origin = 'auto' "
+                              "AND status = 'candidate'"), {"s": ctx.source_stream_id})
+        else:
+            # Blok yang selesai setelah rekaman berhenti tidak boleh menimpa hasil pipeline penuh.
+            status = conn.execute(text("SELECT status FROM source_streams WHERE id = :s"),
+                                  {"s": ctx.source_stream_id}).scalar()
+            if status != "recording":
+                return False
+            conn.execute(text("DELETE FROM clips WHERE source_stream_id = :s AND origin = 'auto' "
+                              "AND status = 'candidate' AND start_ms >= :a AND start_ms < :b"),
+                         {"s": ctx.source_stream_id, "a": within[0], "b": within[1]})
         for c in chosen:
             row = c.source.payload
             conn.execute(text(
@@ -169,21 +187,123 @@ def _replace_clips(ctx: JobContext, chosen: list[candidates.Candidate], preset: 
                  "p": int(c.source.partial), "cat": row["category"], "re": row["reason"],
                  "t": row["title"] or f"{name} - {clock(c.start_ms)}"[:100],
                  "preset": preset, "style": style})
+    return True
+
+
+def _score_settings(conn: Connection) -> tuple[Weights, int, int | None]:
+    weights = Weights.from_setting(app_settings.value(conn, "score_weights"))
+    threshold = int(app_settings.value(conn, "score_min_threshold", 40))
+    raw_llm_min = app_settings.value(conn, "score_llm_min", 50)  # JSON null = aturan mati
+    return weights, threshold, None if raw_llm_min is None else int(raw_llm_min)
+
+
+def _block_audio(ctx: JobContext, segments: list[Path], lo: int, hi: int) -> np.ndarray:
+    """Sinyal Audio per detik (indeks dari awal stream) untuk [lo, hi) dari segmen live."""
+    base = max(0, lo - audio_signal.BASELINE_S * 1000)
+    audio_dir = stream_dir(ctx.source_stream_id) / "audio"
+    audio_dir.mkdir(parents=True, exist_ok=True)
+    concat = audio_dir / f"_loudness_{ctx.id}.txt"
+    write_concat_list(concat, segments)
+    try:
+        loud = audio_signal.loudness_db_per_second(
+            concat, start_ms=base, end_ms=hi, input_args=("-f", "concat", "-safe", "0"),
+            should_cancel=ctx.cancel_event.is_set)
+    finally:
+        concat.unlink(missing_ok=True)
+    return np.concatenate((np.zeros(base // 1000), audio_signal.spike_signal(loud)))
+
+
+def _run_live_block(ctx: JobContext, judge_factory: Callable[[Engine], HighlightJudge]) -> int:
+    sid, lo, hi = ctx.source_stream_id, int(ctx.scope_start_ms), int(ctx.scope_end_ms)
+    with ctx.engine.connect() as conn:
+        status = conn.execute(text("SELECT status FROM source_streams WHERE id = :s"),
+                              {"s": sid}).scalar()
+    if status != "recording":
+        ctx.log("Rekaman sudah berhenti: blok ini dinilai oleh pipeline penuh")
+        ctx.progress(100, "Selesai")
+        return 0
+    segments = resolve_live_segments(sid)
+    if not segments:
+        raise RuntimeError(MSG_NO_SEGMENTS)
+    with ctx.engine.connect() as conn:
+        weights, threshold, llm_min = _score_settings(conn)
+    ctx.progress(5, "Menghitung Sinyal Audio blok")
+    audio = _block_audio(ctx, segments, lo, hi)
+    # Hanya jendela 60 dtk penuh: grid sama dengan pipeline penuh sehingga cache LLM terpakai.
+    windows = [w for w in preselect.build_windows(lo, hi, audio, None)
+               if w.end_ms - w.start_ms == preselect.WINDOW_MS]
+    preselect.preselect(windows, hi - lo, seed=sid)
+    with ctx.engine.begin() as conn:
+        preselect.store(conn, sid, windows, prune=False)
+    ctx.log(f"Blok {clock(lo)}–{clock(hi)}: {len(windows)} jendela, "
+            f"{sum(w.preselected for w in windows)} lolos pra-seleksi")
+    ctx.progress(20, "Menilai jendela dengan LLM")
+    _judge(ctx, windows, judge_factory)
+    return _finish_candidates(ctx, (lo, hi), weights, threshold, llm_min, within=(lo, hi))
+
+
+def _finish_candidates(ctx: JobContext, bounds: tuple[int, int], weights: Weights, threshold: int,
+                       llm_min: int | None, *, within: tuple[int, int] | None = None) -> int:
+    sid = ctx.source_stream_id
+    ctx.progress(92, "Memilih Kandidat Klip")
+    lo, hi = within or (0, 0)
+    with ctx.engine.connect() as conn:
+        rows = conn.execute(text(
+            "SELECT start_ms, end_ms, audio_signal, chat_signal, llm_status, llm_score, "
+            "llm_category, llm_reason, llm_suggested_start_ms, llm_suggested_end_ms, "
+            "llm_suggested_title FROM highlight_windows WHERE source_stream_id = :s"
+            + ("" if within is None else " AND start_ms >= :lo AND end_ms <= :hi")),
+            {"s": sid, "lo": lo, "hi": hi}).all()
+        occupied = [tuple(r) for r in conn.execute(text(
+            "SELECT start_ms, end_ms FROM clips WHERE source_stream_id = :s AND origin = 'auto' "
+            "AND status IN (" + ",".join(f"'{st}'" for st in REVIEWED) + ")"), {"s": sid})]
+        preset, style, name = defaults(conn, sid)
+        # Blok live hanya menilai jendela terpilih dengan LLM, sama seperti mode kandidat dulu.
+        candidates_only = within is not None or "ranges" in _transcribe_checkpoint(conn, sid)
+    # Mode kandidat dulu (#68): skor parsial jendela tanpa LLM tidak boleh mengungguli jendela
+    # yang dinilai. Bila LLM gagal total, semua jendela tetap dipakai (BR-002).
+    if candidates_only:
+        rows = [r for r in rows if r.llm_status == "done"] or rows
+    scored = []
+    for a, b, au, ch, st, llm, cat, reason, sa, sb, title in rows:
+        done = st == "done"
+        score = combine(au, ch, llm if done else None, weights)
+        scored.append(candidates.Scored(
+            a, b, score.value, score.partial,
+            (sa - a) / 1000 if done and sa is not None else None,
+            (sb - a) / 1000 if done and sb is not None else None,
+            {"audio": au, "chat": ch, "llm": llm if done else None,
+             "category": cat if done else None, "reason": reason if done else None,
+             "title": title if done else None},
+            llm_score=llm if done else None))
+    chosen = candidates.select(scored, bounds, bounds[1] - bounds[0], threshold, occupied,
+                               llm_min=llm_min)
+    if not _replace_clips(ctx, chosen, preset, style, name, within):
+        ctx.log("Rekaman sudah berhenti: Kandidat blok tidak disimpan, pipeline penuh yang menentukan")
+        ctx.progress(100, "Selesai")
+        return 0
+    ctx.log(f"{len(chosen)} Kandidat Klip (ambang skor {threshold}"
+            + (f", Skor LLM min. {llm_min})" if llm_min is not None else ")"))
+    ctx.progress(100, "Selesai")
+    return len(chosen)
 
 
 def run(ctx: JobContext, *, judge_factory: Callable[[Engine], HighlightJudge] | None = None) -> int:
     sid = ctx.source_stream_id
     phase = ctx.checkpoint.get("phase")
+    if phase == "live_block":
+        return _run_live_block(ctx, judge_factory or get_judge)
     with ctx.engine.connect() as conn:
-        video, duration, deleted = conn.execute(text(
-            "SELECT video_path, duration_ms, source_deleted_at FROM source_streams WHERE id = :s"),
-            {"s": sid}).one()
-        weights = Weights.from_setting(app_settings.value(conn, "score_weights"))
-        threshold = int(app_settings.value(conn, "score_min_threshold", 40))
-        raw_llm_min = app_settings.value(conn, "score_llm_min", 50)  # JSON null = aturan mati
-        llm_min = None if raw_llm_min is None else int(raw_llm_min)
+        video, duration, deleted, live = conn.execute(text(
+            "SELECT video_path, duration_ms, source_deleted_at, live_analysis_enabled "
+            "FROM source_streams WHERE id = :s"), {"s": sid}).one()
+        weights, threshold, llm_min = _score_settings(conn)
         bounds = (0, duration or 0) if phase == "preselect" else transcribed_range(conn, sid, duration or 0)
         windows = _load_windows(conn, sid)
+    if live and windows and windows[-1].end_ms < (duration or 0):
+        # Jendela blok analisis live hanya menutup sebagian stream: hitung ulang dari source.mp4.
+        # Cache LLM per start_ms tetap karena store() hanya upsert kolom sinyal.
+        windows = []
 
     if phase == "preselect":
         if windows:
@@ -239,41 +359,7 @@ def run(ctx: JobContext, *, judge_factory: Callable[[Engine], HighlightJudge] | 
     ctx.progress(20, "Menilai jendela dengan LLM")
     _judge(ctx, windows, judge_factory or get_judge)
 
-    ctx.progress(92, "Memilih Kandidat Klip")
-    with ctx.engine.connect() as conn:
-        rows = conn.execute(text(
-            "SELECT start_ms, end_ms, audio_signal, chat_signal, llm_status, llm_score, "
-            "llm_category, llm_reason, llm_suggested_start_ms, llm_suggested_end_ms, "
-            "llm_suggested_title FROM highlight_windows WHERE source_stream_id = :s"),
-            {"s": sid}).all()
-        occupied = [tuple(r) for r in conn.execute(text(
-            "SELECT start_ms, end_ms FROM clips WHERE source_stream_id = :s AND origin = 'auto' "
-            "AND status IN (" + ",".join(f"'{st}'" for st in REVIEWED) + ")"), {"s": sid})]
-        preset, style, name = defaults(conn, sid)
-        candidates_only = "ranges" in _transcribe_checkpoint(conn, sid)
-    # Mode kandidat dulu (#68): skor parsial jendela tanpa LLM tidak boleh mengungguli jendela
-    # yang dinilai. Bila LLM gagal total, semua jendela tetap dipakai (BR-002).
-    if candidates_only:
-        rows = [r for r in rows if r.llm_status == "done"] or rows
-    scored = []
-    for a, b, au, ch, st, llm, cat, reason, sa, sb, title in rows:
-        done = st == "done"
-        score = combine(au, ch, llm if done else None, weights)
-        scored.append(candidates.Scored(
-            a, b, score.value, score.partial,
-            (sa - a) / 1000 if done and sa is not None else None,
-            (sb - a) / 1000 if done and sb is not None else None,
-            {"audio": au, "chat": ch, "llm": llm if done else None,
-             "category": cat if done else None, "reason": reason if done else None,
-             "title": title if done else None},
-            llm_score=llm if done else None))
-    chosen = candidates.select(scored, bounds, bounds[1] - bounds[0], threshold, occupied,
-                               llm_min=llm_min)
-    _replace_clips(ctx, chosen, preset, style, name)
-    ctx.log(f"{len(chosen)} Kandidat Klip (ambang skor {threshold}"
-            + (f", Skor LLM min. {llm_min})" if llm_min is not None else ")"))
-    ctx.progress(100, "Selesai")
-    return len(chosen)
+    return _finish_candidates(ctx, bounds, weights, threshold, llm_min)
 
 
 @register("score_highlights")

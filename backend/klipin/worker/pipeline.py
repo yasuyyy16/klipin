@@ -83,6 +83,14 @@ def _latest_succeeded(conn: Connection, stream_id: int, job_type: str) -> bool:
     return True
 
 
+def _checkpoint(conn: Connection, job_id: int) -> dict:
+    raw = conn.execute(text("SELECT checkpoint FROM jobs WHERE id = :id"), {"id": job_id}).scalar()
+    try:
+        return json.loads(raw) if raw else {}
+    except ValueError:
+        return {}
+
+
 def on_start(conn: Connection, job: JobInfo) -> None:
     if job.job_type == "download":
         set_stream_status(conn, job.source_stream_id, "downloading")
@@ -92,8 +100,14 @@ def on_start(conn: Connection, job: JobInfo) -> None:
 
 def on_success(conn: Connection, job: JobInfo) -> None:
     if not _is_stream_wide(job):
-        # shortcut: transcribe berrentang (Penanda Live) tidak memicu Job lain; blok analisis
-        # live (FR-013) membuat score_highlights per blok di v1.1. render/upload: T-046 & v1.1.
+        # Transcribe berrentang Penanda Live tidak memicu Job lain; blok analisis live (FR-013)
+        # lanjut ke score_highlights blok yang sama. render/upload: T-046 & v1.1.
+        if job.job_type == "transcribe" and _checkpoint(conn, job.id).get("live_block"):
+            end_ms = conn.execute(text("SELECT scope_end_ms FROM jobs WHERE id = :id"),
+                                  {"id": job.id}).scalar()
+            create_job(conn, "score_highlights", job.source_stream_id,
+                       scope_start_ms=job.scope_start_ms, scope_end_ms=end_ms, is_heavy=0,
+                       checkpoint=json.dumps({"phase": "live_block"}))
         return
     stream = job.source_stream_id
     if job.job_type in ("download", "record_live"):
@@ -107,11 +121,7 @@ def on_success(conn: Connection, job: JobInfo) -> None:
             create_job(conn, "transcribe", stream,
                        awaiting_confirmation=int(usage.needs_confirmation(conn, duration)))
     elif job.job_type == "score_highlights":
-        raw_cp = conn.execute(text("SELECT checkpoint FROM jobs WHERE id = :id"), {"id": job.id}).scalar()
-        try:
-            cp = json.loads(raw_cp) if raw_cp else {}
-        except ValueError:
-            cp = {}
+        cp = _checkpoint(conn, job.id)
         if cp.get("phase") == "preselect":
             ranges = cp.get("candidate_ranges") or []
             total_audio_ms = sum(max(0, int(e) - int(s)) for s, e in ranges)

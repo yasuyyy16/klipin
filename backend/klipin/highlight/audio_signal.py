@@ -9,7 +9,7 @@ Sinyal jendela = nilai tertinggi per detik di dalam jendela (teriakan 1 detik te
 """
 
 import subprocess
-from collections.abc import Callable
+from collections.abc import Callable, Sequence
 from pathlib import Path
 
 import numpy as np
@@ -26,12 +26,15 @@ MIN_STD_DB = 1.0  # audio nyaris konstan: hindari pembagian dengan ~0
 
 
 def loudness_db_per_second(src: Path, *, start_ms: int = 0, end_ms: int | None = None,
-                           should_cancel: Callable[[], bool] | None = None) -> np.ndarray:
-    """Loudness RMS (dBFS) tiap detik di [start_ms, end_ms). Tanpa trek audio → array kosong."""
+                           should_cancel: Callable[[], bool] | None = None,
+                           input_args: Sequence[str] = ()) -> np.ndarray:
+    """Loudness RMS (dBFS) tiap detik di [start_ms, end_ms). Tanpa trek audio → array kosong.
+
+    `input_args` diletakkan sebelum `-i`, mis. `-f concat -safe 0` untuk daftar segmen live."""
     args = [ffmpeg_bin(), "-hide_banner", "-loglevel", "error", "-nostdin"]
     if start_ms:
         args += ["-ss", f"{start_ms / 1000:.3f}"]
-    args += ["-i", str(src)]
+    args += [*input_args, "-i", str(src)]
     if end_ms is not None:
         args += ["-t", f"{(end_ms - start_ms) / 1000:.3f}"]
     args += ["-vn", "-ac", "1", "-ar", str(SAMPLE_RATE), "-f", "s16le", "-acodec", "pcm_s16le",

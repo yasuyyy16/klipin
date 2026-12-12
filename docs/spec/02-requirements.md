@@ -1,5 +1,5 @@
 # Spesifikasi Kebutuhan: Klipin
-> Versi 1.13 · 2026-12-12 · Status: Draf · Dokumen terkait: 01-prd.md, 07-integrasi.md
+> Versi 1.14 · 2026-12-12 · Status: Draf · Dokumen terkait: 01-prd.md, 07-integrasi.md
 
 ## 1. Kebutuhan Fungsional
 Semua FR dijalankan oleh peran **Pengguna** (satu-satunya peran). Istilah mengikuti Kamus Istilah di 01-prd.md.
@@ -125,7 +125,7 @@ Semua FR dijalankan oleh peran **Pengguna** (satu-satunya peran). Istilah mengik
 ### FR-013 Analisis live bertahap
 - **Fitur/Story:** F-07
 - **Peran:** Pengguna (dipicu otomatis)
-- **Deskripsi:** Jika opsi "Analisis selama live" aktif, setiap blok rekaman (default 5 menit) yang selesai dijalankan melalui `transcribe` dan `score_highlights` khusus blok tersebut. Kandidat Klip baru muncul di P-03 selama rekaman berlangsung.
+- **Deskripsi:** Jika opsi "Analisis selama live" aktif, setiap blok rekaman (default 5 menit) yang selesai dijalankan melalui `transcribe` dan `score_highlights` khusus blok tersebut. Kandidat Klip baru muncul di P-03 selama rekaman berlangsung. Rincian perilaku di K-90.
 - **Kriteria penerimaan:**
   - [ ] Given opsi aktif dan rekaman berjalan 12 menit, when dua blok pertama selesai, then Kandidat Klip dari menit 0–10 (jika ada) sudah tampil di P-03 sebelum rekaman berhenti.
   - [ ] Given rekaman berhenti, when pipeline penuh berjalan, then Kata Transkrip blok yang sudah diproses tidak dikirim ulang ke API.
@@ -405,6 +405,7 @@ Keputusan yang diambil saat implementasi karena spesifikasi belum merinci; nomor
 - **K-68** (disetujui pemilik 2026-11-27) `score_highlights` pada mode transkripsi kandidat dulu (checkpoint Job `transcribe` seluruh stream terakhir berisi `ranges`, keputusan #60): Kandidat Klip `auto` hanya dipilih dari jendela dengan `llm_status = done`, agar skor parsial jendela yang tidak dinilai tidak mengungguli jendela yang dinilai LLM. Jumlah kandidat boleh lebih sedikit dari batas BR-006. Bila tidak ada satu pun jendela yang berhasil dinilai, semua jendela dipakai dengan skor parsial (BR-002). Mode `full` tidak berubah. _(kode: `worker/handlers/score_highlights.py`)_
 - **K-83** (disetujui pemilik 2026-11-28, kalibrasi T-062) Ambang Skor LLM: jendela yang sudah dinilai LLM (`llm_status = done`) hanya boleh menjadi Kandidat Klip bila Skor LLM ≥ pengaturan `score_llm_min` (default 50, 0–100, JSON `null` = aturan mati), sehingga Sinyal Audio yang keras tidak meloloskan momen yang dinilai LLM tidak layak. Jendela tanpa nilai LLM (LLM gagal, skor parsial) tidak terkena aturan ini. Bila semua jendela berskor LLM di bawah ambang, stream bisa tanpa Kandidat. Data kalibrasi (review Set Evaluasi #9–#13, penilai Claude atas permintaan pemilik): 33 Kandidat → 12, presisi 36% → 92% (11/12), 1 Klip layak terbuang (Skor LLM 48); ambang dikalibrasi pada data yang sama dengan penilaiannya _(kode: `highlight/candidates.py`, `worker/handlers/score_highlights.py`; migrasi `0010`)_
 - **K-84** (disetujui pemilik 2026-11-29) Layout Tersimpan (FR-030). Pendekatan yang dipilih adalah tabel induk `saved_layouts` + `saved_layout_layers`: FK `asset_id ON DELETE RESTRICT` menjaga aturan file pustaka di database. Region Cam dan teks disimpan sebagai JSON yang divalidasi skema server yang sama dengan `PUT /clips/{id}/regions` & `/edit`. Opsi yang ditolak: satu tabel JSON (cek file dipakai hanya di kode) dan tabel cermin penuh (kolom duplikat, CHECK pemilik `cam_regions` harus diubah). Penerapan tidak masuk riwayat Urungkan editor: riwayat Klip itu dikosongkan, dan UI meminta konfirmasi bila Klip sudah punya lapisan/teks _(kode: `saved_layouts.py`, `api/routes/saved_layouts.py`; migrasi `0011`)_
+- **K-90** (disetujui pemilik 2026-12-12) Analisis live bertahap (FR-013). (1) Tiap blok `live_block_minutes` yang selesai direkam → Job `transcribe` berrentang (`checkpoint.live_block`, `is_heavy = 0` karena `record_live` memegang slot berat) → `score_highlights` fase `live_block` dengan rentang yang sama. Seluruh blok ditranskripsi, bukan hanya rentang kandidat, dan tanpa konfirmasi biaya FR-022 per blok: mencentang opsi dianggap persetujuan, jadi biaya transkripsi mencakup seluruh durasi live. `record_live` menyimpan `blocks_queued` di checkpoint sehingga blok tidak diantrekan ganda saat rekaman dilanjutkan. (2) Sinyal Audio dibaca dari segmen `.ts` dengan baseline 60 dtk sebelum blok; tanpa Sinyal Chat karena chat live belum direkam. (3) Hanya jendela 60 dtk penuh di dalam blok (grid sama dengan pipeline penuh), `store` tanpa menghapus jendela di luar blok; momen yang memotong batas blok baru tertangkap setelah rekaman berhenti. (4) Kandidat blok hanya mengganti Kandidat `auto` belum direview yang `start_ms`-nya di dalam blok, dan hanya selama Stream Sumber `recording`; Job blok yang berjalan setelah rekaman berhenti selesai tanpa error dan menyerahkan blok itu ke pipeline penuh. (5) Setelah berhenti, pipeline penuh menyusun ulang peringkat seluruh stream: potongan transkrip yang sudah `done` tidak dikirim ulang, jendela dihitung ulang dari `source.mp4`, cache LLM per jendela dipakai ulang; Kandidat live yang belum direview bisa diganti, yang disetujui/ditolak tetap. (6) Render tetap menunggu `source.mp4` _(kode: `worker/handlers/record_live.py`, `worker/pipeline.py`, `worker/handlers/score_highlights.py`; tes: `tests/integration/test_live_analysis.py`, `tests/unit/test_live_blocks.py`)_
 
 ## Asumsi & Pertanyaan Terbuka
 - [ASUMSI] Bobot skor default (30/20/50), ambang skor 40, dan rumus jumlah kandidat (BR-006) adalah titik awal; dikalibrasi setelah uji dengan 3–5 stream nyata.
@@ -419,6 +420,7 @@ Keputusan yang diambil saat implementasi karena spesifikasi belum merinci; nomor
 ## Riwayat Perubahan
 | Versi | Tanggal | Perubahan |
 |---|---|---|
+| 1.14 | 2026-12-12 | FR-013 diterapkan, rincian perilaku di K-90 (keputusan #90) |
 | 1.13 | 2026-12-12 | NFR-007: backend hanya Windows 10/11, macOS dihapus (keputusan #89) |
 | 1.12 | 2026-12-11 | Tambah FR-031 Klip 16:9 (keputusan #87) |
 | 1.11 | 2026-11-29 | Tambah FR-030 Layout Tersimpan, validasi nama layout, dan K-84 (keputusan #84) |

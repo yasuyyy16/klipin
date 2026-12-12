@@ -88,15 +88,17 @@ def preselect(windows: Sequence[Window], duration_ms: int, seed: int) -> list[Wi
     return chosen
 
 
-def store(conn: Connection, stream_id: int, windows: Sequence[Window]) -> None:
-    """Upsert jendela; kolom `llm_*` jendela yang sudah ada dipertahankan (cache LLM)."""
+def store(conn: Connection, stream_id: int, windows: Sequence[Window], *, prune: bool = True) -> None:
+    """Upsert jendela; kolom `llm_*` jendela yang sudah ada dipertahankan (cache LLM).
+
+    `prune=False` (blok analisis live) tidak menghapus jendela di luar daftar."""
     now = utcnow()
     starts = [w.start_ms for w in windows]
-    if starts:
+    if prune and starts:
         conn.execute(text(
             "DELETE FROM highlight_windows WHERE source_stream_id = :s AND start_ms NOT IN ("
             + ",".join(str(s) for s in starts) + ")"), {"s": stream_id})
-    else:
+    elif prune:
         conn.execute(text("DELETE FROM highlight_windows WHERE source_stream_id = :s"),
                      {"s": stream_id})
     for w in windows:

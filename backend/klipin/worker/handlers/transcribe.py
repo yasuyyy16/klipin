@@ -154,7 +154,14 @@ def _ensure_chunks(engine: Engine, stream_id: int, plan: list[PlannedChunk]) -> 
     return {r["start_ms"]: dict(r) for r in rows}
 
 
-def _resolve_live_segments(stream_id: int) -> list[Path]:
+def write_concat_list(path: Path, segments: list[Path]) -> None:
+    """Daftar input demuxer `concat` FFmpeg untuk segmen live."""
+    path.write_text("".join(
+        "file '" + seg.resolve().as_posix().replace("'", "'\\''") + "'\n" for seg in segments
+    ), encoding="utf-8")
+
+
+def resolve_live_segments(stream_id: int) -> list[Path]:
     seg_dir = stream_dir(stream_id) / "segments"
     if not seg_dir.is_dir():
         return []
@@ -186,11 +193,7 @@ def _extract_from_segments(
     out = audio_dir / f"chunk_{pc.start_ms:010d}.flac"
     err_log = audio_dir / "ffmpeg.log"
     concat_file = audio_dir / f"_concat_{ctx.id}_{pc.start_ms}_{pc.end_ms}.txt"
-    lines = [
-        "file '" + seg.resolve().as_posix().replace("'", "'\\''") + "'\n"
-        for seg in segments
-    ]
-    concat_file.write_text("".join(lines), encoding="utf-8")
+    write_concat_list(concat_file, segments)
     try:
         with err_log.open("wb") as err:
             code = ctx.run(
@@ -384,7 +387,7 @@ def run(ctx: JobContext, *,
     if deleted:
         raise RuntimeError(MSG_NO_SOURCE)
     video_path = Path(video) if video and Path(video).is_file() else None
-    live_segments = _resolve_live_segments(stream_id) if video_path is None else []
+    live_segments = resolve_live_segments(stream_id) if video_path is None else []
     fake_no_media = (
         video_path is None
         and not live_segments

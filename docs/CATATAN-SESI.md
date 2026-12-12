@@ -4,7 +4,7 @@ Dibaca agent sebelum melanjutkan task di device mana pun. Riwayat percakapan dan
 tidak ikut ter-clone, jadi semua yang penting dicatat di sini. Spesifikasi di `docs/spec/`
 tetap sumber kebenaran; file ini hanya mencatat hal yang belum (atau tidak) masuk ke sana.
 
-Terakhir diperbarui: 2026-12-12, setelah Klip 16:9 (keputusan #87, sudah di `main`). T-062 putaran 2 dijalankan 2026-12-11; perbaikan saran preset gaming (#88) disetujui; T-062 dicentang pemilik 2026-12-11. Checkpoint 4 lulus 2026-12-12; Klipin hanya untuk Windows (#89). Sebelumnya: kalibrasi saran Preset Layout T-062 (#86) dan Redesign UI (#85).
+Terakhir diperbarui: 2026-12-12, F-07 Analisis live bertahap selesai (keputusan #90 disetujui, K-90). Sebelumnya, setelah Klip 16:9 (keputusan #87, sudah di `main`). T-062 putaran 2 dijalankan 2026-12-11; perbaikan saran preset gaming (#88) disetujui; T-062 dicentang pemilik 2026-12-11. Checkpoint 4 lulus 2026-12-12; Klipin hanya untuk Windows (#89). Sebelumnya: kalibrasi saran Preset Layout T-062 (#86) dan Redesign UI (#85).
 
 ## Posisi kerja
 
@@ -13,6 +13,7 @@ Terakhir diperbarui: 2026-12-12, setelah Klip 16:9 (keputusan #87, sudah di `mai
 - Klip 16:9 (keputusan #87, F-21/FR-031, di luar `tasks.md`) selesai 2026-12-11, di-merge ke `main` dan di-push (`3eca5a0`): migrasi `0013`, `layout/frame_crop.py`, kanvas render 1920×1080, `FrameCropEditor.tsx`. Desain & rencana: `docs/superpowers/specs/2026-12-10-klip-16x9-crop-design.md`, `docs/superpowers/plans/2026-12-10-klip-16x9-crop.md`.
 - Layout Tersimpan (keputusan #84, di luar `tasks.md`) selesai 2026-11-29: migrasi `0011`, `saved_layouts.py`, `SavedLayoutPanel.tsx`, tes `tests/integration/test_saved_layouts.py` & `frontend/e2e/f20_saved_layout.spec.ts`.
 - T-061 selesai 2026-11-28 (hanya Deepgram, acuan Gemini; hasil di `07-integrasi.md v2.9`). T-062 dicentang 2026-12-11 (subtitle gabungan 81,0%). Semua task MVP selesai dan Checkpoint 4 lulus 2026-12-12 (`09-testing.md v1.8` §6, tanpa butir mode otomatis).
+- F-07 Analisis live bertahap (FR-013, TC-064, fase v1.1) dikerjakan 2026-12-12, hanya backend (P-03 sudah menampilkan semua Klip stream lewat SSE `clip.created`). Rencana: `docs/superpowers/plans/2026-12-12-analisis-live-bertahap.md`; tes `tests/integration/test_live_analysis.py`, `tests/unit/test_live_blocks.py`. Keputusan #90 disetujui pemilik 2026-12-12, isi di `02-requirements.md v1.14` K-90. Belum dicoba di live sungguhan.
 - T-062 putaran 1 (2026-11-28/29). Penilainya Claude atas permintaan pemilik, dari transkrip dan frame, tanpa menonton. Laporan lengkap: `{KLIPIN_HOME}/eval/laporan-20261128-172931.md`.
   - Kandidat relevan 36% (12/33), di bawah target 50%. Ditangani #83: 92% pada data yang sama, belum diuji di stream baru.
   - Layout tepat 71% (5/7, penilaian visual), di bawah target 80%.
@@ -39,7 +40,7 @@ Terakhir diperbarui: 2026-12-12, setelah Klip 16:9 (keputusan #87, sudah di `mai
 Keputusan baru dicatat di sini dengan status **Menunggu** (jangan diubah tanpa bertanya).
 Setelah pemilik menyetujui, isinya dipindah ke dokumen spesifikasi terkait (bagian
 "Keputusan implementasi", versi naik + baris Riwayat Perubahan) dan baris di sini tinggal
-indeks. Per 2026-12-12 keputusan #1–#89 sudah disetujui; nomor berikutnya: #90.
+indeks. Per 2026-12-12 keputusan #1–#90 sudah disetujui; nomor berikutnya: #91.
 
 | # | Ringkas | Status |
 |---|---|---|
@@ -132,6 +133,7 @@ indeks. Per 2026-12-12 keputusan #1–#89 sudah disetujui; nomor berikutnya: #90
 | 87 | Klip 16:9 (F-21/FR-031): rasio per Klip 9:16/16:9, satu Area tampil 16:9 (`frame_crop`), render 1920×1080 + .srt, ikut Layout Tersimpan; preset 9:16 tidak diubah (migrasi `0013`). Keputusan pembangun yang belum ditinjau pemilik: (a) ukuran font & outline subtitle/teks **tidak** diperkecil di 16:9, karena hasil skala 0,5625 (±38 px) terlalu kecil di HP; (b) Mode Ringan (ukuran sumber tidak diketahui) → area dipaskan ke 16:9 saat render; (c) Layout Tersimpan memasang ulang area ke ukuran sumber Klip tujuan, Klip yang sumbernya dihapus dilewati dengan peringatan; (d) Rasio & Area tampil disimpan langsung tanpa Urungkan, area lewat tombol "Simpan area"; (e) `klipin qa-sheet` Klip 16:9 memakai ubin 640×360 dan pratinjau HP `clip_{id}_mobile_{w}x{h}.png` | Disetujui pemilik 2026-12-10; isi di `01-prd.md v1.9`, `02-requirements.md v1.12`, `05-database.md v1.15`, `06-api.md v1.15`, `08-ui-ux.md v1.11`, `09-testing.md v1.7` (TC-077–TC-081) |
 | 88 | Saran preset T-062 putaran 2: wajah utama per sampel = wajah terdekat ke posisi terpadat (pusat wajah dengan tetangga ≤ 4% terbanyak), bukan wajah terbesar, karena wajah karakter saat cutscene game sering lebih besar dari facecam (`layout/regions.py::_main_faces`, tes `test_gaming_with_frequent_cutscene_faces_larger_than_facecam`) | Disetujui pemilik 2026-12-11, isi lengkap di `04-arsitektur.md v1.15` K-88 |
 | 89 | Klipin hanya untuk Windows 10/11; macOS dan Linux di luar lingkup. Kode lintas OS yang sudah ada dibiarkan | Keputusan pemilik 2026-12-12, isi di `02-requirements.md v1.13` NFR-007 dan `09-testing.md v1.8` §6 |
+| 90 | F-07 Analisis live bertahap: blok rekaman ditranskripsi & dinilai selama live, Kandidat blok hanya mengganti Kandidat belum direview di blok itu, pipeline penuh menyusun ulang setelah berhenti | Disetujui pemilik 2026-12-12, isi lengkap di `02-requirements.md v1.14` K-90, `tasks.md v1.4` |
 
 
 ## Sengaja ditunda ke task tertentu
@@ -139,7 +141,6 @@ indeks. Per 2026-12-12 keputusan #1–#89 sudah disetujui; nomor berikutnya: #90
 | Hal | Ke task |
 |---|---|
 | Tab P-07 Akun Unggah (sengaja belum ditampilkan) | v1.1 |
-| Analisis live per blok (scope transcribe/score) | v1.1 (FR-013) |
 | Badge "Kanal dikenal: preset X tersimpan" | T-034 |
 | Simpan parameter preset per Klip dari slider P-05 (bila diperlukan di luar nilai bawaan `layout_presets`) | pasca-MVP |
 

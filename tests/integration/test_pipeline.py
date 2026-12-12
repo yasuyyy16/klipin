@@ -120,6 +120,26 @@ def test_scoped_transcribe_does_not_touch_stream(db, monkeypatch):
     assert stream_status(db)[0] == "ready"
 
 
+def test_live_block_transcribe_chains_scoped_light_score(db, monkeypatch):
+    # FR-013: blok analisis live → score_highlights blok yang sama, tanpa mengubah status stream.
+    # Handler kosong: handler palsu menimpa checkpoint, handler asli mempertahankannya.
+    monkeypatch.setitem(HANDLERS, "transcribe", lambda ctx: None)
+    monkeypatch.setitem(HANDLERS, "score_highlights", lambda ctx: None)
+    with db.begin() as conn:
+        conn.execute(text("DELETE FROM jobs"))
+        conn.execute(text("UPDATE source_streams SET status = 'recording'"))
+        pipeline.create_job(conn, "transcribe", 1, scope_start_ms=300_000, scope_end_ms=600_000,
+                            is_heavy=0, checkpoint='{"live_block": true}')
+    run_until_idle(db)
+    with db.connect() as conn:
+        rows = conn.execute(text(
+            "SELECT job_type, status, scope_start_ms, scope_end_ms, is_heavy, "
+            "json_extract(checkpoint, '$.phase') FROM jobs ORDER BY id")).all()
+    assert rows == [("transcribe", "succeeded", 300_000, 600_000, 0, None),
+                    ("score_highlights", "succeeded", 300_000, 600_000, 0, "live_block")]
+    assert stream_status(db)[0] == "recording"
+
+
 def test_invalid_transition_is_skipped(db):
     with db.begin() as conn:
         assert pipeline.set_stream_status(conn, 1, "ready") is False  # queued -> ready tidak sah

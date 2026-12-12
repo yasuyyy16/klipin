@@ -14,12 +14,14 @@ from pathlib import Path
 import structlog
 from sqlalchemy import Engine, text
 
+from klipin import app_settings
 from klipin.config import get_config
 from klipin.db.models import utcnow
 from klipin.media import fake as fake_media
 from klipin.media import probe, ytdlp
 from klipin.worker.context import JobContext
 from klipin.worker.handlers import register
+from klipin.worker.pipeline import create_job
 
 log = structlog.get_logger(__name__)
 
@@ -54,6 +56,25 @@ def _live_segment_seconds(engine: Engine) -> int:
         return max(1, int(parsed))
     except (TypeError, ValueError):
         return DEFAULT_SEGMENT_S
+
+
+def due_blocks(recorded_ms: int, block_ms: int, queued: int) -> list[tuple[int, int]]:
+    """Blok analisis live (FR-013) yang sudah selesai direkam dan belum diantrekan."""
+    return [(i * block_ms, (i + 1) * block_ms) for i in range(queued, recorded_ms // block_ms)]
+
+
+def enqueue_live_blocks(ctx: JobContext, recorded_ms: int, queued: int) -> int:
+    """Antrekan Job ringan `transcribe` per blok selesai; kembalikan jumlah blok yang sudah antre."""
+    with ctx.engine.begin() as conn:
+        block_ms = max(1, int(app_settings.value(conn, "live_block_minutes", 5) or 5)) * 60_000
+        blocks = due_blocks(recorded_ms, block_ms, queued)
+        for start_ms, end_ms in blocks:
+            # Ringan: record_live memakai slot berat selama rekaman berjalan.
+            create_job(conn, "transcribe", ctx.source_stream_id, scope_start_ms=start_ms,
+                       scope_end_ms=end_ms, is_heavy=0, checkpoint=json.dumps({"live_block": True}))
+    if blocks:
+        ctx.log(f"Analisis live: {len(blocks)} blok baru diantrekan")
+    return queued + len(blocks)
 
 
 def _load_stop_state(ctx: JobContext) -> bool:
@@ -237,8 +258,10 @@ def _save_state(
     last_gap: bool,
     ended: bool,
     seen_urls: list[str] | None = None,
+    blocks_queued: int | None = None,
 ) -> None:
     payload: dict[str, object] = {
+        "blocks_queued": ctx.checkpoint.get("blocks_queued", 0) if blocks_queued is None else blocks_queued,
         "last_segment": last_segment,
         "recorded_ms": recorded_ms,
         "gaps_ms": gaps_ms,
@@ -428,10 +451,10 @@ def run(
         )
 
     with ctx.engine.begin() as conn:
-        source_url = conn.execute(
-            text("SELECT source_url FROM source_streams WHERE id = :s"),
+        source_url, live_analysis = conn.execute(
+            text("SELECT source_url, live_analysis_enabled FROM source_streams WHERE id = :s"),
             {"s": ctx.source_stream_id},
-        ).scalar_one()
+        ).one()
         conn.execute(
             text(
                 "UPDATE source_streams SET status = 'recording', "
@@ -450,6 +473,7 @@ def run(
     gaps_ms = [list(g) for g in ctx.checkpoint.get("gaps_ms", [])]
     pending_gap = bool(ctx.checkpoint.get("last_gap", False))
     recorded_segments = _recover_existing_segments(segments_dir, last_segment)
+    blocks_queued = int(ctx.checkpoint.get("blocks_queued", 0))
 
     ctx.progress(0, "Mengambil manifest live")
     try:
@@ -514,6 +538,8 @@ def run(
                 recorded_segments.append((seg_name, seg_dur_s))
                 _write_local_live_m3u8(segments_dir, recorded_segments, seg_s, ended=False)
                 _update_stream_duration(ctx, recorded_ms)
+                if live_analysis:
+                    blocks_queued = enqueue_live_blocks(ctx, recorded_ms, blocks_queued)
                 _save_state(
                     ctx,
                     last_segment=last_segment,
@@ -522,6 +548,7 @@ def run(
                     last_gap=pending_gap,
                     ended=False,
                     seen_urls=seen_list,
+                    blocks_queued=blocks_queued,
                 )
                 pending_gap = False
                 flushed_any = True
