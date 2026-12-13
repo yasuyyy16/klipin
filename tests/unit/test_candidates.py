@@ -100,3 +100,54 @@ def test_br006_llm_min_skips_low_llm_score_but_not_unjudged():
     # aturan mati (None) = perilaku lama
     chosen = c.select([loud_bad, good, unjudged], (0, HOUR), HOUR, 40, llm_min=None)
     assert [x.source.score for x in chosen] == [90, 70, 60]
+
+
+# --- Keputusan #102: ujung Klip mengikuti ucapan -------------------------------------------
+
+BOUNDS = (0, HOUR)
+
+
+def test_tidy_drops_silent_tail_and_fills_minimum_from_the_front():
+    # Klip #117: ucapan habis di detik 10, sisanya 15 detik sepi.
+    speech = [(95_600, 99_800), (103_100, 105_000), (108_000, 113_300), (128_045, 129_300)]
+    start, end = c.tidy((103_000, 128_000), speech, BOUNDS)
+    assert end == 113_300 + c.TAIL_MS
+    assert start == 95_600 - c.LEAD_MS  # 15 detik jatuh di tengah kalimat: mulai dari awalnya
+
+
+def test_tidy_finishes_sentence_cut_at_the_end():
+    speech = [(100_000, 118_000), (119_500, 122_000), (122_100, 125_000)]
+    assert c.tidy((100_000, 120_000), speech, BOUNDS) == (100_000, 122_100)
+    # kalimat berikutnya mulai tepat setelah ujung klip: ikut disertakan
+    assert c.tidy((100_000, 119_000), speech, BOUNDS)[1] == 122_100
+
+
+def test_tidy_stops_before_long_sentence_that_just_started():
+    speech = [(100_000, 118_000), (119_980, 131_000)]  # Klip #119
+    assert c.tidy((100_000, 120_000), speech, BOUNDS)[1] == 118_000 + c.TAIL_MS
+
+
+def test_tidy_start_is_not_mid_sentence_nor_silent():
+    speech = [(98_000, 101_000), (102_000, 125_000)]
+    assert c.tidy((100_000, 125_000), speech, BOUNDS)[0] == 98_000 - c.LEAD_MS
+    assert c.tidy((90_000, 125_000), [(102_000, 125_000)], BOUNDS)[0] == 102_000 - c.LEAD_MS
+
+
+def test_tidy_without_speech_keeps_range():
+    assert c.tidy((10_000, 40_000), [(50_000, 60_000)], BOUNDS) == (10_000, 40_000)
+    assert c.tidy((10_000, 40_000), [], BOUNDS) == (10_000, 40_000)
+
+
+@settings(max_examples=200, deadline=None)
+@given(st.integers(20 * 60_000, HOUR), st.integers(0, 10_000))
+def test_tidy_properties(duration, seed):
+    rng = random.Random(seed)
+    speech, t = [], 0
+    while t < duration:
+        a = t + rng.choice([50, 400, 2_000, 12_000])
+        t = a + rng.choice([800, 3_000, 9_000, 20_000])
+        speech.append((a, min(t, duration)))
+    speech = [s for s in speech if s[0] < s[1]]
+    chosen = c.select(scored_stream(duration, seed), (0, duration), duration, 40, speech=speech)
+    if chosen:
+        assert_valid(chosen, duration)

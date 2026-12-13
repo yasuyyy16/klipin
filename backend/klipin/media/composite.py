@@ -9,6 +9,7 @@ from dataclasses import dataclass
 from pathlib import Path
 
 from klipin.cuts import TRANSITION_MS, speed_of, transition_of
+from klipin.media.loudness import LIMITER
 
 OUT_W, OUT_H, FPS, RATE = 1080, 1920, 30, 48_000
 BUMPER_MAX_MS = 15_000
@@ -201,13 +202,15 @@ def _cut_main(frames: Sequence[KeptPiece], input_ms: int, main_has_audio: bool) 
 
 def build(layout_filter: str, layers: Sequence[Layer], *, clip_ms: int, window_ms: int,
           offset_ms: int = 0, main_has_audio: bool = True, source_volume_pct: int = 100,
+          source_gain_db: float = 0.0,
           ass_filter: str | None = None, bumpers: bool = True,
           keep: Sequence[tuple[int, int]] | None = None,
           canvas: tuple[int, int] = (OUT_W, OUT_H)) -> Composite:
     """`layout_filter` berlabel keluaran `[vout]`; `layers` sudah urut `sort_order`.
 
     `keep` = bagian video utama yang dipakai (ms relatif awal input). Bila diisi, waktu lapisan
-    dan `ass_filter` mengacu ke waktu hasil setelah dipotong.
+    dan `ass_filter` mengacu ke waktu hasil setelah dipotong. `source_gain_db` menyamakan volume
+    video utama (`media/loudness.py`); `source_volume_pct` pilihan Pengguna berlaku di atasnya.
     """
     base = layout_filter.removesuffix("[vout]")
     parts = [f"{base}[v0]"]
@@ -225,7 +228,8 @@ def build(layout_filter: str, layers: Sequence[Layer], *, clip_ms: int, window_m
 
     if main_audio:
         parts.append(
-            f"[{main_audio}]{AUDIO_FORMAT},volume={source_volume_pct / 100:.2f},apad,"
+            f"[{main_audio}]{AUDIO_FORMAT},volume={source_gain_db:.2f}dB,"
+            f"volume={source_volume_pct / 100:.2f},apad,"
             f"atrim=0:{_s(window_ms)},asetpts=PTS-STARTPTS[a0]")
     else:
         parts.append(_silence(window_ms, "a0"))
@@ -259,9 +263,9 @@ def build(layout_filter: str, layers: Sequence[Layer], *, clip_ms: int, window_m
     if audio_labels:
         mix = "".join(f"[{label}]" for label in ["a0", *audio_labels])
         parts.append(f"{mix}amix=inputs={len(audio_labels) + 1}:duration=first:normalize=0,"
-                     f"alimiter=limit=0.95:level=false,{AUDIO_FORMAT}[maina]")
+                     f"{LIMITER},{AUDIO_FORMAT}[maina]")
     else:
-        parts.append("[a0]anull[maina]")
+        parts.append(f"[a0]{LIMITER},{AUDIO_FORMAT}[maina]")
 
     segments = ["[mainv][maina]"]
     intro_ms = extra_ms = 0

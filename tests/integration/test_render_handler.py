@@ -562,3 +562,39 @@ def test_render_without_subtitles_skips_ass_burnin(api, setup_stream, home):
     )
     assert srt.is_file()
     assert srt.read_text(encoding="utf-8") == ""
+
+
+# --- Keputusan #102: volume Klip disamakan ---------------------------------------------------
+
+def loudness(path: Path) -> tuple[float, float]:
+    """(LUFS, puncak sampel dBFS) seluruh file."""
+    err = subprocess.run(
+        [probe.ffmpeg_bin(), "-hide_banner", "-nostats", "-i", str(path), "-vn", "-af",
+         "loudnorm=print_format=json,volumedetect", "-f", "null", "-"],
+        capture_output=True, text=True, check=True).stderr
+    info = json.loads(err[err.rindex("{"):err.rindex("}") + 1])
+    return float(info["input_i"]), float(info["input_tp"])
+
+
+@pytest.mark.parametrize(("source_db", "source_volume"), [(0, 100), (-10, 100), (0, 50)])
+def test_render_evens_out_loudness(api, setup_stream, home, tmp_path, source_db, source_volume):
+    engine, _ = setup_stream
+    video = tmp_path / "bunyi.mp4"
+    subprocess.run(
+        [probe.ffmpeg_bin(), "-hide_banner", "-loglevel", "error", "-y", "-i", str(GAMING),
+         "-f", "lavfi", "-i", "anoisesrc=r=48000:c=pink:a=0.9:d=30:seed=1",
+         "-map", "0:v", "-map", "1:a", "-af", f"volume={source_db}dB", "-t", "30",
+         "-c:v", "copy", "-c:a", "aac", str(video)], check=True)
+    with engine.begin() as conn:
+        conn.execute(text("UPDATE source_streams SET video_path = :v, duration_ms = 30000"),
+                     {"v": str(video)})
+        conn.execute(text("UPDATE clips SET start_ms = 0, end_ms = 15000, "
+                          "source_volume_pct = :p WHERE id = 3"), {"p": source_volume})
+    assert api.post("/api/v1/clips/3/render", json={}).status_code in (200, 202)
+    run_job(claim(engine, heavy=True))
+    status, out = q(engine, "SELECT status, output_video_path FROM clips WHERE id = 3")[0]
+    assert status == "rendered"
+    lufs, peak = loudness(Path(out))
+    expected = -14 if source_volume == 100 else -20  # 50% pilihan pengguna tetap berlaku
+    assert abs(lufs - expected) < 1.5
+    assert peak <= 0

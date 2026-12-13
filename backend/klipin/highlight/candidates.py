@@ -9,6 +9,7 @@
 - Ambang LLM (BR-006, keputusan #83): jendela yang sudah dinilai LLM wajib Skor LLM ≥
   `llm_min` (default 50), agar Sinyal Audio yang keras tidak menyelamatkan momen yang dinilai
   tidak layak. Jendela tanpa nilai LLM (LLM gagal, skor parsial) tidak terkena aturan ini.
+- Ujung Klip (keputusan #102): `tidy` membuang awal/akhir yang sepi dan tidak memotong kalimat.
 """
 
 import math
@@ -18,6 +19,10 @@ from dataclasses import dataclass
 MIN_MS, MAX_MS = 15_000, 90_000
 MAX_OVERLAP_MS = 5_000
 HOUR_MS = 3_600_000
+MAX_SILENCE_MS = 5_000  # tanpa ucapan lebih lama dari ini di ujung Klip = sepi
+FINISH_MS = 4_000  # kalimat yang terpotong diselesaikan bila sisanya paling lama segini
+NEXT_MS = 1_000  # kalimat yang mulai sedekat ini dengan ujung Klip dianggap ikut terpotong
+LEAD_MS, TAIL_MS = 300, 800  # napas sebelum kata pertama dan sesudah kata terakhir
 
 
 @dataclass(frozen=True)
@@ -77,12 +82,59 @@ def correct_range(s: Scored, bounds: tuple[int, int]) -> tuple[int, int]:
     return max(lo_b, start), min(hi_b, end)
 
 
+def tidy(rng: tuple[int, int], speech: Sequence[tuple[int, int]],
+         bounds: tuple[int, int]) -> tuple[int, int]:
+    """Geser ujung Klip ke batas ucapan. `speech` = (awal, akhir) Segmen Transkrip, urut.
+
+    Rentang tanpa ucapan, atau yang hasilnya melanggar BR-004, dikembalikan apa adanya."""
+    lo, hi = bounds
+    start, end = rng
+    inside = [i for i, (a, b) in enumerate(speech) if b > start and a < end]
+    if not inside:
+        return rng
+
+    def before(i: int) -> int:
+        previous = speech[i - 1][1] if i else lo
+        return max(lo, min(speech[i][0], max(previous, speech[i][0] - LEAD_MS)))
+
+    def after(i: int) -> int:
+        following = speech[i + 1][0] if i + 1 < len(speech) else hi
+        return min(hi, max(speech[i][1], min(following, speech[i][1] + TAIL_MS)))
+
+    first, last = inside[0], inside[-1]
+    gap = speech[first][0] - start
+    if -FINISH_MS <= gap < 0 or gap > MAX_SILENCE_MS:
+        start = before(first)
+
+    last_start, last_end = speech[last]
+    following = speech[last + 1] if last + 1 < len(speech) else None
+    if last_end > end:
+        if last_end - end <= FINISH_MS:
+            end = after(last)
+        elif end - last_start < NEXT_MS and last > first:
+            end = min(end, after(last - 1))
+    elif (following and following[0] - end < NEXT_MS and following[1] - end <= FINISH_MS
+          and following[0] - last_end <= MAX_SILENCE_MS):
+        end = after(last + 1)
+    elif end - last_end > MAX_SILENCE_MS:
+        end = after(last)
+
+    if end - start < MIN_MS:  # isi kekurangannya dari depan, di awal kalimat bila dekat
+        start = max(lo, end - MIN_MS)
+        cut = next((i for i, (a, b) in enumerate(speech) if a < start < b), None)
+        if cut is not None and start - speech[cut][0] <= FINISH_MS:
+            start = before(cut)
+        end = min(hi, max(end, start + MIN_MS))
+    return (start, end) if MIN_MS <= end - start <= MAX_MS else rng
+
+
 def overlap(a: tuple[int, int], b: tuple[int, int]) -> int:
     return max(0, min(a[1], b[1]) - max(a[0], b[0]))
 
 
 def select(scored: Sequence[Scored], bounds: tuple[int, int], duration_ms: int, threshold: int,
-           occupied: Sequence[tuple[int, int]] = (), llm_min: int | None = None) -> list[Candidate]:
+           occupied: Sequence[tuple[int, int]] = (), llm_min: int | None = None,
+           speech: Sequence[tuple[int, int]] = ()) -> list[Candidate]:
     """Kandidat urut skor turun (seri: lebih awal dulu)."""
     taken: list[tuple[int, int]] = list(occupied)
     out: list[Candidate] = []
@@ -92,7 +144,7 @@ def select(scored: Sequence[Scored], bounds: tuple[int, int], duration_ms: int, 
             break
         if llm_min is not None and s.llm_score is not None and s.llm_score < llm_min:
             continue
-        rng = correct_range(s, bounds)
+        rng = tidy(correct_range(s, bounds), speech, bounds)
         if rng[1] - rng[0] < MIN_MS:  # stream lebih pendek dari 15 detik
             continue
         if all(overlap(rng, t) <= MAX_OVERLAP_MS for t in taken):

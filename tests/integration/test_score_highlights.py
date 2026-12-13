@@ -183,6 +183,8 @@ def test_missing_video_fails_first_run(db, fake):
 def test_tc026_rescore_replaces_candidates_only(api, db, monkeypatch):
     first = FakeJudge()
     monkeypatch.setattr(sh, "get_judge", lambda engine: first)
+    with db.begin() as conn:  # satu kalimat saja akan merapatkan semua Kandidat ke tempat yang sama
+        conn.execute(text("DELETE FROM transcript_segments"))
     run_score(db)
     original = clips(db)
     assert original
@@ -233,3 +235,63 @@ def test_pipeline_ready_after_scoring(db, fake):
     secrets.set_secret("llm_api_key", "x")
     run_score(db)
     assert q(db, "SELECT status FROM source_streams") == [("ready",)]
+
+
+# --- Keputusan #102: region cam mengikuti facecam yang pindah, ujung Klip mengikuti ucapan ---
+
+def setup_gaming(db, face_y, channel_region=False):
+    """Stream ber-saran Gaming, cam stream di kanan atas, wajah sampel di `face_y`."""
+    faces = {str(t): [[0.85, face_y, 0.07, 0.16, 0.9]] for t in range(5_000, DURATION, 10_000)}
+    with db.begin() as conn:
+        conn.execute(text("UPDATE source_streams SET suggested_layout_preset_id = "
+                          "(SELECT id FROM layout_presets WHERE code = 'gaming') WHERE id = 1"))
+        conn.execute(text("INSERT INTO jobs (job_type, source_stream_id, status, checkpoint) "
+                          "VALUES ('detect_layout', 1, 'succeeded', :c)"),
+                     {"c": json.dumps({"faces": faces})})
+        owner = "channel_id" if channel_region else "source_stream_id"
+        conn.execute(text(
+            f"INSERT INTO cam_regions ({owner}, role, x, y, w, h) VALUES "
+            "(:o, 'cam', 0.7, 0.0, 0.3, 0.35), (:o, 'content', 0.2, 0.0, 0.5, 1.0)"),
+            {"o": 4 if channel_region else 1})
+
+
+def clip_cams(db):
+    return q(db, "SELECT clip_id, x, y, w, h FROM cam_regions WHERE clip_id IS NOT NULL "
+                 "AND role = 'cam'")
+
+
+def test_candidates_get_own_cam_when_facecam_moved(db, fake):
+    setup_gaming(db, face_y=0.78)
+    status, error, log = run_score(db)
+    assert (status, error) == ("succeeded", None)
+    cams = clip_cams(db)
+    assert {c.clip_id for c in cams} == {c.id for c in clips(db)}
+    assert all(c.y <= 0.78 and c.y + c.h >= 0.94 for c in cams)
+    assert "posisi kamera disesuaikan" in log
+
+
+@pytest.mark.parametrize(("face_y", "channel"), [(0.1, False), (0.78, True)])
+def test_candidates_keep_inherited_cam(db, fake, face_y, channel):
+    """Wajah masih di region stream, atau pemilik sudah mengatur region Kanal."""
+    setup_gaming(db, face_y, channel_region=channel)
+    assert run_score(db)[0] == "succeeded"
+    assert clip_cams(db) == []
+
+
+def test_manual_clip_gets_own_cam(api, db):
+    setup_gaming(db, face_y=0.78)
+    r = api.post("/api/v1/streams/1/clips", json={"start_ms": 600_000, "end_ms": 630_000})
+    assert r.status_code == 201, r.text
+    assert [c.clip_id for c in clip_cams(db)] == [r.json()["id"]]
+
+
+def test_candidate_edges_follow_speech(db, fake):
+    with db.begin() as conn:
+        conn.execute(text("DELETE FROM transcript_segments"))
+        conn.execute(text(
+            "INSERT INTO transcript_segments (source_stream_id, chunk_id, start_ms, end_ms, "
+            "speaker, text) VALUES (1, 1, 585000, 596000, 'S1', 'a'), "
+            "(1, 1, 597000, 603000, 'S1', 'b')"))
+    assert run_score(db)[0] == "succeeded"
+    top = clips(db)[0]
+    assert (top.start_ms, top.end_ms) == (584_700, 603_800)

@@ -20,6 +20,7 @@ from sqlalchemy import Connection, text
 from klipin.db.models import utcnow
 from klipin.layout.face_detect import Face, FaceDetector
 from klipin.layout.regions import Region, Suggestion, iou, suggest
+from klipin.layout.samples import FRAME_WIDTH, gray_frames, read_frame
 from klipin.media import probe, slices, ytdlp
 from klipin.worker.context import JobContext
 from klipin.worker.handlers import register
@@ -28,8 +29,6 @@ INTERVAL_MS = 10_000
 MAX_FRAMES = 600
 MIN_FRAMES = 10
 REMOTE_SAMPLES = 10
-EDGE_FRAMES = 30
-FRAME_WIDTH = 960
 CHECKPOINT_EVERY = 25
 MSG_NO_SOURCE = "Video sumber tidak tersedia, deteksi layout tidak bisa dilakukan."
 MSG_UNREADABLE = "Video sumber tidak bisa dibaca."
@@ -39,24 +38,6 @@ def sample_times(duration_ms: int) -> list[int]:
     n = max(MIN_FRAMES, min(MAX_FRAMES, duration_ms // INTERVAL_MS))
     step = duration_ms / n
     return [int(step * (i + 0.5)) for i in range(n)]
-
-
-def _read(cap: cv2.VideoCapture, t_ms: int) -> np.ndarray | None:
-    cap.set(cv2.CAP_PROP_POS_MSEC, t_ms)
-    ok, frame = cap.read()
-    if not ok or frame is None:
-        return None
-    h, w = frame.shape[:2]
-    if w > FRAME_WIDTH:
-        frame = cv2.resize(frame, (FRAME_WIDTH, round(h * FRAME_WIDTH / w)),
-                           interpolation=cv2.INTER_AREA)
-    return frame
-
-
-def _gray_frames(cap: cv2.VideoCapture, times: list[int]) -> list[np.ndarray]:
-    stride = max(1, len(times) // EDGE_FRAMES)
-    frames = (_read(cap, t) for t in times[::stride][:EDGE_FRAMES])
-    return [cv2.cvtColor(f, cv2.COLOR_BGR2GRAY) for f in frames if f is not None]
 
 
 def _preset_id(conn: Connection, code: str) -> int | None:
@@ -195,7 +176,7 @@ def run(ctx: JobContext, *, detector_factory: Callable[[], object] = FaceDetecto
                 if str(t) in faces_by_t:
                     continue
                 ctx.progress(i * 90 // len(times), f"Deteksi wajah {i + 1}/{len(times)}")
-                frame = _read(cap, t)
+                frame = read_frame(cap, t)
                 if frame is None:
                     unreadable += 1
                     faces: list[Face] = []
@@ -211,7 +192,7 @@ def run(ctx: JobContext, *, detector_factory: Callable[[], object] = FaceDetecto
 
             ctx.progress(92, "Menyusun saran layout")
             samples = [[Face(*f) for f in faces_by_t[str(t)]] for t in times]
-            found = suggest(samples, lambda: _gray_frames(cap, times), portrait)
+            found = suggest(samples, lambda: gray_frames(cap, times), portrait)
         finally:
             cap.release()
 

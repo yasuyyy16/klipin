@@ -803,6 +803,8 @@ export const Player9x16 = forwardRef<Player9x16Handle, Player9x16Props>(function
                         const currentStreamMs = Math.round(v.currentTime * 1000) + sliceOffsetMs;
                         if (clip && Math.abs(currentStreamMs - playheadMs) > 200) {
                           v.currentTime = Math.max(0, (playheadMs - sliceOffsetMs) / 1000);
+                          // panel kedua bisa selesai dimuat lebih dulu, saat video ini masih di detik 0
+                          syncSecondary(v.currentTime);
                         }
                       } else if (index === 1 && primaryRef.current) {
                         v.currentTime = primaryRef.current.currentTime;

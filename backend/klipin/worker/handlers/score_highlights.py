@@ -21,7 +21,7 @@ from pathlib import Path
 import numpy as np
 from sqlalchemy import Connection, Engine, text
 
-from klipin import app_settings, usage
+from klipin import app_settings, layouts, usage
 from klipin.clips import clock, defaults
 from klipin.db.models import utcnow
 from klipin.highlight import audio_signal, candidates, chat_signal, preselect
@@ -257,6 +257,9 @@ def _finish_candidates(ctx: JobContext, bounds: tuple[int, int], weights: Weight
         occupied = [tuple(r) for r in conn.execute(text(
             "SELECT start_ms, end_ms FROM clips WHERE source_stream_id = :s AND origin = 'auto' "
             "AND status IN (" + ",".join(f"'{st}'" for st in REVIEWED) + ")"), {"s": sid})]
+        speech = [tuple(r) for r in conn.execute(text(
+            "SELECT start_ms, end_ms FROM transcript_segments WHERE source_stream_id = :s "
+            "ORDER BY start_ms, id"), {"s": sid})]
         preset, style, name = defaults(conn, sid)
         # Blok live hanya menilai jendela terpilih dengan LLM, sama seperti mode kandidat dulu.
         candidates_only = within is not None or "ranges" in _transcribe_checkpoint(conn, sid)
@@ -277,11 +280,17 @@ def _finish_candidates(ctx: JobContext, bounds: tuple[int, int], weights: Weight
              "title": title if done else None},
             llm_score=llm if done else None))
     chosen = candidates.select(scored, bounds, bounds[1] - bounds[0], threshold, occupied,
-                               llm_min=llm_min)
+                               llm_min=llm_min, speech=speech)
     if not _replace_clips(ctx, chosen, preset, style, name, within):
         ctx.log("Rekaman sudah berhenti: Kandidat blok tidak disimpan, pipeline penuh yang menentukan")
         ctx.progress(100, "Selesai")
         return 0
+    with ctx.engine.connect() as conn:
+        ids = list(conn.execute(text("SELECT id FROM clips WHERE source_stream_id = :s "
+                                     "AND origin = 'auto' AND status = 'candidate'"),
+                                {"s": sid}).scalars())
+    if moved := layouts.follow_cam(ctx.engine, ids):
+        ctx.log(f"posisi kamera disesuaikan untuk {len(moved)} Klip")
     ctx.log(f"{len(chosen)} Kandidat Klip (ambang skor {threshold}"
             + (f", Skor LLM min. {llm_min})" if llm_min is not None else ")"))
     ctx.progress(100, "Selesai")

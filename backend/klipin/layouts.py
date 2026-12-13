@@ -4,14 +4,18 @@ Region efektif sebuah Klip mengikuti prioritas 06-api.md: `clip` (override) → 
 (default Kanal) → `stream` (hasil `detect_layout`).
 """
 
+import json
 from typing import Any
 
-from sqlalchemy import Connection, func, select, text
+import cv2
+from sqlalchemy import Connection, Engine, func, select, text
 from sqlalchemy.orm import Session
 
 from klipin.api.errors import ApiError
 from klipin.db.models import CamRegion, Channel, Clip, Job, LayoutPreset, SourceStream, utcnow
-from klipin.layout.regions import MSG_NO_FACE
+from klipin.layout.face_detect import Face
+from klipin.layout.regions import MSG_NO_FACE, Region, local_cam
+from klipin.layout.samples import gray_frames
 
 # Role Region Cam yang dipakai tiap preset (05-database.md `cam_regions.role`, FR-007).
 ROLES_BY_PRESET: dict[str, set[str]] = {
@@ -23,6 +27,7 @@ ROLES_BY_PRESET: dict[str, set[str]] = {
     "center_crop": set(),
 }
 EDITABLE_CLIP = {"candidate", "approved", "rejected", "rendered", "render_failed"}
+NEARBY_MS = 60_000  # sampel wajah sejauh ini dari Klip ikut menentukan posisi cam-nya
 FOLLOWERS = ("candidate", "approved")  # Klip yang ikut default baru (apply_to_stream_clips)
 MSG_PICK_CHANNEL = "Pilih Kanal dulu."
 MSG_ROLES = {
@@ -145,6 +150,51 @@ def effective_regions(conn: Connection, clip_id: int) -> tuple[str | None, list[
         if rows:
             return source, [dict(r) for r in rows]
     return None, []
+
+
+def follow_cam(engine: Engine, clip_ids: list[int]) -> list[int]:
+    """Beri region sendiri ke Klip Gaming yang facecam-nya sudah pindah dari region stream.
+
+    Memakai sampel wajah Job `detect_layout`. Region Klip dan region default Kanal (pilihan
+    Pengguna) tidak diubah. Mengembalikan id Klip yang disesuaikan (keputusan #102)."""
+    moved: dict[int, list[Region]] = {}
+    with engine.connect() as conn:
+        for clip_id in clip_ids:
+            row = conn.execute(text(
+                "SELECT c.start_ms, c.end_ms, s.video_path, (SELECT j.checkpoint FROM jobs j "
+                "WHERE j.source_stream_id = s.id AND j.job_type = 'detect_layout' "
+                "AND j.status = 'succeeded' ORDER BY j.id DESC LIMIT 1) AS checkpoint "
+                "FROM clips c JOIN source_streams s ON s.id = c.source_stream_id "
+                "JOIN layout_presets p ON p.id = c.layout_preset_id "
+                "WHERE c.id = :id AND p.code = 'gaming'"), {"id": clip_id}).first()
+            source, inherited = effective_regions(conn, clip_id)
+            if row is None or not row.checkpoint or source in ("clip", "channel"):
+                continue
+            faces = json.loads(row.checkpoint).get("faces") or {}
+            times = sorted(t for t in map(int, faces)
+                           if row.start_ms - NEARBY_MS <= t <= row.end_ms + NEARBY_MS)
+            stream_cam = next((Region(**r, confidence=None) for r in inherited
+                               if r["role"] == "cam"), None)
+
+            def frames(path=str(row.video_path or ""), times=times) -> list:
+                # Tanpa CAP_FFMPEG, sumber audio saja (Mode Ringan) jatuh ke MSMF yang menggantung.
+                cap = cv2.VideoCapture(path, cv2.CAP_FFMPEG)
+                try:
+                    return gray_frames(cap, times) if cap.isOpened() else []
+                finally:
+                    cap.release()
+
+            found = local_cam([[Face(*f) for f in faces[str(t)]] for t in times],
+                              stream_cam, frames)
+            if found:
+                moved[clip_id] = found
+    if moved:
+        with engine.begin() as conn:
+            conn.execute(text(
+                "INSERT INTO cam_regions (clip_id, role, x, y, w, h, confidence) "
+                "VALUES (:clip, :role, :x, :y, :w, :h, :confidence)"),
+                [{"clip": clip_id, **vars(r)} for clip_id, found in moved.items() for r in found])
+    return list(moved)
 
 
 def _check_roles(code: str, roles: list[str], existing: set[str]) -> None:

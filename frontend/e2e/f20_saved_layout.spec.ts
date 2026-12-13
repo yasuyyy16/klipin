@@ -82,6 +82,29 @@ test("FR-030: simpan layout dari satu klip lalu terapkan ke klip lain", async ({
   await expect(confirm.getByText(/akan diganti dengan layout "Gaming E2E"/)).toBeVisible();
   await confirm.getByRole("button", { name: "Kembali" }).click();
 
+  // Pratinjau dua panel: panel konten ikut ke awal klip walau selesai dimuat lebih dulu dari cam.
+  const clipC = await apiCall<{ id: number }>(page, `/streams/${streamId}/clips`, "POST", {
+    start_ms: 4_000, end_ms: 19_000,
+  });
+  await apiCall(page, `/clips/${clipC.id}`, "PATCH", { layout_preset_id: gaming });
+  await apiCall(page, `/clips/${clipC.id}/regions`, "PUT", {
+    regions: [{ role: "cam", x: 0.7, y: 0, w: 0.3, h: 0.3 }, { role: "content", x: 0.1, y: 0, w: 0.6, h: 1 }],
+  });
+  await page.addInitScript(() => {
+    window.addEventListener("loadedmetadata", (e) => {
+      const video = e.target as HTMLVideoElement;
+      if (video.muted || video.dataset.tertunda) return;
+      video.dataset.tertunda = "1";
+      e.stopImmediatePropagation();
+      setTimeout(() => video.dispatchEvent(new Event("loadedmetadata")), 1_000);
+    }, true);
+  });
+  await page.goto(`/#/streams/${streamId}/editor?clip=${clipC.id}`);
+  await page.reload();
+  await expect(page.locator("video")).toHaveCount(2);
+  await expect.poll(() => page.locator("video").evaluateAll(
+    (els) => els.map((v) => Math.round((v as HTMLVideoElement).currentTime)))).toEqual([4, 4]);
+
   // Server E2E dipakai bersama spec lain: hapus data tes ini.
   const saved = await apiCall<{ items: { id: number }[] }>(page, "/saved-layouts");
   for (const item of saved.items) await apiCall(page, `/saved-layouts/${item.id}`, "DELETE");

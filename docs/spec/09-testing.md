@@ -1,5 +1,5 @@
 # Rencana Pengujian: Klipin
-> Versi 1.14 · 2026-12-13 · Status: Draf · Dokumen terkait: 02-requirements.md, 03-user-flow.md, 04-arsitektur.md, 05-database.md, 06-api.md, 07-integrasi.md, 08-ui-ux.md
+> Versi 1.15 · 2026-12-13 · Status: Draf · Dokumen terkait: 02-requirements.md, 03-user-flow.md, 04-arsitektur.md, 05-database.md, 06-api.md, 07-integrasi.md, 08-ui-ux.md
 
 ## 1. Strategi
 | Level | Yang diuji | Alat | Alasan |
@@ -111,6 +111,9 @@ Minimal satu kasus sukses + satu kasus gagal per FR prioritas Must; FR Should/Co
 | TC-097 | FR-034 | P-12 animasi (E2E) | Buat semua, buat ulang, ganti dengan gambar, gagal lalu coba lagi | Semua kondisi tampil dan bisa dilanjutkan (`frontend/e2e/faceless_video.spec.ts`) |
 | TC-098 | FR-035 | Alur otomatis | Putaran penuh, tanpa persetujuan, gagal lalu lanjut, Worker mati, sebagian unggahan gagal, tema, masalah awal, hentikan, jadwal, migrasi | Tidak ada unggahan sebelum disetujui; tidak ada yang ganda (`tests/integration/test_automation.py`) |
 | TC-099 | FR-035 | P-13 (E2E) | Belum siap, putaran sampai terunggah, gagal lalu lanjut, jadwal dan kalender, 390 px | Semua kondisi tampil dan bisa dilanjutkan (`frontend/e2e/uf06_alur_otomatis.spec.ts`) |
+| TC-100 | FR-006 | Region Cam per Klip | Facecam pindah di tengah stream; poster game yang diam; region default Kanal; sumber audio saja | Klip mendapat region sendiri hanya bila facecam pindah (`tests/unit/test_layout_suggest.py`, `tests/integration/test_score_highlights.py`) |
+| TC-101 | FR-012 | Ujung Kandidat | Ujung sepi, kalimat terpotong, kalimat panjang baru mulai, tanpa ucapan | Ujung di batas ucapan, 15–90 detik, BR-005 terpenuhi (`tests/unit/test_candidates.py`) |
+| TC-102 | FR-018 | Volume render | Sumber keras, sumber pelan, volume 50% | -14 LUFS ± 1,5; pilihan volume tetap berlaku (`tests/integration/test_render_handler.py`) |
 
 ## 3. Uji Hak Akses & Keamanan Lokal
 Klipin hanya punya satu peran (Pengguna), jadi uji antar-peran tidak berlaku. Pengujian difokuskan pada perlindungan API lokal (ADR-009) dan penanganan rahasia.
@@ -217,6 +220,7 @@ Keputusan yang diambil saat implementasi karena spesifikasi belum merinci; nomor
 ## Riwayat Perubahan
 | Versi | Tanggal | Perubahan |
 |---|---|---|
+| 1.15 | 2026-12-13 | TC-100 sampai TC-102 untuk Mutu Klip (keputusan #102, K-102) |
 | 1.14 | 2026-12-13 | TC-098 dan TC-099 untuk Alur otomatis (keputusan #101, K-101) |
 | 1.13 | 2026-12-13 | TC-095 sampai TC-097 untuk Animasi adegan (keputusan #100, K-100) |
 | 1.12 | 2026-12-13 | TC-090 sampai TC-094 untuk Video faceless (keputusan #99, K-99) |

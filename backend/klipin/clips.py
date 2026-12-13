@@ -332,6 +332,7 @@ def create_manual(session: Session, stream_id: int, start_ms: int, end_ms: int) 
                 subtitle_style_id=style, title=f"{name} - {clock(start_ms)}"[:100])
     session.add(clip)
     session.commit()
+    layouts.follow_cam(session.get_bind(), [clip.id])
     return clip
 
 

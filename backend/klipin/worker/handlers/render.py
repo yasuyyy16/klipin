@@ -20,7 +20,7 @@ from klipin.config import get_config
 from klipin.db.models import utcnow
 from klipin.layout import crop_path, frame_crop
 from klipin.layout.face_detect import FaceDetector
-from klipin.media import composite, ffmpeg, slices
+from klipin.media import composite, ffmpeg, loudness, slices
 from klipin.media.probe import ffmpeg_bin, probe_video
 from klipin.worker.context import JobContext
 from klipin.worker.handlers import register
@@ -418,6 +418,11 @@ def run(ctx: JobContext) -> None:
     duration_s = duration_ms / 1000
 
     volume = int(clip.get("source_volume_pct", 100))
+    # Pratinjau 5 detik memakai ukuran seluruh Klip agar volumenya sama dengan hasil final.
+    whole = (render_start_ms, render_end_ms) if source_offset_ms else (clip["start_ms"], clip["end_ms"])
+    gain = None if volume == 0 else loudness.gain_db(
+        render_video, *(max(0, int(ms) - source_offset_ms) for ms in whole))
+    audio_args: list[str] = []
     if has_cuts or layers or volume != 100:  # ada editan: graf komposit (FR-028, FR-029)
         edit = composite.build(
             layout_filter,
@@ -429,6 +434,7 @@ def run(ctx: JobContext) -> None:
                   if has_cuts else None),
             main_has_audio=probe_video(render_video).has_audio,
             source_volume_pct=volume,
+            source_gain_db=gain or 0.0,
             ass_filter=(subtitles.ffmpeg_ass_filter(ass_file, subtitles.default_fonts_dir())
                         if ass_file else None),
             bumpers=ctx.purpose == "final",
@@ -445,6 +451,8 @@ def run(ctx: JobContext) -> None:
         inputs = ["-ss", f"{start_s:.3f}", "-i", str(render_video)]
         filtergraph = _chain_ass(layout_filter, ass_file) if ass_file else layout_filter
         audio_map = "0:a?"
+        if gain is not None:
+            audio_args = ["-af", f"volume={gain:.2f}dB,{loudness.LIMITER}"]
         intro_ms, total_ms = 0, duration_ms
         output_limit_s = duration_s
 
@@ -477,6 +485,7 @@ def run(ctx: JobContext) -> None:
         "[vout]",
         "-map",
         audio_map,
+        *audio_args,
         "-c:v",
         "libx264",
         "-preset",

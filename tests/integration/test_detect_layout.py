@@ -57,8 +57,9 @@ def test_tc015_gaming_facecam(engine, home):
     assert regions.iou(found["cam"], gt) >= 0.8
     assert 0 < found["cam"].confidence <= 1
     content = found["content"]
-    assert (content.x, content.y, content.h) == (0.0, 0.0, 1.0)
-    assert content.w == pytest.approx(found["cam"].x)  # konten = sisi kiri kolom cam
+    assert (content.y, content.h) == (0.0, 1.0)
+    assert content.x + content.w == pytest.approx(found["cam"].x)  # berhenti di kolom cam
+    assert content.w >= 0.5
     assert "saran preset: gaming" in log
 
 
