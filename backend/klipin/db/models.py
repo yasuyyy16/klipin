@@ -338,6 +338,7 @@ class Script(Base):
     output_duration_ms: Mapped[int | None] = mapped_column(Integer)
     rendered_at: Mapped[str | None] = mapped_column(Text)
     render_key: Mapped[str | None] = mapped_column(Text)
+    palette: Mapped[str] = mapped_column(Text, nullable=False, server_default=text("'navy'"))
     created_at: Mapped[str] = created()
     updated_at: Mapped[str] = updated()
 
@@ -351,6 +352,19 @@ class ScriptVoice(Base):
     script_id: Mapped[int] = fk("scripts.id", "CASCADE", nullable=False)
     voice_key: Mapped[str] = mapped_column(Text, nullable=False)
     duration_ms: Mapped[int] = mapped_column(Integer, nullable=False)
+    created_at: Mapped[str] = created()
+
+
+class ScriptAnimation(Base):
+    """Animasi satu adegan (K-100); videonya `scripts/{script_id}/animation/{id}.mp4`."""
+
+    __tablename__ = "script_animations"
+    __table_args__ = (Index("ix_script_animations_script", "script_id"),
+                      {"sqlite_autoincrement": True})
+    id: Mapped[int] = pk()
+    script_id: Mapped[int] = fk("scripts.id", "CASCADE", nullable=False)
+    source: Mapped[Any] = mapped_column(JsonText, nullable=False)
+    frames: Mapped[int] = mapped_column(Integer, nullable=False)
     created_at: Mapped[str] = created()
 
 

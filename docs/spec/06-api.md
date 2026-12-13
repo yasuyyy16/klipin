@@ -1,5 +1,5 @@
 # Spesifikasi API: Klipin
-> Versi 1.22 · 2026-12-13 · Status: Draf · Dokumen terkait: 02-requirements.md, 03-user-flow.md, 04-arsitektur.md, 05-database.md, 07-integrasi.md
+> Versi 1.23 · 2026-12-13 · Status: Draf · Dokumen terkait: 02-requirements.md, 03-user-flow.md, 04-arsitektur.md, 05-database.md, 07-integrasi.md
 
 API ini hanya dipakai oleh Web UI Klipin sendiri (React SPA) di komputer yang sama. API tidak dirancang untuk publik.
 
@@ -88,6 +88,8 @@ Semua dipakai peran **Pengguna**.
 | POST | `/scripts/{id}/approve`, `/reject`, `/reopen` | Keputusan Naskah | FR-032 |
 | GET, PATCH | `/scripts/{id}/video` | Keadaan produksi video / pilih gaya subtitle | FR-033 |
 | POST | `/scripts/{id}/voice`, `/render` | Mulai Job suara / render | FR-033 |
+| POST | `/scripts/{id}/animate` | Mulai Job animasi adegan | FR-034 |
+| GET | `/media/scripts/{id}/animations/{animation_id}` | Video animasi satu adegan | FR-034 |
 | PUT | `/scripts/{id}/scenes/{index}/visual` | Pilih atau lepas gambar adegan | FR-033 |
 | GET | `/media/scripts/{id}/scenes/{index}/voice`, `/media/scripts/{id}/output`, `/media/scripts/{id}/srt` | Suara adegan (WAV), MP4, dan .srt | FR-033 |
 | GET | `/subtitle-styles` | Daftar Gaya Subtitle | FR-017 |
@@ -387,7 +389,7 @@ Untuk `language = id` (`mode = sentence`), `words` kosong dan setiap baris punya
   "live_segment_seconds": 10, "live_block_minutes": 5, "live_last_n_default_s": 60,
   "max_heavy_jobs": 1, "confirm_usage_over_min": 30, "max_audio_minutes_per_job": 600,
   "transcriber_provider": "deepgram", "llm_provider": "anthropic",
-  "llm_models": { "judge_highlight": null, "translate_lines": null, "write_captions": null, "write_script": null },
+  "llm_models": { "judge_highlight": null, "translate_lines": null, "write_captions": null, "write_script": null, "animate_scene": null },
   "tts_voices": { "id": "edge-tts/id-ID-ArdiNeural", "en": "edge-tts/en-US-AndrewNeural" },
   "kick_live_chat_enabled": false, "queue_paused": false,
   "upload_default_mode": "manual", "upload_platforms_enabled": ["youtube", "tiktok", "instagram", "facebook"],
@@ -573,6 +575,8 @@ Objek Naskah: `{ "id", "topic", "notes", "language", "target_seconds", "status",
 - `PUT /api/v1/scripts/{id}/scenes/{index}/visual` body `{ "asset_id": 5 }` (null = lepas), `index` mulai 0 → isi `GET .../video`. Audio → 400; adegan atau file tidak ada → 404.
 - `PATCH /api/v1/scripts/{id}/video` body `{ "subtitle_style_id" }` (null = bawaan Pengaturan) → isi `GET .../video`.
 - `POST /api/v1/scripts/{id}/render` → 202 Job. 409 bila suara belum lengkap atau ada adegan tanpa gambar (pesan menyebut nomornya).
+- `POST /api/v1/scripts/{id}/animate` body `{ "scene"?, "note"? }` → 202 Job. `scene` (mulai 0) kosong = semua adegan tanpa visual. 409 bila suara belum lengkap, semua adegan sudah terisi, atau mesin animasi belum terpasang.
+- `GET .../video` juga memuat `scenes[].animation` `{ "id" }`, `palette`, `palettes`, dan `animator_problem` (null = siap); `PATCH .../video` menerima `palette`.
 - `GET /api/v1/media/scripts/{id}/output` mendukung Range dan `?download=1`.
 - Job memuat `script_id` dan `script_title`; daftar file pustaka memuat `script_count`; objek Naskah memuat `rendered_at` dan `scenes[].asset_id`.
 - `GET/PATCH /settings` memuat `tts_voices` `{ "id", "en" }`.
@@ -626,6 +630,7 @@ Keputusan yang diambil saat implementasi karena spesifikasi belum merinci; nomor
 ## Riwayat Perubahan
 | Versi | Tanggal | Perubahan |
 |---|---|---|
+| 1.23 | 2026-12-13 | Endpoint animasi adegan, palet, dan `llm_models.animate_scene` (keputusan #100, K-100) |
 | 1.22 | 2026-12-13 | Endpoint video faceless dan `tts_voices` (keputusan #99, K-99) |
 | 1.21 | 2026-12-13 | Endpoint Naskah faceless (`/scripts`) dan `llm_models.write_script` (keputusan #98, K-98) |
 | 1.20 | 2026-12-13 | Field `draft` menggantikan `forced_private`/`forced_private_reason`, `draft_sent` di Unggahan (keputusan #97, K-97) |

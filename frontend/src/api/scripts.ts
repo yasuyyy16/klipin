@@ -16,6 +16,7 @@ export interface Scene {
   resolved: boolean;
   /** File gambar atau video adegan, dipilih di P-12. */
   asset_id: number | null;
+  animation_id: number | null;
 }
 
 export interface IdeaFields {

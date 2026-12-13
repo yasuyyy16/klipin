@@ -1,5 +1,5 @@
 # Rencana Pengujian: Klipin
-> Versi 1.12 · 2026-12-13 · Status: Draf · Dokumen terkait: 02-requirements.md, 03-user-flow.md, 04-arsitektur.md, 05-database.md, 06-api.md, 07-integrasi.md, 08-ui-ux.md
+> Versi 1.13 · 2026-12-13 · Status: Draf · Dokumen terkait: 02-requirements.md, 03-user-flow.md, 04-arsitektur.md, 05-database.md, 06-api.md, 07-integrasi.md, 08-ui-ux.md
 
 ## 1. Strategi
 | Level | Yang diuji | Alat | Alasan |
@@ -106,6 +106,9 @@ Minimal satu kasus sukses + satu kasus gagal per FR prioritas Must; FR Should/Co
 | TC-092 | FR-033 | Gambar per adegan | Pilih, ganti, lepas, audio, tidak ada, hapus file yang dipakai | Ikut adegannya; 400/404/409 sesuai (`tests/integration/test_api_script_visuals.py`) |
 | TC-093 | FR-033 | Job `render_script` (FFmpeg) | Gambar melebar, tegak, transparan, rusak; video pendek dan panjang; gagal lalu lanjut; batal; ubah setelah render | 1080×1920, selisih ≤ 1 frame, `.srt` urut, video lama utuh saat gagal (`tests/integration/test_job_render_script.py`) |
 | TC-094 | FR-033 | P-12 (E2E) | Naskah disetujui sampai MP4 diunduh, suara gagal, layar 390 px, ganti suara | Semua kondisi tampil dan bisa dilanjutkan (`frontend/e2e/faceless_video.spec.ts`) |
+| TC-095 | FR-034 | Pemeriksa adegan dan adapter `animate_scene` | Tiap pola terlarang, CSP, prompt perbaikan; tiga penyedia dengan balasan sah, rusak, 401 | Pola terlarang disebut; coba ulang 1 kali kecuali 401 (`tests/unit/test_animation.py`, `tests/contract/test_scene_animators.py`) |
+| TC-096 | FR-034 | Job `animate_script` | Adegan kosong saja, buat ulang dengan catatan, satu gagal, adegan rusak, batal, palet, render HyperFrames sungguhan | Adegan lain utuh; perbaikan satu kali; versi lama tetap saat gagal (`tests/integration/test_job_animate_script.py`) |
+| TC-097 | FR-034 | P-12 animasi (E2E) | Buat semua, buat ulang, ganti dengan gambar, gagal lalu coba lagi | Semua kondisi tampil dan bisa dilanjutkan (`frontend/e2e/faceless_video.spec.ts`) |
 
 ## 3. Uji Hak Akses & Keamanan Lokal
 Klipin hanya punya satu peran (Pengguna), jadi uji antar-peran tidak berlaku. Pengujian difokuskan pada perlindungan API lokal (ADR-009) dan penanganan rahasia.
@@ -212,6 +215,7 @@ Keputusan yang diambil saat implementasi karena spesifikasi belum merinci; nomor
 ## Riwayat Perubahan
 | Versi | Tanggal | Perubahan |
 |---|---|---|
+| 1.13 | 2026-12-13 | TC-095 sampai TC-097 untuk Animasi adegan (keputusan #100, K-100) |
 | 1.12 | 2026-12-13 | TC-090 sampai TC-094 untuk Video faceless (keputusan #99, K-99) |
 | 1.11 | 2026-12-13 | TC-086 sampai TC-089 untuk Naskah faceless (keputusan #98, K-98) |
 | 1.10 | 2026-12-13 | TC-085 untuk draf TikTok (keputusan #97, K-97) |

@@ -14,7 +14,7 @@ from klipin import assets, script_video, scripts
 from klipin.api.deps import DbSession
 from klipin.api.errors import ApiError
 from klipin.config import get_config
-from klipin.db.models import Clip, SourceStream
+from klipin.db.models import Clip, ScriptAnimation, SourceStream
 from klipin.media import slices, ytdlp
 from klipin.media.probe import ffmpeg_bin
 from klipin.worker.handlers.record_live import SEGMENT_PATTERN, segments_dir_for
@@ -256,3 +256,17 @@ def script_srt(script_id: int, db: DbSession) -> FileResponse:
     if srt is None:
         raise ApiError(404, "NOT_FOUND", "File subtitle .srt belum tersedia.")
     return FileResponse(srt, media_type="application/x-subrip", filename=srt.name)
+
+
+@router.get("/scripts/{script_id}/animations/{animation_id}")
+def script_animation(script_id: int, animation_id: int, db: DbSession) -> FileResponse:
+    """Video animasi satu adegan, tanpa suara dan subtitle."""
+    row = db.get(ScriptAnimation, animation_id)
+    if row is None or row.script_id != script_id:
+        raise ApiError(404, "NOT_FOUND", "Animasi adegan tidak ditemukan.")
+    path = script_video.animation_path(script_id, animation_id)
+    if not path.is_file():
+        raise ApiError(404, "NOT_FOUND", "File animasi adegan tidak ditemukan.")
+    # isi satu id tidak pernah berubah, jadi boleh disimpan lama di browser
+    return FileResponse(path, media_type="video/mp4",
+                        headers={"Cache-Control": "private, max-age=86400"})

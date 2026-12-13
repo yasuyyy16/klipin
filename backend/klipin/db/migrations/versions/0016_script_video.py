@@ -10,6 +10,8 @@ import json
 
 from alembic import op
 
+from klipin.db.migrate import replace_in_table_sql
+
 revision = "0016"
 down_revision = "0015"
 branch_labels = None
@@ -33,31 +35,10 @@ SCRIPT_COLUMNS = {
 }
 
 
-def _replace_checks(pairs: list[tuple[str, str]]) -> None:
-    conn = op.get_bind()
-    sql = conn.exec_driver_sql(
-        "SELECT sql FROM sqlite_schema WHERE type = 'table' AND name = 'jobs'").scalar()
-    for old, new in pairs:
-        if sql is None or sql.count(old) != 1:
-            raise RuntimeError("Definisi tabel jobs tidak sesuai dugaan; migrasi dibatalkan.")
-        sql = sql.replace(old, new)
-    version = conn.exec_driver_sql("PRAGMA schema_version").scalar()
-    conn.exec_driver_sql("PRAGMA writable_schema = ON")
-    try:
-        conn.exec_driver_sql(
-            "UPDATE sqlite_schema SET sql = ? WHERE type = 'table' AND name = 'jobs'", (sql,))
-        conn.exec_driver_sql(f"PRAGMA schema_version = {int(version) + 1}")
-    finally:
-        conn.exec_driver_sql("PRAGMA writable_schema = RESET")  # sekaligus memuat ulang skema
-    rows = [r[0] for r in conn.exec_driver_sql("PRAGMA integrity_check").all()]
-    if rows != ["ok"]:
-        raise RuntimeError(f"integrity_check gagal setelah ubah skema: {rows[:3]}")
-
-
 def upgrade() -> None:
     op.execute("ALTER TABLE jobs ADD COLUMN script_id INTEGER "
                "REFERENCES scripts(id) ON DELETE CASCADE")
-    _replace_checks(CHECKS)
+    replace_in_table_sql("jobs", CHECKS)
     op.execute("CREATE INDEX ix_jobs_script ON jobs(script_id)")
     op.execute("CREATE UNIQUE INDEX ux_jobs_script_active ON jobs(script_id) "
                "WHERE script_id IS NOT NULL AND status IN ('queued','running')")
@@ -86,5 +67,5 @@ def downgrade() -> None:
     op.execute("DROP TABLE script_voices")
     op.execute("DROP INDEX ux_jobs_script_active")
     op.execute("DROP INDEX ix_jobs_script")
-    _replace_checks([(new, old) for old, new in CHECKS])
+    replace_in_table_sql("jobs", [(new, old) for old, new in CHECKS])
     op.execute("ALTER TABLE jobs DROP COLUMN script_id")

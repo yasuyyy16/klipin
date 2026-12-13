@@ -13,6 +13,7 @@ from sqlalchemy import Engine
 from klipin import app_settings, secrets
 from klipin.config import get_config
 from klipin.providers.llm.base import (
+    MSG_ANIMATE_NO_MODEL,
     MSG_CAPTION_NO_KEY,
     MSG_CAPTION_NO_MODEL,
     MSG_NO_KEY,
@@ -21,6 +22,10 @@ from klipin.providers.llm.base import (
     MSG_SCRIPT_NO_MODEL,
     MSG_TRANSLATE_NO_KEY,
     MSG_TRANSLATE_NO_MODEL,
+    AnimationInput,
+    AnimationSource,
+    AnimatorError,
+    AnimatorUnavailable,
     CaptionInput,
     CaptionWriter,
     CaptionWriterError,
@@ -31,6 +36,7 @@ from klipin.providers.llm.base import (
     JudgeUnavailable,
     PlatformCaptionDraft,
     PlatformLimit,
+    SceneAnimator,
     SceneDraft,
     ScriptDraft,
     ScriptInput,
@@ -47,11 +53,16 @@ from klipin.providers.llm.base import (
 from klipin.providers.llm.fake import (
     FakeCaptionWriter,
     FakeJudge,
+    FakeSceneAnimator,
     FakeScriptWriter,
     FakeTranslator,
 )
 
 __all__ = [
+    "AnimationInput",
+    "AnimationSource",
+    "AnimatorError",
+    "AnimatorUnavailable",
     "CaptionInput",
     "CaptionWriter",
     "CaptionWriterError",
@@ -66,6 +77,7 @@ __all__ = [
     "Judgement",
     "PlatformCaptionDraft",
     "PlatformLimit",
+    "SceneAnimator",
     "SceneDraft",
     "ScriptDraft",
     "ScriptInput",
@@ -80,6 +92,7 @@ __all__ = [
     "WindowInput",
     "get_caption_writer",
     "get_judge",
+    "get_scene_animator",
     "get_script_writer",
     "get_translator",
     "judge_all",
@@ -208,6 +221,34 @@ def get_script_writer(engine: Engine) -> ScriptWriter:
             raise ScriptWriterUnavailable(MSG_NO_BASE_URL)
         return OpenAICompatScriptWriter(key, model, base_url)
     raise ScriptWriterUnavailable(f"Penyedia LLM {provider} belum tersedia di versi ini.")
+
+
+def get_scene_animator(engine: Engine) -> SceneAnimator:
+    """Pilih adapter animasi dari `llm_provider` dan `llm_models.animate_scene` (K-100)."""
+    key = secrets.get_secret(SECRET)
+    if not key:
+        raise AnimatorUnavailable(MSG_SCRIPT_NO_KEY)
+    if get_config().klipin_providers == "fake":
+        return FakeSceneAnimator()
+    provider, models, base_url = _resolve_llm_config(engine)
+    model = models.get("animate_scene")
+    if not model:
+        raise AnimatorUnavailable(MSG_ANIMATE_NO_MODEL)
+    if provider == "anthropic":
+        from klipin.providers.llm.anthropic_script import AnthropicSceneAnimator
+
+        return AnthropicSceneAnimator(key, model)
+    if provider == "gemini":
+        from klipin.providers.llm.gemini import GeminiSceneAnimator
+
+        return GeminiSceneAnimator(key, model)
+    if provider == "openai_compat":
+        from klipin.providers.llm.openai_compat import OpenAICompatSceneAnimator
+
+        if not base_url:
+            raise AnimatorUnavailable(MSG_NO_BASE_URL)
+        return OpenAICompatSceneAnimator(key, model, base_url)
+    raise AnimatorUnavailable(f"Penyedia LLM {provider} belum tersedia di versi ini.")
 
 
 def judge_all(judge: HighlightJudge, windows: Sequence[WindowInput], *,

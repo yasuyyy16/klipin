@@ -55,6 +55,7 @@ export const JOB_TYPE_LABEL: Record<string, string> = {
   upload: "Unggah",
   voice_script: "Suara naskah",
   render_script: "Render video faceless",
+  animate_script: "Animasi adegan",
 };
 
 export const activeJobsKey = ["jobs", "active"] as const;

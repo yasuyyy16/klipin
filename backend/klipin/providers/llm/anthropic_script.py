@@ -4,17 +4,24 @@ import json
 import random
 import time
 from collections.abc import Callable
-from typing import Any
+from typing import Any, TypeVar
 
 import anthropic
 
+from klipin.providers.llm import scene_animation
 from klipin.providers.llm.base import (
+    AnimationInput,
+    AnimationSource,
+    AnimatorError,
+    SceneAnimator,
     SceneDraft,
     ScriptDraft,
     ScriptInput,
     ScriptWriter,
     ScriptWriterError,
 )
+
+T = TypeVar("T")
 
 MAX_TOKENS = 8192
 EFFORT = "low"
@@ -103,6 +110,42 @@ def parse_script_text(text_body: str) -> tuple[ScriptDraft | None, str]:
     return ScriptDraft(title=_text(raw.get("title"))[:TITLE_MAX], scenes=scenes), ""
 
 
+def _call(client: anthropic.Anthropic, *, model: str, system: str, prompt: str,
+          schema: dict[str, Any], max_tokens: int, parse: Callable[[str], tuple[T | None, str]],
+          error_cls: type[ScriptWriterError] | type[AnimatorError],
+          sleep: Callable[[float], None]) -> T:
+    """Satu tugas sinkron dengan 2 percobaan; `error_cls(detail=...)` bila tetap gagal."""
+    detail = ""
+    for attempt in range(1, MAX_ATTEMPTS + 1):
+        try:
+            message = client.messages.create(
+                model=model,
+                max_tokens=max_tokens,
+                system=system,
+                messages=[{"role": "user", "content": prompt}],
+                output_config={"effort": EFFORT,
+                               "format": {"type": "json_schema", "schema": schema}},
+            )
+        except (anthropic.APIStatusError, anthropic.APIConnectionError) as exc:
+            status = getattr(exc, "status_code", None)  # None = koneksi/timeout
+            detail = f"HTTP {status}: {exc.message[:180]}" if status else type(exc).__name__
+            transient = status is None or status == 429 or status >= 500
+            if transient and attempt < MAX_ATTEMPTS:
+                sleep(BACKOFF_S + random.uniform(0, JITTER_S))
+                continue
+            raise error_cls(detail=detail) from exc
+
+        if message.stop_reason == "refusal":
+            raise error_cls(detail="refusal")
+        if message.stop_reason == "max_tokens":
+            detail = "respons terpotong max_tokens"
+            continue
+        parsed, detail = parse(next((b.text for b in message.content if b.type == "text"), ""))
+        if parsed is not None:
+            return parsed
+    raise error_cls(detail=detail)
+
+
 class AnthropicScriptWriter(ScriptWriter):
     """Adapter `write_script` lewat Anthropic Messages API."""
 
@@ -116,33 +159,25 @@ class AnthropicScriptWriter(ScriptWriter):
         self._sleep = sleep
 
     def write(self, inp: ScriptInput) -> ScriptDraft:
-        detail = ""
-        for attempt in range(1, MAX_ATTEMPTS + 1):
-            try:
-                message = self._client.messages.create(
-                    model=self.model,
-                    max_tokens=MAX_TOKENS,
-                    system=SYSTEM_PROMPT,
-                    messages=[{"role": "user", "content": build_prompt(inp)}],
-                    output_config={"effort": EFFORT,
-                                   "format": {"type": "json_schema", "schema": OUTPUT_SCHEMA}},
-                )
-            except (anthropic.APIStatusError, anthropic.APIConnectionError) as exc:
-                status = getattr(exc, "status_code", None)  # None = koneksi/timeout
-                detail = f"HTTP {status}: {exc.message[:180]}" if status else type(exc).__name__
-                transient = status is None or status == 429 or status >= 500
-                if transient and attempt < MAX_ATTEMPTS:
-                    self._sleep(BACKOFF_S + random.uniform(0, JITTER_S))
-                    continue
-                raise ScriptWriterError(detail=detail) from exc
+        return _call(self._client, model=self.model, system=SYSTEM_PROMPT, prompt=build_prompt(inp),
+                     schema=OUTPUT_SCHEMA, max_tokens=MAX_TOKENS, parse=parse_script_text,
+                     error_cls=ScriptWriterError, sleep=self._sleep)
 
-            if message.stop_reason == "refusal":
-                raise ScriptWriterError(detail="refusal")
-            if message.stop_reason == "max_tokens":
-                detail = "respons naskah terpotong max_tokens"
-                continue
-            parsed, detail = parse_script_text(
-                next((b.text for b in message.content if b.type == "text"), ""))
-            if parsed is not None:
-                return parsed
-        raise ScriptWriterError(detail=detail)
+
+class AnthropicSceneAnimator(SceneAnimator):
+    """Adapter `animate_scene` lewat Anthropic Messages API."""
+
+    name = "anthropic"
+
+    def __init__(self, api_key: str, model: str, *, client: anthropic.Anthropic | None = None,
+                 sleep: Callable[[float], None] = time.sleep) -> None:
+        self.model = model
+        self._client = client or anthropic.Anthropic(api_key=api_key, max_retries=0,
+                                                     timeout=scene_animation.TIMEOUT_S)
+        self._sleep = sleep
+
+    def animate(self, inp: AnimationInput) -> AnimationSource:
+        return _call(self._client, model=self.model, system=scene_animation.SYSTEM_PROMPT,
+                     prompt=scene_animation.build_prompt(inp), schema=scene_animation.OUTPUT_SCHEMA,
+                     max_tokens=scene_animation.MAX_TOKENS, parse=scene_animation.parse,
+                     error_cls=AnimatorError, sleep=self._sleep)

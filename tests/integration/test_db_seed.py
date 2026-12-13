@@ -44,7 +44,7 @@ def test_seed_present_after_migration(engine):
     assert round(sum(values["score_weights"].values()), 6) == 1.0  # BR-001
     assert values["llm_models"] == {
         "judge_highlight": None, "translate_lines": None, "write_captions": None,
-        "write_script": None}
+        "write_script": None, "animate_scene": None}
     assert values["default_subtitle_style"] == "Highlight Kata"
 
 

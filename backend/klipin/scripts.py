@@ -18,7 +18,7 @@ from sqlalchemy.orm import Session
 
 from klipin.api.errors import ApiError
 from klipin.config import get_config
-from klipin.db.models import Job, MediaAsset, Script, utcnow
+from klipin.db.models import Job, MediaAsset, Script, ScriptAnimation, utcnow
 from klipin.providers.llm import (
     SceneDraft,
     ScriptDraft,
@@ -78,7 +78,7 @@ def serialize(script: Script) -> dict[str, Any]:
     keys = ("id", "topic", "notes", "language", "target_seconds", "status", "title", "scenes",
             "last_error", "rendered_at", "created_at", "updated_at")
     return {**{k: getattr(script, k) for k in keys}, "writing": _writing(script),
-            "scenes": [{"asset_id": None, **scene} for scene in script.scenes]}
+            "scenes": [{"asset_id": None, "animation_id": None, **scene} for scene in script.scenes]}
 
 
 def list_scripts(session: Session) -> list[dict[str, Any]]:
@@ -112,6 +112,10 @@ def update(session: Session, script_id: int, values: dict[str, Any]) -> dict[str
         raise ApiError(409, "INVALID_STATE", MSG_NO_SCENES)
     for scene in values.get("scenes") or []:
         check_visual(session, scene.get("asset_id"))
+        if scene.get("animation_id") is not None:
+            row = session.get(ScriptAnimation, scene["animation_id"])
+            if row is None or row.script_id != script_id:
+                raise ApiError(404, "NOT_FOUND", "Animasi adegan tidak ditemukan.")
     for key, value in values.items():
         setattr(script, key, value)
     session.commit()
@@ -190,7 +194,8 @@ def write(session: Session, script_id: int, note: str = "") -> dict[str, Any]:
     try:
         draft = writer.write(inp)
         result = {"title": draft.title or inp.topic[:100], "status": "review",
-                  "scenes": [{**asdict(s), "resolved": False, "asset_id": None}
+                  "scenes": [{**asdict(s), "resolved": False, "asset_id": None,
+                              "animation_id": None}
                              for s in draft.scenes]}
     except ScriptWriterError as exc:
         log.warning("naskah gagal ditulis", script_id=script_id, detail=exc.detail)

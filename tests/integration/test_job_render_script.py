@@ -146,7 +146,7 @@ def test_render_needs_voice_and_every_visual(api, engine, library):
     make_voice(api, engine, script_id)
     api.put(f"{URL}/{script_id}/scenes/1/visual", json={"asset_id": library["lebar.png"]})
     resp = api.post(f"{URL}/{script_id}/render")
-    assert resp.status_code == 409 and "adegan 1, 3" in resp.json()["error"]["message"]
+    assert resp.status_code == 409 and "Adegan 1, 3" in resp.json()["error"]["message"]
 
 
 def test_missing_file_names_the_scene(api, engine, library):

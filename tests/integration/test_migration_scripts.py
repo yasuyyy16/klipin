@@ -27,7 +27,7 @@ def _models(engine) -> dict:
 def test_write_script_model_copied_from_write_captions(old_db):
     run(old_db, "UPDATE settings SET value = '{\"judge_highlight\":\"a\",\"translate_lines\":null,"
                 "\"write_captions\":\"combo\"}' WHERE key = 'llm_models'")
-    upgrade(old_db)
+    upgrade(old_db, "0015")
     assert _models(old_db) == {"judge_highlight": "a", "translate_lines": None,
                                "write_captions": "combo", "write_script": "combo"}
     downgrade(old_db, "0014")
@@ -35,7 +35,7 @@ def test_write_script_model_copied_from_write_captions(old_db):
 
 
 def test_unset_model_stays_null(old_db):
-    upgrade(old_db)
+    upgrade(old_db, "0015")
     assert _models(old_db)["write_script"] is None
 
 
@@ -48,7 +48,7 @@ def test_unset_model_stays_null(old_db):
     "('Topik', 'id', 60, 'idea', 'bukan json')",
 ])
 def test_checks_reject_invalid_rows(old_db, values):
-    upgrade(old_db)
+    upgrade(old_db, "0015")
     with pytest.raises(IntegrityError):
         run(old_db, "INSERT INTO scripts (topic, language, target_seconds, status, scenes) "
                     f"VALUES {values}")

@@ -1,5 +1,5 @@
 # Arsitektur Sistem: Klipin
-> Versi 1.21 · 2026-12-13 · Status: Draf · Dokumen terkait: 01-prd.md, 02-requirements.md, 03-user-flow.md, 07-integrasi.md
+> Versi 1.22 · 2026-12-13 · Status: Draf · Dokumen terkait: 01-prd.md, 02-requirements.md, 03-user-flow.md, 07-integrasi.md
 
 ## 1. Gambaran Umum
 Klipin adalah **monolith lokal** dengan dua proses Python yang berbagi satu database SQLite dan satu folder kerja:
@@ -45,6 +45,7 @@ flowchart LR
 | Adapter LLM | Antarmuka `HighlightJudge.score(window)` `Translator.translate(lines)`, `CaptionWriter.write(inp)`, dan `ScriptWriter.write(inp)` (K-98); validasi JSON | Python `Protocol` + SDK penyedia + Pydantic |
 | Adapter Suara | Antarmuka `Speaker.speak(text, voice)`; endpoint `/audio/speech` ala OpenAI (9Router) dan versi palsu | Modul `providers/tts/`, `httpx` |
 | Produksi video faceless | Waktu adegan dari suara, segmen per adegan, gabung jadi MP4 + .srt (FR-033) | Modul `narration.py`, `script_video.py`, `media/scenes.py` |
+| Animasi adegan | LLM menulis isi adegan (`SceneAnimator`), Klipin memeriksa dan membungkusnya, HyperFrames merendernya di Chrome headless tanpa jaringan (FR-034) | Modul `animation.py`, `media/hyperframes.py`; Node.js ≥ 22.19, paket `hyperframes` dan `gsap` di `frontend/` |
 | Perender | Bangun filtergraph FFmpeg per Preset Layout, buat file ASS dari subtitle Klip, render MP4 1080×1920 + .srt | FFmpeg (libx264, libass), pysubs2 |
 | Pengunggah | Antarmuka `Publisher` per Platform Tujuan: `limits()` (durasi/ukuran/caption/visibilitas yang diizinkan), `start_oauth()`/`finish_oauth()`, `publish(clip, upload)` (unggah + tunggu status publikasi), `revoke()`. Implementasi: `YouTubePublisher`, `TikTokPublisher`, `InstagramPublisher`, `FacebookPublisher` (07-integrasi.md) | `httpx` (semua platform, tanpa pustaka klien resmi) |
 | Paket Unggah | Menyusun Paket Unggah manual: path MP4/.srt, caption + hashtag + template, tautan halaman upload resmi platform | Modul `publishing/manual.py` (tanpa jaringan) |
@@ -65,7 +66,7 @@ flowchart LR
 | `score_highlights` + `detect_layout` keduanya sukses | — | Stream Sumber → `ready` |
 | `render` (`purpose = final`) | — | Klip → `rendered` |
 | `render` (`purpose = preview`) | — | Tidak mengubah status Klip; hasil di `streams/{id}/previews/clip_{clip_id}.mp4` |
-| `voice_script`, `render_script` | (tidak ada) | Milik Naskah (`script_id`), bukan Stream Sumber; tidak memicu Job lain. Folder kerja `scripts/{script_id}/` |
+| `voice_script`, `render_script`, `animate_script` | (tidak ada) | Milik Naskah (`script_id`), bukan Stream Sumber; tidak memicu Job lain. Folder kerja `scripts/{script_id}/` |
 | `upload` | — | Unggahan → `uploaded` |
 
 Klaim Job oleh Worker memakai satu transaksi:
@@ -372,6 +373,7 @@ Keputusan yang diambil saat implementasi karena spesifikasi belum merinci; nomor
 ## Riwayat Perubahan
 | Versi | Tanggal | Perubahan |
 |---|---|---|
+| 1.22 | 2026-12-13 | Komponen Animasi adegan dan Job `animate_script` (keputusan #100, K-100) |
 | 1.21 | 2026-12-13 | Adapter Suara, modul produksi video faceless, dan Job `voice_script`/`render_script` (keputusan #99, K-99) |
 | 1.20 | 2026-12-13 | Antarmuka `ScriptWriter` di Adapter LLM dan modul `scripts.py` (keputusan #98, K-98) |
 | 1.19 | 2026-12-13 | Arti baru `TIKTOK_APP_AUDITED`: `false` mengirim draf (keputusan #97, K-97) |

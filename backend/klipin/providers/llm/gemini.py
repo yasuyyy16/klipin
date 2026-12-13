@@ -19,11 +19,15 @@ from klipin.providers.llm import (
     anthropic_judge,
     anthropic_script,
     anthropic_translate,
+    scene_animation,
 )
 from klipin.providers.llm.base import (
     MSG_CAPTION_FAILED,
     MSG_SCRIPT_FAILED,
     MSG_TRANSLATE_FAILED,
+    AnimationInput,
+    AnimationSource,
+    AnimatorError,
     CaptionInput,
     CaptionWriter,
     CaptionWriterError,
@@ -32,6 +36,7 @@ from klipin.providers.llm.base import (
     JudgeResult,
     JudgeUnavailable,
     PlatformCaptionDraft,
+    SceneAnimator,
     ScriptDraft,
     ScriptInput,
     ScriptWriter,
@@ -563,6 +568,37 @@ class GeminiScriptWriter(ScriptWriter):
             parse_text=anthropic_script.parse_script_text,
             error_cls=ScriptWriterError,
             user_msg=MSG_SCRIPT_FAILED,
+        )
+
+
+class GeminiSceneAnimator(SceneAnimator):
+    """Adapter `animate_scene` lewat Google Gemini API."""
+
+    name = "gemini"
+
+    def __init__(self, api_key: str, model: str, *, client: httpx.Client | None = None,
+                 sleep: Callable[[float], None] = time.sleep) -> None:
+        self._api_key = api_key
+        self.model = model
+        self._client = client
+        self._sleep = sleep
+
+    def animate(self, inp: AnimationInput) -> AnimationSource:
+        return _call_short_task(
+            client=self._client,
+            api_key=self._api_key,
+            model=self.model,
+            system_prompt=scene_animation.SYSTEM_PROMPT,
+            user_prompt=scene_animation.build_prompt(inp),
+            schema=scene_animation.OUTPUT_SCHEMA,
+            max_output_tokens=scene_animation.MAX_TOKENS,
+            timeout_s=scene_animation.TIMEOUT_S,
+            backoff_s=CAPTION_BACKOFF_S,
+            max_retry_after_s=CAPTION_MAX_RETRY_AFTER_S,
+            sleep=self._sleep,
+            parse_text=scene_animation.parse,
+            error_cls=AnimatorError,
+            user_msg="Animasi gagal dibuat.",
         )
 
 

@@ -14,7 +14,7 @@ import { cn } from "@/lib/utils";
 import { useLocation } from "@/router";
 
 type Draft = Pick<Script, "title" | "scenes">;
-const NEW_SCENE: Scene = { narration: "", visual: "", check: "", suggestion: "", resolved: false, asset_id: null };
+const NEW_SCENE: Scene = { narration: "", visual: "", check: "", suggestion: "", resolved: false, asset_id: null, animation_id: null };
 const MAX_SCENES = 40;
 const areaClass = cn(inputClass, "field-sizing-content min-h-16 read-only:bg-secondary");
 
@@ -205,7 +205,7 @@ function ScriptEditor({ s, aside }: { s: Script; aside: ReactNode }) {
       <ConfirmDialog
         open={confirmRewrite}
         title="Tulis ulang naskah ini?"
-        message="Judul dan semua adegan diganti versi baru dari AI, termasuk yang sudah kamu edit dan gambar yang sudah dipilih. Kalau AI gagal, naskah tersimpan yang sekarang tidak berubah."
+        message="Judul dan semua adegan diganti versi baru dari AI, termasuk yang sudah kamu edit serta gambar dan animasinya. Kalau AI gagal, naskah tersimpan yang sekarang tidak berubah."
         confirmLabel="Tulis ulang"
         onCancel={() => setConfirmRewrite(false)}
         onConfirm={() => {

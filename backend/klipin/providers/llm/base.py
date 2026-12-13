@@ -27,6 +27,7 @@ MSG_CAPTION_NO_MODEL = "Model LLM untuk menulis caption belum dipilih di Pengatu
 MSG_CAPTION_FAILED = "Draf otomatis tidak tersedia."
 MSG_SCRIPT_NO_KEY = "API key LLM belum diisi. Buka Pengaturan untuk mengisi API key."
 MSG_SCRIPT_NO_MODEL = "Model LLM untuk menulis naskah belum dipilih di Pengaturan."
+MSG_ANIMATE_NO_MODEL = "Model LLM untuk membuat animasi belum dipilih di Pengaturan."
 MSG_SCRIPT_FAILED = "Naskah gagal ditulis."
 
 
@@ -238,3 +239,47 @@ class ScriptWriter(ABC):
     @abstractmethod
     def write(self, inp: ScriptInput) -> ScriptDraft:
         """Tulis naskah per adegan dari satu ide, atau tulis ulang `inp.current`."""
+
+
+@dataclass(frozen=True)
+class AnimationSource:
+    """Isi satu adegan animasi; kerangka halamannya milik `klipin.animation`."""
+
+    css: str
+    html: str
+    js: str
+
+
+@dataclass(frozen=True)
+class AnimationInput:
+    """Payload `animate_scene`; `previous` + `errors`/`note` diisi saat memperbaiki (K-100)."""
+
+    number: int
+    narration: str
+    visual: str
+    duration_s: float
+    colors: tuple[str, str, str, str, str]
+    script_text: str
+    note: str = ""
+    previous: AnimationSource | None = None
+    errors: tuple[str, ...] = ()
+
+
+class AnimatorUnavailable(Exception):
+    """LLM pembuat animasi belum dikonfigurasi; pesannya untuk Pengguna."""
+
+
+class AnimatorError(Exception):
+    """Animasi gagal ditulis setelah batas percobaan; `detail` hanya untuk log."""
+
+    def __init__(self, message: str = "Animasi gagal dibuat.", detail: str = "") -> None:
+        super().__init__(message)
+        self.detail = detail
+
+
+class SceneAnimator(ABC):
+    name: str
+
+    @abstractmethod
+    def animate(self, inp: AnimationInput) -> AnimationSource:
+        """Tulis satu adegan animasi, atau perbaiki `inp.previous`."""

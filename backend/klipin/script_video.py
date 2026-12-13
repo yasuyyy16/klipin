@@ -15,10 +15,12 @@ from sqlalchemy import select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
-from klipin import app_settings, assets, render_manifest, scripts, subtitles
+from klipin import animation, app_settings, assets, render_manifest, scripts, subtitles
 from klipin.api.errors import ApiError
-from klipin.db.models import Job, MediaAsset, Script, ScriptVoice, SubtitleStyle
+from klipin.db.models import Job, MediaAsset, Script, ScriptAnimation, ScriptVoice, SubtitleStyle
+from klipin.media import hyperframes
 from klipin.narration import split_sentences, word_times
+from klipin.providers.llm import AnimatorUnavailable, get_scene_animator
 from klipin.providers.tts import SpeakerUnavailable, get_speaker
 from klipin.subtitles.styles import style_dict
 
@@ -142,11 +144,37 @@ def style_of(session: Session, script: Script) -> dict[str, Any]:
     return style_dict(style)
 
 
-def scene_assets(session: Session, script: Script) -> list[MediaAsset | None]:
-    ids = [s.get("asset_id") for s in script.scenes]
-    found = {a.id: a for a in session.scalars(
-        select(MediaAsset).where(MediaAsset.id.in_({i for i in ids if i})))}
-    return [found.get(i) for i in ids]
+@dataclass(frozen=True)
+class Visual:
+    """Gambar adegan: file pustaka (`image`/`video`) atau animasi buatan LLM (`animation`)."""
+
+    kind: str
+    path: Path
+    asset: MediaAsset | None = None
+    animation: ScriptAnimation | None = None
+
+
+def animation_path(script_id: int, animation_id: int) -> Path:
+    return scripts.script_dir(script_id) / "animation" / f"{int(animation_id)}.mp4"
+
+
+def scene_visuals(session: Session, script: Script) -> list[Visual | None]:
+    def ids(key: str) -> set[int]:
+        return {s[key] for s in script.scenes if s.get(key)}
+
+    files = {a.id: a for a in session.scalars(
+        select(MediaAsset).where(MediaAsset.id.in_(ids("asset_id"))))}
+    animations = {a.id: a for a in session.scalars(select(ScriptAnimation).where(
+        ScriptAnimation.script_id == script.id, ScriptAnimation.id.in_(ids("animation_id"))))}
+    out: list[Visual | None] = []
+    for scene in script.scenes:
+        if asset := files.get(scene.get("asset_id")):
+            out.append(Visual(asset.kind, assets.file_path(asset.id, asset.ext), asset=asset))
+        elif item := animations.get(scene.get("animation_id")):
+            out.append(Visual("animation", animation_path(script.id, item.id), animation=item))
+        else:
+            out.append(None)
+    return out
 
 
 def render_key(session: Session, script: Script) -> str:
@@ -154,7 +182,8 @@ def render_key(session: Session, script: Script) -> str:
     voice = voice_for(session, script.language)
     return render_manifest.sha256_json({
         "version": RENDER_VERSION,
-        "scenes": [{"voices": [key for _, key in pairs], "asset_id": scene.get("asset_id")}
+        "scenes": [{"voices": [key for _, key in pairs], "asset_id": scene.get("asset_id"),
+                    **({"animation_id": scene["animation_id"]} if scene.get("animation_id") else {})}
                    for scene, pairs in zip(script.scenes, sentences_of(script, voice), strict=True)],
         # nama gaya tidak mengubah tampilan, isinya yang menentukan
         "style": {k: v for k, v in style_of(session, script).items()
@@ -186,8 +215,18 @@ def _get_approved(session: Session, script_id: int) -> Script:
     return script
 
 
-def _start(session: Session, script_id: int, job_type: str, heavy: int) -> Job:
-    job = Job(job_type=job_type, script_id=script_id, is_heavy=heavy)
+def animation_failure(detail: str) -> str:
+    """Pesan singkat untuk Pengguna dari `AnimatorError.detail`."""
+    if m := re.match(r"HTTP (\d{3})", detail):
+        return f"penyedia LLM membalas HTTP {m[1]}"
+    if re.fullmatch(r"\w+(Error|Timeout)", detail):
+        return "penyedia LLM tidak menjawab"
+    return "balasan AI tidak bisa dipakai"
+
+
+def _start(session: Session, script_id: int, job_type: str, heavy: int,
+           checkpoint: dict[str, Any] | None = None) -> Job:
+    job = Job(job_type=job_type, script_id=script_id, is_heavy=heavy, checkpoint=checkpoint)
     session.add(job)
     try:
         session.commit()
@@ -212,14 +251,35 @@ def start_voice(session: Session, script_id: int) -> Job:
     return _start(session, script_id, "voice_script", 0)
 
 
+def start_animate(session: Session, script_id: int, scene: int | None, note: str) -> Job:
+    script = _get_approved(session, script_id)
+    if timeline(session, script) is None:
+        raise ApiError(409, "INVALID_STATE", MSG_VOICE_FIRST)
+    if scene is None:
+        wanted = [i for i, v in enumerate(scene_visuals(session, script)) if v is None]
+        if not wanted:
+            raise ApiError(409, "INVALID_STATE", "Semua adegan sudah punya gambar atau animasi.")
+    elif scene < len(script.scenes):
+        wanted = [scene]
+    else:
+        raise ApiError(404, "NOT_FOUND", "Adegan tidak ditemukan.")
+    if not hyperframes.available():
+        raise ApiError(409, "INVALID_STATE", hyperframes.MSG_MISSING)
+    try:
+        get_scene_animator(session.get_bind())
+    except AnimatorUnavailable as exc:
+        raise ApiError(409, "SECRET_MISSING", str(exc)) from exc
+    return _start(session, script_id, "animate_script", 1, {"scenes": wanted, "note": note})
+
+
 def start_render(session: Session, script_id: int) -> Job:
     script = _get_approved(session, script_id)
     if timeline(session, script) is None:
         raise ApiError(409, "INVALID_STATE", MSG_VOICE_FIRST)
-    empty = [str(i) for i, a in enumerate(scene_assets(session, script), start=1) if a is None]
+    empty = [str(i) for i, v in enumerate(scene_visuals(session, script), start=1) if v is None]
     if empty:
         raise ApiError(409, "INVALID_STATE",
-                       f"Pilih gambar atau video untuk adegan {', '.join(empty)} dulu.")
+                       f"Adegan {', '.join(empty)} belum punya gambar atau animasi.")
     return _start(session, script_id, "render_script", 1)
 
 
@@ -228,16 +288,26 @@ def set_visual(session: Session, script_id: int, index: int, asset_id: int | Non
     if not 0 <= index < len(script.scenes):
         raise ApiError(404, "NOT_FOUND", "Adegan tidak ditemukan.")
     scripts.check_visual(session, asset_id)
-    script.scenes = [{**scene, "asset_id": asset_id} if i == index else scene
-                     for i, scene in enumerate(script.scenes)]
+    put_visual(script, index, asset_id=asset_id)
     session.commit()
 
 
-def set_style(session: Session, script_id: int, style_id: int | None) -> None:
+def put_visual(script: Script, index: int, *, asset_id: int | None = None,
+               animation_id: int | None = None) -> None:
+    """Satu adegan punya satu visual: mengisi yang satu melepas yang lain."""
+    script.scenes = [{**scene, "asset_id": asset_id, "animation_id": animation_id}
+                     if i == index else scene for i, scene in enumerate(script.scenes)]
+
+
+def set_options(session: Session, script_id: int, values: dict[str, Any]) -> None:
+    """Gaya subtitle dan palet. Palet baru hanya dipakai animasi yang dibuat sesudahnya."""
     script = scripts.get_idle(session, script_id)
+    style_id = values.get("subtitle_style_id")
     if style_id is not None and session.get(SubtitleStyle, style_id) is None:
         raise ApiError(404, "NOT_FOUND", "Gaya Subtitle tidak ditemukan.")
-    script.subtitle_style_id = style_id
+    for key, value in values.items():
+        if key != "palette" or value is not None:
+            setattr(script, key, value)
     session.commit()
 
 
@@ -250,7 +320,7 @@ def serialize(session: Session, script_id: int) -> dict[str, Any]:
     """Keadaan produksi satu Naskah untuk P-12."""
     script = scripts.get(session, script_id)
     timing = timeline(session, script)
-    visuals = scene_assets(session, script)
+    visuals = scene_visuals(session, script)
     job = session.scalars(select(Job).where(Job.script_id == script_id)
                           .order_by(Job.id.desc()).limit(1)).first()
     active = job is not None and job.status in ("queued", "running")
@@ -258,18 +328,22 @@ def serialize(session: Session, script_id: int) -> dict[str, Any]:
     return {
         "id": script.id, "topic": script.topic, "title": script.title, "status": script.status,
         "language": script.language, "voice": voice_for(session, script.language),
-        "subtitle_style_id": script.subtitle_style_id,
+        "subtitle_style_id": script.subtitle_style_id, "palette": script.palette,
+        "palettes": [{"id": key, "label": label, "colors": colors}
+                     for key, (label, colors) in animation.PALETTES.items()],
+        "animator_problem": None if hyperframes.available() else hyperframes.MSG_MISSING,
         "voice_ready": timing is not None,
         "total_ms": sum(t.duration_ms for t in timing) if timing else None,
         "scenes": [{
             "narration": scene["narration"], "visual": scene["visual"],
-            "asset": assets.serialize(asset) if asset else None,
+            "asset": assets.serialize(v.asset) if v and v.asset else None,
+            "animation": {"id": v.animation.id} if v and v.animation else None,
             "start_ms": timing[i].start_ms if timing else None,
             "duration_ms": timing[i].duration_ms if timing else None,
             # ganti suara = ganti alamat, agar pemutar tidak memakai suara lama
             "voice_version": (render_manifest.sha256_json(
                 [s.voice_key for s in timing[i].sentences])[:12] if timing else None),
-        } for i, (scene, asset) in enumerate(zip(script.scenes, visuals, strict=True))],
+        } for i, (scene, v) in enumerate(zip(script.scenes, visuals, strict=True))],
         "active_job": ({k: getattr(job, k) for k in
                         ("id", "job_type", "status", "progress_pct", "stage")} if active else None),
         "last_error": job.error_message if job is not None and job.status == "failed" else None,

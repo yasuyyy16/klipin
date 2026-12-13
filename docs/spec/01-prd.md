@@ -1,5 +1,5 @@
 # Product Requirements Document: Klipin
-> Versi 1.15 · 2026-12-13 · Status: Draf · Dokumen terkait: semua
+> Versi 1.16 · 2026-12-13 · Status: Draf · Dokumen terkait: semua
 
 ## 1. Ringkasan
 Klipin adalah aplikasi web lokal (berjalan di komputer sendiri, dibuka lewat browser di `localhost`) yang mengubah rekaman livestream YouTube dan Kick menjadi klip vertikal 9:16 siap upload. Klipin mengunduh VOD atau merekam live yang sedang berjalan. Setelah itu, Klipin mentranskripsi audio, mendeteksi posisi kamera/wajah untuk menyusun layout sesuai jenis stream (gaming, podcast, IRL, dll.), dan meranking momen yang berpotensi jadi klip berdasarkan gabungan sinyal audio, chat, dan analisis AI atas transkrip. Klip yang disetujui diberi subtitle otomatis (Indonesia/Inggris) dan dirender menjadi MP4 + .srt. Untuk tiap Klip, Pengguna memilih Mode Unggah: **manual** (Paket Unggah berisi file + caption siap salin) atau **otomatis** lewat API YouTube, TikTok, Instagram, dan Facebook. Pengguna MVP adalah satu orang: pemilik aplikasi yang membuat klip untuk dirinya sendiri.
@@ -47,7 +47,7 @@ Klipin adalah aplikasi web lokal (berjalan di komputer sendiri, dibuka lewat bro
 - Unggah otomatis (F-11, F-12): kerangka `Publisher`, OAuth per platform, dan adapter YouTube/TikTok/Instagram/Facebook dikerjakan di fase v1.1 (10-roadmap.md); prioritas Could.
 - Unggah otomatis yang sudah lolos review/audit platform: Klipin tidak menjamin unggahan otomatis bisa publik. Kemungkinan dibatasi (mis. terkunci private) sampai aplikasi/project milik Pengguna lolos audit masing-masing platform.
 - Penjadwalan posting (posting di jam tertentu) dan posting Klip yang sama ke banyak akun di satu platform. Menghubungkan beberapa akun per platform didukung (K-96).
-- Video faceless: gambar stok atau gambar buatan AI otomatis, animasi, transisi, musik latar, format 16:9, dan unggah otomatis. F-23 memakai file milik Pengguna dan hasilnya diunggah manual.
+- Video faceless: gambar stok atau gambar buatan AI otomatis, transisi, musik latar, format 16:9, dan unggah otomatis. Visualnya file milik Pengguna (F-23) atau animasi buatan LLM (F-24), dan hasilnya diunggah manual.
 - Analisis otomatis bertahap selama live berlangsung (Could; lihat F-07).
 - Platform selain YouTube dan Kick (Twitch, TikTok Live) sebagai sumber.
 - Multi-pengguna, login, atau versi online/SaaS.
@@ -77,6 +77,7 @@ Klipin adalah aplikasi web lokal (berjalan di komputer sendiri, dibuka lewat bro
 | F-21 | Klip 16:9 | Per Klip pilih rasio 9:16 (bawaan) atau 16:9; di 16:9 Pengguna memilih satu Area tampil berasio 16:9 dari frame sumber, hasil MP4 1920×1080 + .srt dengan subtitle, teks, dan lapisan | Should | Pengguna |
 | F-22 | Naskah faceless | Simpan ide topik, LLM menulis naskah per adegan (narasi + visual) dan menandai fakta yang perlu dicek; Pengguna mengedit, menyetujui, menolak, atau meminta tulis ulang, lalu menyalin narasinya | Could | Pengguna |
 | F-23 | Video faceless | Naskah yang disetujui dibacakan per adegan, tiap adegan diberi gambar atau video milik Pengguna, lalu dirender jadi MP4 9:16 dengan subtitle + .srt | Could | Pengguna |
+| F-24 | Animasi adegan faceless | Adegan video faceless bisa diisi animasi yang ditulis LLM dari narasi dan arahan visual, per adegan atau semua yang masih kosong, dan bisa dibuat ulang dengan catatan | Could | Pengguna |
 | F-13 | Pengaturan & perkiraan pemakaian | Kelola API key, bobot Skor Highlight, folder penyimpanan; tampilkan durasi audio yang akan diproses API | Must | Pengguna |
 | F-14 | Manajemen penyimpanan | Lihat ukuran file per Stream Sumber; hapus video sumber setelah selesai tanpa menghapus Klip | Should | Pengguna |
 | F-15 | Pemantauan Job | Lihat progres, log singkat, coba ulang, atau batalkan Job | Must | Pengguna |
@@ -113,7 +114,7 @@ Sumber kebenaran untuk nama entitas, peran, dan status. Semua dokumen lain WAJIB
 | Platform | Konsep | Asal URL: `youtube`, `kick`, `local` | `source_streams.platform` |
 | Kanal | Entitas | Kanal/streamer pemilik stream; menyimpan Preset Layout dan Region Cam default | `channels` |
 | Job | Entitas | Satu unit kerja latar belakang pada Stream Sumber atau Klip | `jobs` |
-| Jenis Job | Konsep | `download`, `record_live`, `transcribe`, `detect_layout`, `score_highlights`, `render`, `upload`, `voice_script`, `render_script` | `jobs.job_type` |
+| Jenis Job | Konsep | `download`, `record_live`, `transcribe`, `detect_layout`, `score_highlights`, `render`, `upload`, `voice_script`, `render_script`, `animate_script` | `jobs.job_type` |
 | Segmen Transkrip | Entitas | Satu kalimat/ujaran hasil transkripsi, berisi pembicara, waktu mulai/selesai, bahasa | `transcript_segments` |
 | Kata Transkrip | Entitas | Satu kata dengan timestamp mulai/selesai; dasar subtitle per kata | `transcript_words` |
 | Pesan Chat | Entitas | Satu pesan chat replay dengan timestamp relatif terhadap video | `chat_messages` |
@@ -172,6 +173,7 @@ Sumber kebenaran untuk nama entitas, peran, dan status. Semua dokumen lain WAJIB
 ## Riwayat Perubahan
 | Versi | Tanggal | Perubahan |
 |---|---|---|
+| 1.16 | 2026-12-13 | Tambah F-24 Animasi adegan faceless (keputusan #100, K-100) |
 | 1.15 | 2026-12-13 | Tambah F-23 Video faceless; yang tetap di luar lingkup dirinci ulang (keputusan #99, K-99) |
 | 1.14 | 2026-12-13 | Tambah F-22 Naskah faceless dan istilahnya; produksi video faceless di luar lingkup (keputusan #98, K-98) |
 | 1.13 | 2026-12-13 | Unggah otomatis TikTok tanpa audit memakai draf (keputusan #97, K-97) |

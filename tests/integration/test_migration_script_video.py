@@ -37,7 +37,7 @@ def _jobs(engine) -> list[tuple]:
 
 def test_jobs_and_children_survive_upgrade(old_db):
     before = _jobs(old_db)
-    upgrade(old_db)
+    upgrade(old_db, "0016")
     assert _jobs(old_db) == before
     with old_db.connect() as conn:
         voices = json.loads(conn.exec_driver_sql(
@@ -47,20 +47,20 @@ def test_jobs_and_children_survive_upgrade(old_db):
 
 @pytest.mark.parametrize("job_type", ["voice_script", "render_script"])
 def test_script_job_requires_script_id(old_db, job_type):
-    upgrade(old_db)
+    upgrade(old_db, "0016")
     with pytest.raises(IntegrityError):
         run(old_db, f"INSERT INTO jobs (job_type, source_stream_id) VALUES ('{job_type}', 1)")
     run(old_db, f"INSERT INTO jobs (job_type, script_id) VALUES ('{job_type}', 1)")
 
 
 def test_stream_job_still_requires_stream(old_db):
-    upgrade(old_db)
+    upgrade(old_db, "0016")
     with pytest.raises(IntegrityError):
         run(old_db, "INSERT INTO jobs (job_type, script_id) VALUES ('download', 1)")
 
 
 def test_only_one_active_job_per_script(old_db):
-    upgrade(old_db)
+    upgrade(old_db, "0016")
     run(old_db, "INSERT INTO jobs (job_type, script_id) VALUES ('voice_script', 1)")
     with pytest.raises(IntegrityError):
         run(old_db, "INSERT INTO jobs (job_type, script_id) VALUES ('render_script', 1)")
@@ -69,7 +69,7 @@ def test_only_one_active_job_per_script(old_db):
 
 
 def test_deleting_script_removes_its_jobs_and_voices(old_db):
-    upgrade(old_db)
+    upgrade(old_db, "0016")
     run(old_db, "INSERT INTO jobs (job_type, script_id) VALUES ('voice_script', 1)")
     run(old_db, "INSERT INTO script_voices (script_id, voice_key, duration_ms) VALUES (1, 'a', 900)")
     run(old_db, "DELETE FROM scripts WHERE id = 1")
@@ -80,7 +80,7 @@ def test_deleting_script_removes_its_jobs_and_voices(old_db):
 
 def test_downgrade_removes_script_jobs(old_db):
     before = _jobs(old_db)
-    upgrade(old_db)
+    upgrade(old_db, "0016")
     run(old_db, "INSERT INTO jobs (job_type, script_id) VALUES ('voice_script', 1)")
     downgrade(old_db, "0015")
     assert _jobs(old_db) == before

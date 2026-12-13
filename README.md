@@ -9,7 +9,7 @@ Untuk tautan VOD YouTube/Kick, tersedia **Analisis Cepat (Tanpa Unduh Video)** (
 Daftar berikut diperiksa otomatis oleh `klipin doctor`:
 
 - **Python** `>= 3.11` dan **`uv`**
-- **Node.js** `>= 20` dan **`pnpm`** (atau aktifkan via `corepack pnpm`)
+- **Node.js** `>= 20` (animasi adegan video faceless butuh `>= 22.19`) dan **`pnpm`** (atau aktifkan via `corepack pnpm`)
 - **FFmpeg** `>= 6.0` dengan dukungan encoder **`libx264`** dan filter **`libass`**, serta **`ffprobe`**
 - **SQLite** `>= 3.35` dengan ekstensi **JSON1** aktif
 - **Ruang disk kosong**: disarankan minimal **50 GB** pada partisi `KLIPIN_HOME`

@@ -7,6 +7,7 @@ from klipin.api.deps import DbSession
 from klipin.api.schemas.jobs import JobResponse
 from klipin.api.schemas.scripts import (
     SceneVisualRequest,
+    ScriptAnimateRequest,
     ScriptCreateRequest,
     ScriptPatchRequest,
     ScriptVideoPatchRequest,
@@ -75,10 +76,16 @@ def scene_visual(script_id: int, index: int, body: SceneVisualRequest, db: DbSes
 
 @router.patch("/scripts/{script_id}/video")
 def patch_script_video(script_id: int, body: ScriptVideoPatchRequest, db: DbSession) -> dict:
-    script_video.set_style(db, script_id, body.subtitle_style_id)
+    script_video.set_options(db, script_id, body.model_dump(exclude_unset=True))
     return script_video.serialize(db, script_id)
 
 
 @router.post("/scripts/{script_id}/render", status_code=202)
 def render_script(script_id: int, db: DbSession) -> JobResponse:
     return JobResponse.model_validate(script_video.start_render(db, script_id))
+
+
+@router.post("/scripts/{script_id}/animate", status_code=202)
+def animate_script(script_id: int, body: ScriptAnimateRequest, db: DbSession) -> JobResponse:
+    return JobResponse.model_validate(
+        script_video.start_animate(db, script_id, body.scene, body.note))

@@ -36,6 +36,7 @@ class LlmModels(BaseModel):
     translate_lines: str | None
     write_captions: str | None
     write_script: str | None
+    animate_scene: str | None
 
 
 VoiceName = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=120)]

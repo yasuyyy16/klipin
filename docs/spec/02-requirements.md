@@ -1,5 +1,5 @@
 # Spesifikasi Kebutuhan: Klipin
-> Versi 1.20 · 2026-12-13 · Status: Draf · Dokumen terkait: 01-prd.md, 07-integrasi.md
+> Versi 1.21 · 2026-12-13 · Status: Draf · Dokumen terkait: 01-prd.md, 07-integrasi.md
 
 ## 1. Kebutuhan Fungsional
 Semua FR dijalankan oleh peran **Pengguna** (satu-satunya peran). Istilah mengikuti Kamus Istilah di 01-prd.md.
@@ -333,7 +333,7 @@ Semua FR dijalankan oleh peran **Pengguna** (satu-satunya peran). Istilah mengik
 ### FR-033 Video faceless
 - **Fitur/Story:** F-23 (permintaan pemilik, keputusan #99)
 - **Peran:** Pengguna
-- **Deskripsi:** Dari Naskah `approved`, Pengguna membuat suara narasi, memilih satu gambar atau video dari pustaka media untuk tiap adegan, lalu merender MP4 1080×1920 + .srt. Rincian di K-99.
+- **Deskripsi:** Dari Naskah `approved`, Pengguna membuat suara narasi, memilih satu gambar atau video dari pustaka media (atau animasi, FR-034) untuk tiap adegan, lalu merender MP4 1080×1920 + .srt. Rincian di K-99.
 - **Validasi:** tiap narasi berisi kata yang bisa dibacakan; tiap adegan punya gambar atau video sebelum render; nama suara 1–120 karakter.
 - **Kriteria penerimaan:**
   - [x] Given Naskah `approved`, when Pengguna menekan Buat suara, then tiap adegan bisa didengar dan waktunya tampil.
@@ -343,6 +343,19 @@ Semua FR dijalankan oleh peran **Pengguna** (satu-satunya peran). Istilah mengik
   - [x] Given video sudah jadi, when narasi, suara, gambar, atau isi gaya subtitle berubah, then video lama tetap ada dengan label Perlu render ulang.
   - [x] Given Job suara atau render sedang berjalan, when Naskah dibuka lagi, dihapus, atau gambarnya diganti, then ditolak `409 INVALID_STATE`.
   - [x] Given file pustaka dipakai Naskah, when dihapus, then ditolak dengan menyebut jumlah naskahnya.
+
+### FR-034 Animasi adegan faceless
+- **Fitur/Story:** F-24 (permintaan pemilik, keputusan #100)
+- **Peran:** Pengguna
+- **Deskripsi:** Di P-12, Pengguna meminta LLM menulis animasi untuk satu adegan atau semua adegan yang belum punya visual. Klipin memeriksa, merender, lalu memakainya seperti video adegan biasa. Rincian di K-100.
+- **Validasi:** Naskah `approved` dan suaranya lengkap; catatan ≤ 500 karakter; palet `navy`, `forest`, `maroon`, atau `paper`.
+- **Kriteria penerimaan:**
+  - [x] Given sebagian adegan kosong, when Pengguna menekan Buat animasi, then hanya adegan kosong yang dibuat dan yang lain tidak berubah.
+  - [x] Given satu adegan gagal, when Job selesai, then adegan lain tetap jadi, sebabnya disebut per adegan, dan Coba lagi hanya mengerjakan yang gagal.
+  - [x] Given animasi kurang pas, when Pengguna membuat ulang dengan catatan, then LLM menerima versi sekarang beserta catatannya dan versi lama baru diganti setelah yang baru jadi.
+  - [x] Given isi dari LLM memuat pola terlarang atau galat JavaScript, when diperiksa, then dikirim balik satu kali untuk diperbaiki dan tidak pernah dipakai selama masih rusak.
+  - [x] Given adegan beranimasi, when Pengguna memilih gambar, then gambar menggantikan animasinya, dan sebaliknya.
+  - [x] Given mesin animasi belum terpasang, when P-12 dibuka, then gambar sendiri tetap bisa dipakai dan cara memasangnya tertulis.
 
 ## 2. Aturan Bisnis
 | ID | Aturan | Berlaku di |
@@ -420,6 +433,7 @@ Semua FR dijalankan oleh peran **Pengguna** (satu-satunya peran). Istilah mengik
 | F-21 Klip 16:9 | (permintaan pemilik) | FR-031 |
 | F-22 Naskah faceless | (permintaan pemilik) | FR-032 |
 | F-23 Video faceless | (permintaan pemilik) | FR-033 |
+| F-24 Animasi adegan faceless | (permintaan pemilik) | FR-034 |
 | F-13 Pengaturan & perkiraan pemakaian | US-014 | FR-021, FR-022 |
 | F-14 Manajemen penyimpanan | — | FR-024 |
 | F-15 Pemantauan Job | US-015 | FR-023 |
@@ -440,6 +454,7 @@ Keputusan yang diambil saat implementasi karena spesifikasi belum merinci; nomor
 - **K-96** (disetujui pemilik 2026-12-12) Beberapa Akun Unggah per platform (FR-019, FR-020), menggantikan K-91 butir 5. (1) Semua akun terhubung tetap aktif; satu per platform bawaan (`upload_accounts.is_default`). Akun pertama otomatis bawaan, menambah akun tidak menggesernya; bila bawaan diputus, akun `connected` terlama menggantikan. (2) Akun dipilih per platform di dialog unggah, awalnya akun bawaan; batas dan penghalang `auto` dihitung per akun karena batas TikTok berbeda tiap kreator. (3) "Coba lagi" selalu ke akun semula; bila akun itu sudah diputus → 409 `AUTO_NOT_AVAILABLE`, tidak dialihkan diam-diam. (4) BR-009 tetap per platform: satu Klip satu Unggahan aktif walau akunnya beda. (5) Facebook/Instagram: `external_account_id` = ID Halaman/akun IG, bukan ID pengguna Meta, supaya dua Halaman dari satu login tidak saling menimpa. (6) "Putuskan" selalu menghapus token di keyring, tetapi izin di platform hanya dicabut bila tidak ada akun lain yang memakainya, karena Google dan Meta memberi izin per pengguna: Meta dibandingkan dari `user_id` di token; pengguna Google tidak diketahui (tanpa scope profil) sehingga dianggap sama; TikTok selalu dicabut. (7) Di luar lingkup: akun bawaan per Kanal/stream, satu Klip ke beberapa akun di platform yang sama _(kode: migrasi `0014`, `publishing/oauth.py`, `publishing/manual.py`, `TabAkunUnggah.tsx`, `UploadDialog.tsx`; tes: `tests/integration/test_migration_multi_accounts.py`, `test_api_oauth.py`, `test_auto_upload.py`, `frontend/e2e/uf04_uf05_auto.spec.ts`)_
 - **K-98** (disetujui pemilik 2026-12-13) Naskah faceless (FR-032), tanpa produksi video. (1) Satu tabel `scripts`: Ide adalah Naskah berstatus `idea`, satu Ide punya satu Naskah. (2) Tugas LLM baru `write_script`; saat migrasi modelnya disalin dari `write_captions`. (3) Penulisan berjalan sinkron di request seperti `write_captions`, bukan Job, karena tabel `jobs` mewajibkan Stream Sumber. Timeout 90 detik, 2 percobaan, kunci `writing_since` kedaluwarsa setelah 5 menit, sebab gagal disimpan di `last_error` supaya tetap terlihat bila halaman sudah ditinggal. (4) AI menandai fakta yang meragukan (`check` + `suggestion`); server menolak persetujuan selama ada tanda yang belum diselesaikan. (5) Tulis ulang mengganti seluruh Naskah, catatan opsional; bila LLM gagal Naskah lama utuh. Tidak ada riwayat versi. (6) Edit yang belum disimpan otomatis disimpan saat pindah halaman. (7) Isi balasan 429/5xx endpoint OpenAI-compatible dan Gemini dicatat di log untuk semua tugas sinkron; sebelumnya hanya kode HTTP. (8) Di luar lingkup: usulan topik dari AI, target per minggu, urutkan adegan, suara, gambar, dan render _(kode: migrasi `0015`, `scripts.py`, `providers/llm/anthropic_script.py`, `P10IdeNaskah.tsx`, `P11CekNaskah.tsx`; tes: `tests/integration/test_api_scripts.py`, `test_migration_scripts.py`, `tests/contract/test_script_writers.py`, `frontend/e2e/faceless_naskah.spec.ts`)_
 - **K-99** (disetujui pemilik 2026-12-13) Video faceless (FR-033). (1) Halaman P-12 di `#/video?id=` untuk Naskah `approved`; status Naskah tidak bertambah. (2) Dua Job dengan `jobs.script_id`: `voice_script` (ringan) dan `render_script` (berat); satu Job aktif per Naskah, dijaga indeks unik `ux_jobs_script_active`. (3) Suara dibuat per kalimat, maksimal 190 karakter per permintaan karena rute edge-tts di 9Router menerima 200 dan menolak 250; `&` dibacakan "dan"/"and" dan `<` dibuang karena ditolak. Disimpan sebagai WAV mono 48 kHz di `{KLIPIN_HOME}/scripts/{id}/voice/{voice_key}.wav`, hening di ujung dipangkas, `voice_key` = SHA-256 dari nama suara dan kalimat. (4) Penyedia tidak memberi waktu kata: waktu kalimat dari panjang suaranya, waktu kata dibagi menurut jumlah huruf dengan tambahan 6 huruf setelah koma. Diukur pada satu video uji 27 detik, selisih terbesar sekitar 0,3 detik. (5) Jeda 200 ms antarkalimat dan 400 ms di akhir adegan; durasi adegan dibulatkan ke atas ke frame utuh. (6) Suara dipilih per bahasa di `tts_voices`, hanya untuk `llm_provider = openai_compat`, memakai alamat dan key yang sama; key penyedia lain tidak pernah dikirim ke alamat itu. (7) Gambar diam diberi zoom pelan 8% dan mengisi layar penuh, bagian transparan jadi hitam; video adegan dibisukan, diulang atau dipotong sepanjang adegan. (8) Tiap adegan dirender jadi segmen di folder bernama `render_key`, lalu digabung tanpa encode ulang; coba lagi melanjutkan dari segmen yang sudah jadi. (9) Hasil di `{output_dir}/faceless/`; render ulang mengganti filenya sendiri dan tidak pernah menimpa milik naskah lain. Menghapus Naskah tidak menghapus MP4-nya. (10) Hasil lebih dari 3 menit tetap dirender dengan peringatan YouTube Shorts. _(kode: migrasi `0016`, `narration.py`, `script_video.py`, `media/scenes.py`, `providers/tts/`, `worker/handlers/voice_script.py`, `worker/handlers/render_script.py`, `P12BuatVideo.tsx`, `VisualPicker.tsx`)_
+- **K-100** (disetujui pemilik 2026-12-13) Animasi adegan faceless (FR-034) memakai HyperFrames 0.10.28 dan GSAP 3.15.0, versi dikunci di `frontend/package.json`. Remotion tidak disediakan: hasilnya serupa, perlu React dan bundling, dan gratis hanya untuk perorangan atau usaha sampai 3 karyawan. (1) Satu adegan punya satu visual, `asset_id` atau `animation_id`. (2) Job `animate_script` (berat): LLM dipanggil paling banyak 3 sekaligus, render satu per satu; adegan gagal tidak menghentikan yang lain. (3) Tugas LLM `animate_scene`, modelnya disalin dari `write_script` saat migrasi; batas waktu 240 detik dengan 2 percobaan. (4) LLM hanya menulis CSS, HTML, dan JS isi adegan; kerangka halamannya milik Klipin. Isi itu dianggap tidak tepercaya: daftar larangan (jaringan, waktu nyata, acak, loop tanpa akhir, elemen media dan script, emoji, lebih dari 60.000 karakter) diperiksa sebelum Chrome membukanya, dan CSP menutup jaringan. (5) `hyperframes check` menangkap galat JavaScript, selektor yang tidak ada, adegan diam, dan teks bertumpuk; temuannya dikirim balik ke LLM satu kali. Setelah render, ukuran, jumlah frame, dan layar kosong dicek. (6) Suara harus lengkap dulu karena panjang animasi mengikuti narasi; bila suaranya kemudian memanjang, frame terakhir ditahan. (7) Palet dipilih per Naskah dari 4 palet tetap dan hanya berlaku untuk animasi yang dibuat sesudahnya. (8) Telemetri HyperFrames dimatikan di setiap pemanggilan. Chrome headless diunduh HyperFrames saat pertama dipakai ke `~/.cache/hyperframes`. (9) Versi paket sengaja bukan yang terbaru: `pnpm` menahan rilis yang umurnya kurang dari sehari. _(kode: migrasi `0017`, `animation.py`, `media/hyperframes.py`, `providers/llm/scene_animation.py`, `worker/handlers/animate_script.py`, `P12BuatVideo.tsx`)_
 
 ## Asumsi & Pertanyaan Terbuka
 - [ASUMSI] Bobot skor default (30/20/50), ambang skor 40, dan rumus jumlah kandidat (BR-006) adalah titik awal; dikalibrasi setelah uji dengan 3–5 stream nyata.
@@ -454,6 +469,7 @@ Keputusan yang diambil saat implementasi karena spesifikasi belum merinci; nomor
 ## Riwayat Perubahan
 | Versi | Tanggal | Perubahan |
 |---|---|---|
+| 1.21 | 2026-12-13 | Tambah FR-034 Animasi adegan faceless (keputusan #100, K-100) |
 | 1.20 | 2026-12-13 | Tambah FR-033 Video faceless (keputusan #99, K-99) |
 | 1.19 | 2026-12-13 | Tambah FR-032 Naskah faceless (keputusan #98, K-98) |
 | 1.18 | 2026-12-13 | FR-020: unggah otomatis TikTok tanpa audit mengirim draf (keputusan #97, K-97) |

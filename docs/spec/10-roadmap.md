@@ -1,5 +1,5 @@
 # Roadmap & Milestone: Klipin
-> Versi 1.9 · 2026-12-13 · Status: Draf · Dokumen terkait: 01-prd.md, 02-requirements.md, 04-arsitektur.md, 07-integrasi.md, 09-testing.md
+> Versi 1.10 · 2026-12-13 · Status: Draf · Dokumen terkait: 01-prd.md, 02-requirements.md, 04-arsitektur.md, 07-integrasi.md, 09-testing.md
 
 Ukuran relatif: **S** ≈ 1–3 hari kerja, **M** ≈ 1–2 minggu, **L** ≈ 3–4 minggu untuk satu pengembang solo. Tanggal tidak ditetapkan karena belum diberikan Pengguna.
 
@@ -102,6 +102,7 @@ Metrik `09-testing.md` §4.2 yang di bawah target dicatat di sini (`09-testing.m
 ## Riwayat Perubahan
 | Versi | Tanggal | Perubahan |
 |---|---|---|
+| 1.10 | 2026-12-13 | Animasi adegan faceless (F-24) selesai (keputusan #100, K-100) |
 | 1.9 | 2026-12-13 | Video faceless (F-23) selesai; sisanya tetap ide v2 (keputusan #99, K-99) |
 | 1.8 | 2026-12-13 | Naskah faceless (F-22) selesai; produksi video faceless masuk ide v2 (keputusan #98, K-98) |
 | 1.7 | 2026-12-12 | Banyak akun per platform dipindah dari ide v2 ke v1.1 (selesai) (keputusan #96, K-96) |

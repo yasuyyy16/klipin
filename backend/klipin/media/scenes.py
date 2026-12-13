@@ -45,6 +45,15 @@ def video_args(src: Path, frames: int, ass_filter: str, out: Path) -> list[str]:
     return ["-stream_loop", "-1", "-i", str(src), "-filter_complex", graph, *_output(frames, out)]
 
 
+def animation_args(src: Path, frames: int, ass_filter: str, out: Path) -> list[str]:
+    """Animasi buatan LLM: frame terakhir ditahan bila narasinya lebih panjang (K-100)."""
+    graph = f"[0:v]fps={FPS},tpad=stop_mode=clone:stop=-1,{_finish(ass_filter)}"
+    return ["-i", str(src), "-filter_complex", graph, *_output(frames, out)]
+
+
+SEGMENT_ARGS = {"image": image_args, "video": video_args, "animation": animation_args}
+
+
 def join_args(parts_list: Path, voice: Path, out: Path) -> list[str]:
     return ["-f", "concat", "-safe", "0", "-i", str(parts_list), "-i", str(voice),
             "-map", "0:v", "-map", "1:a", "-c:v", "copy", "-c:a", "aac", "-b:a", "160k", "-ac", "2",

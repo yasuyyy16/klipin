@@ -42,13 +42,13 @@ test("Faceless: naskah disetujui menjadi video yang bisa diunduh", async ({ page
   // render tertahan sampai semua adegan punya gambar
   const render = page.getByRole("button", { name: "Render video" });
   await expect(render).toBeDisabled();
-  await expect(page.getByText("Pilih gambar untuk adegan 1, 2 dulu.")).toBeVisible();
+  await expect(page.getByText("Adegan 1, 2 belum punya gambar atau animasi.")).toBeVisible();
   await page.getByRole("button", { name: "Pilih gambar adegan 1" }).click();
   const picker = page.getByRole("dialog");
   await expect(picker).toContainText("Arahan 1");
   await picker.getByLabel("File gambar atau video").setInputFiles({ name: "laut.png", mimeType: "image/png", buffer: PNG });
   await expect(picker).toBeHidden();
-  await expect(page.getByText("Pilih gambar untuk adegan 2 dulu.")).toBeVisible();
+  await expect(page.getByText("Adegan 2 belum punya gambar atau animasi.")).toBeVisible();
 
   // gambar yang sama dipakai lagi dari pustaka, hanya dengan keyboard
   await page.getByRole("button", { name: "Pilih gambar adegan 2" }).focus();
@@ -84,6 +84,48 @@ test("Faceless: suara gagal menyebut sebabnya dan bisa dicoba lagi", async ({ pa
   await page.getByRole("button", { name: "Buat suara" }).click();
   await expect(page.getByRole("alert")).toContainText("HTTP 502");
   await expect(page.getByRole("button", { name: "Buat suara" })).toBeEnabled();
+});
+
+test("Faceless: adegan diisi animasi AI, dibuat ulang, dan diganti gambar", async ({ page, request }) => {
+  const t = await token(page);
+  const id = await approvedScript(request, t, "Animasi kopi", ["Kopi itu pahit.", "Tapi enak."]);
+  await page.goto(`/#/video?id=${id}`);
+  await page.reload();
+  // animasi mengikuti panjang suara, jadi suara dulu
+  await expect(page.getByRole("button", { name: "Buat animasi adegan 1" })).toBeDisabled();
+  await page.getByRole("button", { name: "Buat suara" }).click();
+  await page.getByLabel("Warna animasi").selectOption({ label: "Hijau tua dan kuning" });
+  await page.getByRole("button", { name: "Buat animasi untuk 2 adegan" }).click();
+  await expect(page.getByLabel("Animasi adegan 1", { exact: true })).toBeVisible({ timeout: 60_000 });
+  await expect(page.getByLabel("Animasi adegan 2", { exact: true })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Render video" })).toBeEnabled();
+
+  const first = await page.getByLabel("Animasi adegan 2", { exact: true }).getAttribute("src");
+  await page.getByRole("button", { name: "Buat ulang animasi adegan 2" }).click();
+  await page.getByLabel("Yang perlu diperbaiki").fill("tulisannya ketutup");
+  await page.getByRole("dialog").getByRole("button", { name: "Buat ulang" }).click();
+  await expect(page.getByLabel("Animasi adegan 2", { exact: true })).not.toHaveAttribute("src", first!, { timeout: 60_000 });
+
+  await page.getByRole("button", { name: "Pilih gambar adegan 1" }).click();
+  await page.getByLabel("File gambar atau video").setInputFiles({ name: "kopi.png", mimeType: "image/png", buffer: PNG });
+  await expect(page.getByLabel("Animasi adegan 1", { exact: true })).toHaveCount(0);
+  await page.getByRole("button", { name: "Render video" }).click();
+  await expect(page.getByText("Siap diunggah")).toBeVisible({ timeout: 60_000 });
+});
+
+test("Faceless: animasi yang gagal bisa dicoba lagi", async ({ page, request }) => {
+  const t = await token(page);
+  const id = await approvedScript(request, t, "Animasi gagal", ["Satu."]);
+  const headers = { "X-Klipin-Token": t };
+  const { scenes } = await (await request.post(`/api/v1/scripts/${id}/reopen`, { headers })).json();
+  await request.patch(`/api/v1/scripts/${id}`, { headers, data: { scenes: [{ ...scenes[0], visual: "[gagal]" }] } });
+  await request.post(`/api/v1/scripts/${id}/approve`, { headers });
+  await page.goto(`/#/video?id=${id}`);
+  await page.reload();
+  await page.getByRole("button", { name: "Buat suara" }).click();
+  await page.getByRole("button", { name: "Buat animasi untuk 1 adegan" }).click();
+  await expect(page.getByRole("alert")).toContainText("adegan 1: penyedia LLM membalas HTTP 503");
+  await expect(page.getByRole("button", { name: "Buat animasi untuk 1 adegan" })).toBeEnabled();
 });
 
 test("Faceless: halaman Buat video muat di layar 390 px dan pulih dari galat", async ({ page, request }) => {

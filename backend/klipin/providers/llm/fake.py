@@ -11,6 +11,9 @@ from collections.abc import Callable
 from klipin.providers.llm.base import (
     MSG_CAPTION_FAILED,
     MSG_TRANSLATE_FAILED,
+    AnimationInput,
+    AnimationSource,
+    AnimatorError,
     CaptionInput,
     CaptionWriter,
     CaptionWriterError,
@@ -18,6 +21,7 @@ from klipin.providers.llm.base import (
     Judgement,
     JudgeResult,
     PlatformCaptionDraft,
+    SceneAnimator,
     SceneDraft,
     ScriptDraft,
     ScriptInput,
@@ -160,6 +164,25 @@ class FakeCaptionWriter(CaptionWriter):
                 hashtags=tags,
             )
         return out
+
+
+class FakeSceneAnimator(SceneAnimator):
+    """Animasi palsu: satu lingkaran bergerak. Arahan visual `[gagal]` memicu kegagalan."""
+
+    name = "fake"
+
+    def __init__(self) -> None:
+        self.calls: list[AnimationInput] = []
+
+    def animate(self, inp: AnimationInput) -> AnimationSource:
+        self.calls.append(inp)
+        if "[gagal]" in inp.visual and not inp.note:
+            raise AnimatorError(detail="HTTP 503: animasi palsu gagal")
+        return AnimationSource(
+            css="#bola{position:absolute;left:340px;top:600px;width:400px;height:400px;"
+                f"border-radius:50%;background:{inp.colors[2]}}}",
+            html=f'<div id="bola" data-nomor="{inp.number}" data-catatan="{len(inp.note)}"></div>',
+            js='tl.fromTo("#bola", {y: 0}, {y: 200, duration: D, ease: "none"}, 0);')
 
 
 class FakeScriptWriter(ScriptWriter):

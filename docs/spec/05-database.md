@@ -1,5 +1,5 @@
 # Skema Database: Klipin
-> Versi 1.21 · 2026-12-13 · Status: Draf · Dokumen terkait: 01-prd.md, 02-requirements.md, 03-user-flow.md, 04-arsitektur.md
+> Versi 1.22 · 2026-12-13 · Status: Draf · Dokumen terkait: 01-prd.md, 02-requirements.md, 03-user-flow.md, 04-arsitektur.md
 
 Database: **SQLite 3.35+** (butuh `RETURNING`), mode WAL, `PRAGMA foreign_keys = ON`, `PRAGMA busy_timeout = 5000`. Dikelola dengan SQLAlchemy 2 + Alembic. File: `{KLIPIN_HOME}/klipin.db`.
 
@@ -82,7 +82,7 @@ erDiagram
 | Kolom | Tipe | Null | Default | Constraint | Keterangan |
 |---|---|---|---|---|---|
 | id | INTEGER | tidak | auto | PK | |
-| job_type | TEXT | tidak | | CHECK IN (`download`,`record_live`,`transcribe`,`detect_layout`,`score_highlights`,`render`,`upload`,`voice_script`,`render_script`) | Jenis Job |
+| job_type | TEXT | tidak | | CHECK IN (`download`,`record_live`,`transcribe`,`detect_layout`,`score_highlights`,`render`,`upload`,`voice_script`,`render_script`,`animate_script`) | Jenis Job |
 | status | TEXT | tidak | `queued` | CHECK IN (`queued`,`running`,`succeeded`,`failed`,`cancelled`) | Status Job |
 | source_stream_id | INTEGER | ya | | FK → source_streams.id | Wajib untuk semua jenis kecuali `upload` (lihat CHECK) |
 | clip_id | INTEGER | ya | | FK → clips.id | Wajib untuk `render` |
@@ -459,6 +459,20 @@ CREATE TABLE scripts (
 - `scenes[].asset_id` (migrasi `0016`): gambar atau video adegan dari `media_assets`, NULL = belum dipilih. Bukan FK karena ada di JSON; `assets.delete_asset` menolak menghapus file yang masih dipakai.
 - Kolom tambahan migrasi `0016` (K-99): `subtitle_style_id` (FK `subtitle_styles`, ON DELETE SET NULL; NULL = `default_subtitle_style`), `output_video_path`, `output_srt_path`, `output_duration_ms`, `rendered_at`, `render_key` (hash masukan render terakhir; berbeda dengan keadaan sekarang = perlu render ulang).
 
+- `scenes[].animation_id` (migrasi `0017`): animasi adegan dari `script_animations`; terisi berarti `asset_id` NULL, dan sebaliknya. `scripts.palette` CHECK IN (`navy`,`forest`,`maroon`,`paper`), bawaan `navy`.
+
+### `script_animations`: animasi adegan Naskah (FR-034, migrasi `0017`, K-100)
+```sql
+CREATE TABLE script_animations (
+  id         INTEGER PRIMARY KEY AUTOINCREMENT,  -- ikut menentukan render_key, tidak boleh dipakai ulang
+  script_id  INTEGER NOT NULL REFERENCES scripts(id) ON DELETE CASCADE,
+  source     TEXT NOT NULL CHECK (json_valid(source)),  -- {"css","html","js"} dari LLM
+  frames     INTEGER NOT NULL CHECK (frames > 0),
+  created_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%SZ','now'))
+);
+```
+Videonya `{KLIPIN_HOME}/scripts/{script_id}/animation/{id}.mp4`. Baris yang tidak dipakai adegan mana pun dibersihkan di akhir Job `animate_script`.
+
 ### `script_voices`: suara per kalimat Naskah (FR-033, migrasi `0016`, K-99)
 ```sql
 CREATE TABLE script_voices (
@@ -716,7 +730,7 @@ CREATE UNIQUE INDEX ux_uploads_active ON uploads(clip_id, platform)
 
 CREATE TABLE jobs (
   id                     INTEGER PRIMARY KEY,
-  job_type               TEXT NOT NULL CHECK (job_type IN ('download','record_live','transcribe','detect_layout','score_highlights','render','upload','voice_script','render_script')),  -- dua terakhir dari migrasi 0016
+  job_type               TEXT NOT NULL CHECK (job_type IN ('download','record_live','transcribe','detect_layout','score_highlights','render','upload','voice_script','render_script','animate_script')),  -- tiga terakhir dari migrasi 0016 dan 0017
   status                 TEXT NOT NULL DEFAULT 'queued' CHECK (status IN ('queued','running','succeeded','failed','cancelled')),
   source_stream_id       INTEGER REFERENCES source_streams(id) ON DELETE CASCADE,
   clip_id                INTEGER REFERENCES clips(id) ON DELETE CASCADE,
@@ -740,8 +754,8 @@ CREATE TABLE jobs (
   finished_at            TEXT,
   created_at             TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%SZ','now')),
   updated_at             TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%SZ','now')),
-  CHECK (job_type IN ('upload','voice_script','render_script') OR source_stream_id IS NOT NULL),
-  CHECK (job_type NOT IN ('voice_script','render_script') OR script_id IS NOT NULL),
+  CHECK (job_type IN ('upload','voice_script','render_script','animate_script') OR source_stream_id IS NOT NULL),
+  CHECK (job_type NOT IN ('voice_script','render_script','animate_script') OR script_id IS NOT NULL),
   CHECK (job_type <> 'render' OR clip_id IS NOT NULL),
   CHECK (job_type <> 'upload' OR upload_id IS NOT NULL),
   CHECK ((scope_start_ms IS NULL) = (scope_end_ms IS NULL)),
@@ -867,7 +881,7 @@ Catatan: CHECK ke-2 di `clips` hanya melarang `live_marker_id` terisi pada Klip 
 | Status Stream Sumber | `queued`, `downloading`, `recording`, `processing`, `ready`, `failed` | source_streams.status |
 | Jenis Sumber | `vod_url`, `live_url`, `local_file` | source_streams.source_type |
 | Platform | `youtube`, `kick`, `local` | channels, source_streams |
-| Jenis Job | `download`, `record_live`, `transcribe`, `detect_layout`, `score_highlights`, `render`, `upload`, `voice_script`, `render_script` | jobs.job_type |
+| Jenis Job | `download`, `record_live`, `transcribe`, `detect_layout`, `score_highlights`, `render`, `upload`, `voice_script`, `render_script`, `animate_script` | jobs.job_type |
 | Status Job | `queued`, `running`, `succeeded`, `failed`, `cancelled` | jobs.status |
 | Status Klip | `candidate`, `approved`, `rejected`, `rendering`, `rendered`, `render_failed` | clips.status |
 | Asal Klip | `auto`, `live_marker`, `manual` | clips.origin |
@@ -915,7 +929,7 @@ INSERT INTO settings (key, value) VALUES
  ('llm_provider',             '"anthropic"'),
  ('llm_base_url',             'null'),                                    -- ditambah di migrasi 0003 untuk endpoint openai_compat (K-56)
  ('llm_models',               '{"judge_highlight":null,"translate_lines":null,"write_captions":null}'),  -- diisi nama model saat setup (07-integrasi.md INT-05)
-  -- migrasi 0015 menambah kunci write_script, disalin dari write_captions (K-98)
+  -- migrasi 0015 menambah kunci write_script, disalin dari write_captions (K-98); 0017 menambah animate_scene, disalin dari write_script (K-100)
  ('tts_voices',               '{"id":"edge-tts/id-ID-ArdiNeural","en":"edge-tts/en-US-AndrewNeural"}'),  -- migrasi 0016 (K-99)
  ('kick_live_chat_enabled',   'false'),                                   -- INT-03 eksperimental
  ('default_subtitle_style',   '"Highlight Kata"'),
@@ -1034,6 +1048,7 @@ Keputusan yang diambil saat implementasi karena spesifikasi belum merinci; nomor
 ## Riwayat Perubahan
 | Versi | Tanggal | Perubahan |
 |---|---|---|
+| 1.22 | 2026-12-13 | Tabel `script_animations`, `scripts.palette`, dan `llm_models.animate_scene` (migrasi `0017`) (keputusan #100, K-100) |
 | 1.21 | 2026-12-13 | Tabel `script_voices`, `jobs.script_id`, kolom hasil di `scripts`, dan `tts_voices` (migrasi `0016`) (keputusan #99, K-99) |
 | 1.20 | 2026-12-13 | Tabel `scripts` dan kunci `llm_models.write_script` (migrasi `0015`) (keputusan #98, K-98) |
 | 1.19 | 2026-12-13 | Arti `uploads.platform_publish_id` pada Unggahan `manual`: draf sudah terkirim (keputusan #97, K-97) |

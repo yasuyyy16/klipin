@@ -365,6 +365,7 @@ function TabAi({ s }: { s: Settings }) {
               ["translate_lines", "Menerjemahkan subtitle"],
               ["write_captions", "Menulis caption"],
               ["write_script", "Menulis naskah faceless"],
+              ["animate_scene", "Membuat animasi faceless"],
             ] as const).map(([k, label]) => {
               const cur = form.llm_models[k] ?? "";
               const hasCurInList = cur !== "" && fetchedModels.some((m) => m.id === cur);
@@ -687,7 +688,7 @@ function TabFaceless({ s }: { s: Settings }) {
       onSubmit={() => save({ tts_voices: form })}
     >
       <p className="text-[13px] text-text-2">
-        Model AI untuk menulis naskah dipilih di{" "}
+        Model AI untuk menulis naskah dan membuat animasi dipilih di{" "}
         <a href="#/settings?tab=ai" className="font-medium text-foreground underline">AI &amp; 9Router</a>.
         Bahasa dan durasi diatur per ide di{" "}
         <a href="#/ide" className="font-medium text-foreground underline">Ide &amp; naskah</a>.

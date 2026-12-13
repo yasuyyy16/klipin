@@ -7,7 +7,7 @@ from pathlib import Path
 from sqlalchemy import select, text
 from sqlalchemy.orm import Session
 
-from klipin import app_settings, assets, script_video, scripts, subtitles
+from klipin import app_settings, script_video, scripts, subtitles
 from klipin.config import get_config
 from klipin.db.models import Script, utcnow
 from klipin.media import scenes as scene_media
@@ -46,14 +46,14 @@ def run(ctx: JobContext) -> None:
         timing = script_video.timeline(session, script)
         if timing is None:
             raise RuntimeError(script_video.MSG_VOICE_FIRST)
-        visuals = script_video.scene_assets(session, script)
+        visuals = script_video.scene_visuals(session, script)
         style = script_video.style_of(session, script)
         key = script_video.render_key(session, script)
         base = _output_base(session, script)
-    for number, asset in enumerate(visuals, start=1):
-        if asset is None or not assets.file_path(asset.id, asset.ext).is_file():
-            raise RuntimeError(f"File gambar atau video untuk adegan {number} tidak ditemukan. "
-                               "Pilih file lain untuk adegan itu.")
+    for number, visual in enumerate(visuals, start=1):
+        if visual is None or not visual.path.is_file():
+            raise RuntimeError(f"Gambar, video, atau animasi untuk adegan {number} tidak ditemukan. "
+                               "Pilih atau buat ulang untuk adegan itu.")
 
     # Folder dinamai dari `render_key`, jadi segmen dari isi naskah lain tidak pernah terpakai.
     root = scripts.script_dir(ctx.script_id) / "render"
@@ -62,7 +62,7 @@ def run(ctx: JobContext) -> None:
     total_frames = sum(t.frames for t in timing)
     all_lines: list[subtitles.SubtitleLine] = []
     parts: list[Path] = []
-    for i, (scene, asset) in enumerate(zip(timing, visuals, strict=True)):
+    for i, (scene, visual) in enumerate(zip(timing, visuals, strict=True)):
         lines = script_video.scene_lines(scene, style)
         all_lines += lines
         part = work / f"{i:03d}.mp4"
@@ -77,9 +77,9 @@ def run(ctx: JobContext) -> None:
         ass.write_text(subtitles.to_ass(lines, style, clip_start_ms=scene.start_ms),
                        encoding="utf-8")
         temp = work / f"{i:03d}.{ctx.id}.tmp.mp4"
-        build = scene_media.image_args if asset.kind == "image" else scene_media.video_args
-        args = build(assets.file_path(asset.id, asset.ext), scene.frames,
-                     subtitles.ffmpeg_ass_filter(ass, subtitles.default_fonts_dir()), temp)
+        args = scene_media.SEGMENT_ARGS[visual.kind](
+            visual.path, scene.frames,
+            subtitles.ffmpeg_ass_filter(ass, subtitles.default_fonts_dir()), temp)
         try:
             _run_ffmpeg(ctx, [ffmpeg_bin(), *BASE_ARGS, *args], scene.duration_ms, temp,
                         span=(low, high), stage=stage)

@@ -1,0 +1,3 @@
+# esbuild (dependensi hyperframes) memakai binary siap pakai, jadi skrip pasangnya tidak perlu dijalankan.
+allowBuilds:
+  esbuild: false

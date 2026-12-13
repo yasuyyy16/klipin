@@ -16,6 +16,7 @@ class Scene(BaseModel):
     suggestion: LongText = ""
     resolved: bool = False
     asset_id: int | None = None
+    animation_id: int | None = None
 
 
 class ScriptCreateRequest(BaseModel):
@@ -53,4 +54,14 @@ class SceneVisualRequest(BaseModel):
 class ScriptVideoPatchRequest(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
-    subtitle_style_id: int | None
+    subtitle_style_id: int | None = None
+    palette: Literal["navy", "forest", "maroon", "paper"] | None = None
+
+
+class ScriptAnimateRequest(BaseModel):
+    """`scene` kosong = semua adegan yang belum punya visual."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    scene: int | None = Field(None, ge=0)
+    note: Annotated[str, StringConstraints(strip_whitespace=True, max_length=500)] = ""

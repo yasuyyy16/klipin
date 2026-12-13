@@ -1,5 +1,5 @@
 # UI/UX & Daftar Halaman: Klipin
-> Versi 1.17 · 2026-12-13 · Status: Draf · Dokumen terkait: 01-prd.md, 02-requirements.md, 03-user-flow.md, 06-api.md, 07-integrasi.md
+> Versi 1.18 · 2026-12-13 · Status: Draf · Dokumen terkait: 01-prd.md, 02-requirements.md, 03-user-flow.md, 06-api.md, 07-integrasi.md
 
 ## 1. Prinsip Desain
 1. **Review cepat adalah inti.** Pengguna menilai puluhan Kandidat Klip per stream. Setujui/Tolak/putar harus bisa dikerjakan dengan keyboard tanpa membuka halaman lain (target: ≤ 10 detik keputusan per klip).
@@ -217,6 +217,7 @@ Sub-navigasi kiri; bagian khusus satu sumber diberi titik warna + teks. Setiap f
 - `?id=` memilih Naskah `approved`; tanpa itu dibuka yang terbaru. Panel kanan menampilkan satu tombol utama sesuai langkah: Buat suara, Render video / Render ulang, lalu Unduh MP4 di panel Hasil.
 - Render nonaktif selama ada adegan tanpa gambar, dengan nomor adegannya tertulis. Selama Job aktif, tombol lain nonaktif dan progres + Batalkan tampil; halaman boleh ditinggal.
 - Dialog gambar menampilkan arahan visual dari Naskah, isi pustaka media (tanpa audio), dan Unggah file baru yang langsung dipakai.
+- **Visual adegan (FR-034, K-100):** tiap adegan punya Pilih gambar dan Animasi AI. Animasi tampil sebagai pemutar kecil dengan Buat ulang (dialog catatan) dan Lepas. Selama ada adegan kosong, tombol utamanya "Buat animasi untuk N adegan", dengan keterangan perkiraan waktu dan pemakaian token. Warna animasi dipilih dari 4 palet; contoh warnanya tampil di bawah pilihan.
 - Badge hasil: Siap diunggah, atau Perlu render ulang dengan penjelasan. Lebih dari 3 menit: peringatan tidak masuk YouTube Shorts.
 - **Di tempat lain:** P-11 menampilkan "Lanjut buat video" pada Naskah `approved`; kartu Render di Ringkasan membuka P-12; Antrean menampilkan Job naskah dengan judulnya dan titik warna Faceless; P-07 Video faceless berisi suara per bahasa.
 
@@ -332,6 +333,7 @@ Keputusan yang diambil saat implementasi karena spesifikasi belum merinci; nomor
 ## Riwayat Perubahan
 | Versi | Tanggal | Perubahan |
 |---|---|---|
+| 1.18 | 2026-12-13 | Animasi adegan di P-12 dan model `animate_scene` di P-07 (keputusan #100, K-100) |
 | 1.17 | 2026-12-13 | P-12 Buat video dan suara narasi di P-07 (keputusan #99, K-99) |
 | 1.16 | 2026-12-13 | P-10 dan P-11 berfungsi dengan data sungguhan, label Segera hadir dihapus (keputusan #98, K-98) |
 | 1.15 | 2026-12-13 | Draf TikTok di P-07 dan P-08 menggantikan teks paksa private (keputusan #97, K-97) |

@@ -1,5 +1,5 @@
 # Integrasi Pihak Ketiga: Klipin
-> Versi 2.18 · 2026-12-13 · Status: Draf · Dokumen terkait: 01-prd.md, 02-requirements.md, 04-arsitektur.md, 05-database.md, 06-api.md
+> Versi 2.19 · 2026-12-13 · Status: Draf · Dokumen terkait: 01-prd.md, 02-requirements.md, 04-arsitektur.md, 05-database.md, 06-api.md
 
 Fakta tentang layanan pihak ketiga di dokumen ini dicek pada 2026-11-20 dan **bisa berubah**. Harga tidak ditulis; cek di situs penyedia. Setiap integrasi dibungkus adapter (ADR-003) agar mudah diganti.
 
@@ -102,6 +102,7 @@ Pada #11 dan #12 kesalahan didominasi kata hilang (629 dan 779 kata), merata di 
   | `translate_lines` | Daftar baris subtitle `[{i, text}]` + 2 baris konteks sebelum/sesudah, maksimal 20 baris per permintaan | `[{i, text}]` bahasa Indonesia, gaya santai sesuai ucapan | FR-016 |
   | `write_captions` | Transkrip Klip, judul, Kanal, kategori, Bahasa Tampil, daftar platform + batas panjangnya | JSON per platform `{title?, caption, hashtags[3–8]}`, gaya sesuai platform, tanpa klaim menyesatkan | FR-027 |
   | `write_script` | Topik, arahan, bahasa, target durasi (2,5 kata per detik); saat tulis ulang juga Naskah sekarang dan catatan | JSON `{title, scenes[1–40]{narration, visual, check, suggestion}}`; `check` diisi bila ada fakta yang bisa salah. Timeout 90 detik, 2 percobaan | FR-032 |
+  | `animate_scene` | Seluruh narasi, adegan yang dibuat, durasi, palet; saat memperbaiki juga versi sebelumnya, daftar masalah, dan catatan | JSON `{css, html, js}` |
 - **Model:** dapat dipilih di Pengaturan. Default: model kelas cepat/hemat untuk `judge_highlight` (dipanggil puluhan–ratusan kali per stream) dan model kelas menengah untuk `translate_lines` (sedikit panggilan, kualitas bahasa lebih penting). Nama model disimpan di `settings` agar bisa diganti tanpa ubah kode.
 - **Skema output `judge_highlight`** (divalidasi Pydantic; dipaksa lewat fitur structured output/tool use penyedia):
 ```json
@@ -246,6 +247,12 @@ sequenceDiagram
 - **Batas yang ditemukan (edge-tts):** teks 200 karakter berhasil, 250 ditolak `502 Bing TTS failed: 400`; `&` dan `<` ditolak. Tidak ada waktu per kata. `/audio/voices` membalas 502, jadi daftar suara tidak diambil otomatis.
 - **Risiko:** edge-tts memakai layanan Microsoft Edge secara tidak resmi. Bisa berhenti sewaktu-waktu dan izin pemakaian komersialnya belum jelas. Gantinya cukup lewat `tts_voices`.
 
+### INT-15 Render animasi: HyperFrames (lokal)
+- **Dipakai untuk:** Job `animate_script` (FR-034). CLI Node `hyperframes` 0.10.28 (Apache-2.0) dari `frontend/node_modules`, dengan `gsap` 3.15.0 dan font Montserrat disalin ke folder adegan.
+- **Perintah:** `browser ensure` (batas 15 menit, mengunduh Chrome headless saat pertama), `check --json` (90 detik), `render --quality looks` (180 detik). Semuanya dengan `HYPERFRAMES_NO_TELEMETRY=1`.
+- **Keamanan:** halaman memuat CSP tanpa akses jaringan; diuji 2026-12-13, permintaan keluar dari dalam adegan tidak sampai. Tidak ada token atau data Klipin di halamannya.
+- **Hasil uji sungguhan:** Uji sungguhan 2026-12-13 dengan `OtakUntukIde` di salinan data pemilik (naskah kopi, 11 adegan): 11 dari 11 animasi jadi dalam 7 menit 3 detik, render video 57 detik selesai dalam 11 detik, dan buat ulang satu adegan dengan catatan 2 menit 6 detik serta memperbaiki persis yang diminta. Kekurangan yang terlihat: di beberapa adegan ada tulisan kecil yang tertutup gambar, satu salah eja ("CAFEIN"), dan wajah tokoh berbeda antaradegan.
+
 ### Rencana integrasi berikutnya (di luar MVP)
 | Integrasi | Fitur | Catatan |
 |---|---|---|
@@ -327,6 +334,7 @@ Keputusan yang diambil saat implementasi karena spesifikasi belum merinci; nomor
 ## Riwayat Perubahan
 | Versi | Tanggal | Perubahan |
 |---|---|---|
+| 2.19 | 2026-12-13 | INT-15 HyperFrames dan tugas `animate_scene` (keputusan #100, K-100) |
 | 2.18 | 2026-12-13 | INT-14 suara narasi lewat `/audio/speech` (keputusan #99, K-99) |
 | 2.17 | 2026-12-13 | INT-05: tugas `write_script`, isi balasan 429/5xx dicatat di log (keputusan #98, K-98) |
 | 2.16 | 2026-12-13 | INT-10 TikTok: draf ke Kotak masuk untuk aplikasi yang belum diaudit; hasil percobaan Sandbox (keputusan #97, K-97) |

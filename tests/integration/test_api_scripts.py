@@ -9,7 +9,7 @@ from tests.conftest import log_text
 
 URL = "/api/v1/scripts"
 SCENE = {"narration": "Halo semua.", "visual": "", "check": "", "suggestion": "", "resolved": False,
-         "asset_id": None}
+         "asset_id": None, "animation_id": None}
 
 
 @pytest.fixture(autouse=True)
