@@ -1,5 +1,5 @@
 # Skema Database: Klipin
-> Versi 1.22 · 2026-12-13 · Status: Draf · Dokumen terkait: 01-prd.md, 02-requirements.md, 03-user-flow.md, 04-arsitektur.md
+> Versi 1.23 · 2026-12-13 · Status: Draf · Dokumen terkait: 01-prd.md, 02-requirements.md, 03-user-flow.md, 04-arsitektur.md
 
 Database: **SQLite 3.35+** (butuh `RETURNING`), mode WAL, `PRAGMA foreign_keys = ON`, `PRAGMA busy_timeout = 5000`. Dikelola dengan SQLAlchemy 2 + Alembic. File: `{KLIPIN_HOME}/klipin.db`.
 
@@ -473,6 +473,17 @@ CREATE TABLE script_animations (
 ```
 Videonya `{KLIPIN_HOME}/scripts/{script_id}/animation/{id}.mp4`. Baris yang tidak dipakai adegan mana pun dibersihkan di akhir Job `animate_script`.
 
+### `automation_runs`: Putaran Alur otomatis (FR-035, migrasi `0018`, K-101)
+| Kolom | Arti |
+|---|---|
+| `script_id`, `job_id` | FK ON DELETE SET NULL; Job langkah yang sedang berjalan |
+| `trigger`, `scheduled_for` | `schedule` atau `manual`; jam lokal PC `YYYY-MM-DDTHH:MM`, UNIQUE, wajib terisi hanya untuk `schedule` |
+| `step`, `status` | Lihat 03-user-flow.md §4.6 |
+| `attempts`, `upload_round` | Percobaan langkah sekarang; ronde unggah yang sudah dikirim |
+| `topic_from_theme`, `approved_at`, `error_message` | Topik dipilih AI; waktu disetujui; sebab gagal untuk Pengguna |
+
+Migrasi `0018` juga mengubah `uploads`: kolom `script_id` (FK `scripts`, ON DELETE CASCADE), `clip_id` boleh NULL, CHECK tepat satu dari keduanya terisi, dan indeks unik `ux_uploads_script_active` (satu unggahan aktif per Naskah dan platform).
+
 ### `script_voices`: suara per kalimat Naskah (FR-033, migrasi `0016`, K-99)
 ```sql
 CREATE TABLE script_voices (
@@ -930,6 +941,7 @@ INSERT INTO settings (key, value) VALUES
  ('llm_base_url',             'null'),                                    -- ditambah di migrasi 0003 untuk endpoint openai_compat (K-56)
  ('llm_models',               '{"judge_highlight":null,"translate_lines":null,"write_captions":null}'),  -- diisi nama model saat setup (07-integrasi.md INT-05)
   -- migrasi 0015 menambah kunci write_script, disalin dari write_captions (K-98); 0017 menambah animate_scene, disalin dari write_script (K-100)
+ ('automation',               '{"enabled":false,"days":[0,2,4],"times":["19:00"],"theme":"","require_approval":true,"platforms":["youtube","tiktok"],"youtube_visibility":"private","language":"id","target_seconds":60,"palette":"navy"}'),  -- migrasi 0018 (K-101); days 0 = Senin
  ('tts_voices',               '{"id":"edge-tts/id-ID-ArdiNeural","en":"edge-tts/en-US-AndrewNeural"}'),  -- migrasi 0016 (K-99)
  ('kick_live_chat_enabled',   'false'),                                   -- INT-03 eksperimental
  ('default_subtitle_style',   '"Highlight Kata"'),
@@ -1048,6 +1060,7 @@ Keputusan yang diambil saat implementasi karena spesifikasi belum merinci; nomor
 ## Riwayat Perubahan
 | Versi | Tanggal | Perubahan |
 |---|---|---|
+| 1.23 | 2026-12-13 | Tabel `automation_runs`, `uploads.script_id`, dan `automation` (migrasi `0018`) (keputusan #101, K-101) |
 | 1.22 | 2026-12-13 | Tabel `script_animations`, `scripts.palette`, dan `llm_models.animate_scene` (migrasi `0017`) (keputusan #100, K-100) |
 | 1.21 | 2026-12-13 | Tabel `script_voices`, `jobs.script_id`, kolom hasil di `scripts`, dan `tts_voices` (migrasi `0016`) (keputusan #99, K-99) |
 | 1.20 | 2026-12-13 | Tabel `scripts` dan kunci `llm_models.write_script` (migrasi `0015`) (keputusan #98, K-98) |

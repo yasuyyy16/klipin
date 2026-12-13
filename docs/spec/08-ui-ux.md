@@ -1,5 +1,5 @@
 # UI/UX & Daftar Halaman: Klipin
-> Versi 1.18 · 2026-12-13 · Status: Draf · Dokumen terkait: 01-prd.md, 02-requirements.md, 03-user-flow.md, 06-api.md, 07-integrasi.md
+> Versi 1.19 · 2026-12-13 · Status: Draf · Dokumen terkait: 01-prd.md, 02-requirements.md, 03-user-flow.md, 06-api.md, 07-integrasi.md
 
 ## 1. Prinsip Desain
 1. **Review cepat adalah inti.** Pengguna menilai puluhan Kandidat Klip per stream. Setujui/Tolak/putar harus bisa dikerjakan dengan keyboard tanpa membuka halaman lain (target: ≤ 10 detik keputusan per klip).
@@ -43,7 +43,7 @@ Routing SPA memakai hash (`/#/...`):
 | `/#/jobs` | P-06 Antrean & render |
 | `/#/kalender` | Kalender publish |
 | `/#/settings?tab=` | P-07 Pengaturan (`umum`, `ai`, `klip`, `faceless`, `subtitle`, `sistem`; alias lama `api`, `skor`, `caption`, `gaya-subtitle` tetap diterima) |
-| `/#/ide`, `/#/naskah`, `/#/video` | P-10, P-11, P-12 (hanya jika `VITE_FACELESS` bukan `off`) |
+| `/#/ide`, `/#/naskah`, `/#/video`, `/#/otomatis` | P-10, P-11, P-12, P-13 (hanya jika `VITE_FACELESS` bukan `off`) |
 
 P-08 dan P-09 adalah modal.
 
@@ -62,6 +62,7 @@ P-08 dan P-09 adalah modal.
 | P-10 | Ide & naskah | Pengguna | Formulir Ide (topik, arahan, bahasa, target durasi) dan daftar Ide dengan status, Tulis naskah / Ubah / Hapus | FR-032 |
 | P-11 | Cek naskah | Pengguna | Editor judul dan adegan (narasi, visual), tanda cek fakta, kartu Keputusan (Setujui, Tolak, Buka lagi, Salin narasi, Tulis ulang), daftar semua naskah | FR-032 |
 | P-12 | Buat video | Pengguna | Daftar adegan (gambar, narasi, arahan visual, pemutar suara), panel Produksi (suara, gambar, gaya subtitle, tombol langkah berikutnya, progres), panel Hasil (pratinjau, unduh MP4 dan .srt) | FR-033 |
+| P-13 | Alur otomatis | Pengguna | Diagram langkah, Jalankan sekarang, pratinjau dan persetujuan, jadwal dan aturan, riwayat Putaran | FR-035 |
 
 Setiap FR di 02-requirements.md punya minimal satu halaman. FR-005, FR-006, FR-009, FR-010, FR-011 berjalan otomatis di latar belakang; hasilnya tampil di P-04 dan progresnya di P-06.
 
@@ -221,6 +222,13 @@ Sub-navigasi kiri; bagian khusus satu sumber diberi titik warna + teks. Setiap f
 - Badge hasil: Siap diunggah, atau Perlu render ulang dengan penjelasan. Lebih dari 3 menit: peringatan tidak masuk YouTube Shorts.
 - **Di tempat lain:** P-11 menampilkan "Lanjut buat video" pada Naskah `approved`; kartu Render di Ringkasan membuka P-12; Antrean menampilkan Job naskah dengan judulnya dan titik warna Faceless; P-07 Video faceless berisi suara per bahasa.
 
+### P-13 Alur otomatis (FR-035, K-101)
+- Diagram delapan kotak: Jadwal, Naskah, Suara, Animasi, Render, Persetujuan, lalu bercabang ke YouTube dan TikTok. Keadaan tiap kotak ditandai warna garis, ikon, dan teks. Kotak Naskah sampai Render membuka halamannya. Di bawah 768 px menjadi daftar tegak tanpa garis.
+- Panel Putaran: video, sebab gagal, dan satu tombol utama sesuai keadaan (Unggah video ini, Lanjutkan dari langkah ini, atau Hentikan). Draf TikTok menampilkan caption siap salin dan Tandai sudah diposting.
+- Halaman terpilih: Putaran yang menunggu, lalu yang terbaru; riwayat bisa dibuka satu per satu.
+- Menyimpan unggah publik tanpa persetujuan minta konfirmasi. Masalah yang membuat alur tidak bisa jalan tampil di atas dan menonaktifkan Jalankan sekarang.
+- **Di tempat lain:** badge sidebar untuk Putaran yang menunggu atau gagal, kalender menampilkan jamnya, dan Ringkasan memuat unggahan faceless.
+
 ### P-09 Penjelajah File (ringkas)
 - Breadcrumb path, daftar folder + file video (ikon, nama, ukuran, tanggal).
 - Klik dua kali folder = masuk; pilih file → "Impor" (+ centang "Salin ke folder kerja").
@@ -333,6 +341,7 @@ Keputusan yang diambil saat implementasi karena spesifikasi belum merinci; nomor
 ## Riwayat Perubahan
 | Versi | Tanggal | Perubahan |
 |---|---|---|
+| 1.19 | 2026-12-13 | P-13 Alur otomatis (keputusan #101, K-101) |
 | 1.18 | 2026-12-13 | Animasi adegan di P-12 dan model `animate_scene` di P-07 (keputusan #100, K-100) |
 | 1.17 | 2026-12-13 | P-12 Buat video dan suara narasi di P-07 (keputusan #99, K-99) |
 | 1.16 | 2026-12-13 | P-10 dan P-11 berfungsi dengan data sungguhan, label Segera hadir dihapus (keputusan #98, K-98) |

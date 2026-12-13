@@ -9,6 +9,7 @@ from fastapi.staticfiles import StaticFiles
 
 from klipin.api.errors import ApiError, install_error_handlers
 from klipin.api.routes import assets as assets_routes
+from klipin.api.routes import automation as automation_routes
 from klipin.api.routes import clips as clips_routes
 from klipin.api.routes import events as events_routes
 from klipin.api.routes import fs as fs_routes
@@ -46,7 +47,7 @@ def create_app(token: str | None = None, dist_dir: Path = DIST_DIR,
                    streams_routes.router, layouts_routes.router, styles_routes.router,
                    media_routes.router, clips_routes.router, markers_routes.router,
                    uploads_routes.router, assets_routes.router, saved_layouts_routes.router,
-                   scripts_routes.router, oauth_routes.router,
+                   scripts_routes.router, automation_routes.router, oauth_routes.router,
                    oauth_routes.callback_router):
         app.include_router(router)
 

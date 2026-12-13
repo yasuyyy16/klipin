@@ -1,5 +1,5 @@
 # Spesifikasi Kebutuhan: Klipin
-> Versi 1.21 · 2026-12-13 · Status: Draf · Dokumen terkait: 01-prd.md, 07-integrasi.md
+> Versi 1.22 · 2026-12-13 · Status: Draf · Dokumen terkait: 01-prd.md, 07-integrasi.md
 
 ## 1. Kebutuhan Fungsional
 Semua FR dijalankan oleh peran **Pengguna** (satu-satunya peran). Istilah mengikuti Kamus Istilah di 01-prd.md.
@@ -357,6 +357,20 @@ Semua FR dijalankan oleh peran **Pengguna** (satu-satunya peran). Istilah mengik
   - [x] Given adegan beranimasi, when Pengguna memilih gambar, then gambar menggantikan animasinya, dan sebaliknya.
   - [x] Given mesin animasi belum terpasang, when P-12 dibuka, then gambar sendiri tetap bisa dipakai dan cara memasangnya tertulis.
 
+### FR-035 Alur otomatis faceless
+- **Fitur/Story:** F-25 (permintaan pemilik, keputusan #101)
+- **Peran:** Pengguna
+- **Deskripsi:** Satu Putaran mengambil Ide terlama (atau topik dari Tema kanal), lalu menulis Naskah, membuat suara, animasi, dan video, menunggu persetujuan, dan mengunggahnya. Dimulai oleh jadwal atau tombol Jalankan sekarang di P-13. Rincian di K-101.
+- **Validasi:** minimal satu hari, 1 sampai 6 jam `HH:MM` yang berbeda, minimal satu tujuan (`youtube`, `tiktok`), tema ≤ 150 karakter.
+- **Kriteria penerimaan:**
+  - [x] Given persetujuan menyala (bawaan), when video selesai dirender, then Putaran berhenti dan tidak ada yang terkirim sampai Pengguna menekan Unggah video ini.
+  - [x] Given videonya diubah setelah dirender, when Pengguna menyetujui, then ditolak sampai dirender ulang.
+  - [x] Given satu langkah gagal dua kali, when Putaran berhenti, then langkah dan sebabnya tampil, dan Lanjutkan meneruskan tanpa mengulang yang sudah jadi.
+  - [x] Given YouTube berhasil dan TikTok gagal, when dilanjutkan, then YouTube tidak diunggah ulang.
+  - [x] Given jadwal terlewat kurang dari 12 jam, when Klipin dibuka, then dijalankan satu kali; satu jadwal tidak pernah punya dua Putaran.
+  - [x] Given daftar Ide kosong, when Tema kanal terisi, then AI memilih topik dan menghindari judul yang sudah ada; tanpa tema, Putaran gagal dengan penjelasan.
+  - [x] Given akun tujuan belum siap atau mesin animasi belum terpasang, when Putaran dimulai, then berhenti sebelum memakai token.
+
 ## 2. Aturan Bisnis
 | ID | Aturan | Berlaku di |
 |---|---|---|
@@ -434,6 +448,7 @@ Semua FR dijalankan oleh peran **Pengguna** (satu-satunya peran). Istilah mengik
 | F-22 Naskah faceless | (permintaan pemilik) | FR-032 |
 | F-23 Video faceless | (permintaan pemilik) | FR-033 |
 | F-24 Animasi adegan faceless | (permintaan pemilik) | FR-034 |
+| F-25 Alur otomatis faceless | (permintaan pemilik) | FR-035 |
 | F-13 Pengaturan & perkiraan pemakaian | US-014 | FR-021, FR-022 |
 | F-14 Manajemen penyimpanan | — | FR-024 |
 | F-15 Pemantauan Job | US-015 | FR-023 |
@@ -455,6 +470,7 @@ Keputusan yang diambil saat implementasi karena spesifikasi belum merinci; nomor
 - **K-98** (disetujui pemilik 2026-12-13) Naskah faceless (FR-032), tanpa produksi video. (1) Satu tabel `scripts`: Ide adalah Naskah berstatus `idea`, satu Ide punya satu Naskah. (2) Tugas LLM baru `write_script`; saat migrasi modelnya disalin dari `write_captions`. (3) Penulisan berjalan sinkron di request seperti `write_captions`, bukan Job, karena tabel `jobs` mewajibkan Stream Sumber. Timeout 90 detik, 2 percobaan, kunci `writing_since` kedaluwarsa setelah 5 menit, sebab gagal disimpan di `last_error` supaya tetap terlihat bila halaman sudah ditinggal. (4) AI menandai fakta yang meragukan (`check` + `suggestion`); server menolak persetujuan selama ada tanda yang belum diselesaikan. (5) Tulis ulang mengganti seluruh Naskah, catatan opsional; bila LLM gagal Naskah lama utuh. Tidak ada riwayat versi. (6) Edit yang belum disimpan otomatis disimpan saat pindah halaman. (7) Isi balasan 429/5xx endpoint OpenAI-compatible dan Gemini dicatat di log untuk semua tugas sinkron; sebelumnya hanya kode HTTP. (8) Di luar lingkup: usulan topik dari AI, target per minggu, urutkan adegan, suara, gambar, dan render _(kode: migrasi `0015`, `scripts.py`, `providers/llm/anthropic_script.py`, `P10IdeNaskah.tsx`, `P11CekNaskah.tsx`; tes: `tests/integration/test_api_scripts.py`, `test_migration_scripts.py`, `tests/contract/test_script_writers.py`, `frontend/e2e/faceless_naskah.spec.ts`)_
 - **K-99** (disetujui pemilik 2026-12-13) Video faceless (FR-033). (1) Halaman P-12 di `#/video?id=` untuk Naskah `approved`; status Naskah tidak bertambah. (2) Dua Job dengan `jobs.script_id`: `voice_script` (ringan) dan `render_script` (berat); satu Job aktif per Naskah, dijaga indeks unik `ux_jobs_script_active`. (3) Suara dibuat per kalimat, maksimal 190 karakter per permintaan karena rute edge-tts di 9Router menerima 200 dan menolak 250; `&` dibacakan "dan"/"and" dan `<` dibuang karena ditolak. Disimpan sebagai WAV mono 48 kHz di `{KLIPIN_HOME}/scripts/{id}/voice/{voice_key}.wav`, hening di ujung dipangkas, `voice_key` = SHA-256 dari nama suara dan kalimat. (4) Penyedia tidak memberi waktu kata: waktu kalimat dari panjang suaranya, waktu kata dibagi menurut jumlah huruf dengan tambahan 6 huruf setelah koma. Diukur pada satu video uji 27 detik, selisih terbesar sekitar 0,3 detik. (5) Jeda 200 ms antarkalimat dan 400 ms di akhir adegan; durasi adegan dibulatkan ke atas ke frame utuh. (6) Suara dipilih per bahasa di `tts_voices`, hanya untuk `llm_provider = openai_compat`, memakai alamat dan key yang sama; key penyedia lain tidak pernah dikirim ke alamat itu. (7) Gambar diam diberi zoom pelan 8% dan mengisi layar penuh, bagian transparan jadi hitam; video adegan dibisukan, diulang atau dipotong sepanjang adegan. (8) Tiap adegan dirender jadi segmen di folder bernama `render_key`, lalu digabung tanpa encode ulang; coba lagi melanjutkan dari segmen yang sudah jadi. (9) Hasil di `{output_dir}/faceless/`; render ulang mengganti filenya sendiri dan tidak pernah menimpa milik naskah lain. Menghapus Naskah tidak menghapus MP4-nya. (10) Hasil lebih dari 3 menit tetap dirender dengan peringatan YouTube Shorts. _(kode: migrasi `0016`, `narration.py`, `script_video.py`, `media/scenes.py`, `providers/tts/`, `worker/handlers/voice_script.py`, `worker/handlers/render_script.py`, `P12BuatVideo.tsx`, `VisualPicker.tsx`)_
 - **K-100** (disetujui pemilik 2026-12-13) Animasi adegan faceless (FR-034) memakai HyperFrames 0.10.28 dan GSAP 3.15.0, versi dikunci di `frontend/package.json`. Remotion tidak disediakan: hasilnya serupa, perlu React dan bundling, dan gratis hanya untuk perorangan atau usaha sampai 3 karyawan. (1) Satu adegan punya satu visual, `asset_id` atau `animation_id`. (2) Job `animate_script` (berat): LLM dipanggil paling banyak 3 sekaligus, render satu per satu; adegan gagal tidak menghentikan yang lain. (3) Tugas LLM `animate_scene`, modelnya disalin dari `write_script` saat migrasi; batas waktu 240 detik dengan 2 percobaan. (4) LLM hanya menulis CSS, HTML, dan JS isi adegan; kerangka halamannya milik Klipin. Isi itu dianggap tidak tepercaya: daftar larangan (jaringan, waktu nyata, acak, loop tanpa akhir, elemen media dan script, emoji, lebih dari 60.000 karakter) diperiksa sebelum Chrome membukanya, dan CSP menutup jaringan. (5) `hyperframes check` menangkap galat JavaScript, selektor yang tidak ada, adegan diam, dan teks bertumpuk; temuannya dikirim balik ke LLM satu kali. Setelah render, ukuran, jumlah frame, dan layar kosong dicek. (6) Suara harus lengkap dulu karena panjang animasi mengikuti narasi; bila suaranya kemudian memanjang, frame terakhir ditahan. (7) Palet dipilih per Naskah dari 4 palet tetap dan hanya berlaku untuk animasi yang dibuat sesudahnya. (8) Telemetri HyperFrames dimatikan di setiap pemanggilan. Chrome headless diunduh HyperFrames saat pertama dipakai ke `~/.cache/hyperframes`. (9) Versi paket sengaja bukan yang terbaru: `pnpm` menahan rilis yang umurnya kurang dari sehari. _(kode: migrasi `0017`, `animation.py`, `media/hyperframes.py`, `providers/llm/scene_animation.py`, `worker/handlers/animate_script.py`, `P12BuatVideo.tsx`)_
+- **K-101** (disetujui pemilik 2026-12-13, dengan perubahan: tanpa Telegram) Alur otomatis faceless (FR-035). (1) Pengaturnya ada di Klipin (`automation.py`, thread di Worker, periksa tiap 3 detik), bukan n8n: Klipin hanya menerima koneksi loopback dengan token yang berganti, dan antrean, coba lagi, serta pembatalan sudah ada. (2) Tiap langkah melihat keadaan sebenarnya (naskah, suara, visual, `render_key`, unggahan), jadi Putaran yang terputus dilanjutkan tanpa mengulang. Gagal pertama dicoba lagi otomatis, gagal kedua menghentikan Putaran; Job yang dibatalkan Pengguna tidak dicoba lagi. (3) Jam disimpan sebagai jam lokal PC. Jadwal sebelum pengaturan terakhir disimpan tidak dianggap terlewat. `scheduled_for` UNIQUE. (4) Tanda cek fakta dijawab otomatis dengan `suggestion`. (5) Bawaan: tunggu persetujuan, YouTube `private`, TikTok draf (K-97). Mematikan persetujuan dengan YouTube `public` minta konfirmasi. (6) Unggahan milik Naskah memakai `uploads.script_id`, akun bawaan tiap platform, caption dari `write_captions`, dan kategori YouTube 27 (Education). Yang gagal dilanjutkan dari Alur otomatis, bukan dialog unggah Klip. (7) Kabar hanya di Klipin: badge sidebar, P-13, dan notifikasi browser bila dinyalakan; yang terakhir hanya muncul selama ada tab Klipin terbuka. (8) Di luar lingkup: Telegram, beberapa jadwal atau kanal, Instagram dan Facebook, dan klip stream. _(kode: migrasi `0018`, `automation.py`, `publishing/script_uploads.py`, `api/routes/automation.py`, `P13AlurOtomatis.tsx`, `FlowDiagram.tsx`)_
 
 ## Asumsi & Pertanyaan Terbuka
 - [ASUMSI] Bobot skor default (30/20/50), ambang skor 40, dan rumus jumlah kandidat (BR-006) adalah titik awal; dikalibrasi setelah uji dengan 3–5 stream nyata.
@@ -469,6 +485,7 @@ Keputusan yang diambil saat implementasi karena spesifikasi belum merinci; nomor
 ## Riwayat Perubahan
 | Versi | Tanggal | Perubahan |
 |---|---|---|
+| 1.22 | 2026-12-13 | Tambah FR-035 Alur otomatis faceless (keputusan #101, K-101) |
 | 1.21 | 2026-12-13 | Tambah FR-034 Animasi adegan faceless (keputusan #100, K-100) |
 | 1.20 | 2026-12-13 | Tambah FR-033 Video faceless (keputusan #99, K-99) |
 | 1.19 | 2026-12-13 | Tambah FR-032 Naskah faceless (keputusan #98, K-98) |

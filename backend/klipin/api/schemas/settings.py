@@ -48,6 +48,32 @@ class TtsVoices(BaseModel):
     en: VoiceName
 
 
+def _unique(values: list) -> list:
+    if len(set(values)) != len(values):
+        raise user_error("Ada pilihan yang sama dua kali.")
+    return sorted(values)
+
+
+ClockTime = Annotated[str, StringConstraints(pattern=r"^([01]\d|2[0-3]):[0-5]\d$")]
+
+
+class AutomationSettings(BaseModel):
+    """Alur otomatis video faceless (K-101); `days` 0 = Senin, `times` jam lokal PC."""
+
+    model_config = ConfigDict(extra="forbid")
+    enabled: bool
+    days: Annotated[list[Annotated[int, Field(ge=0, le=6)]], Field(min_length=1), AfterValidator(_unique)]
+    times: Annotated[list[ClockTime], Field(min_length=1, max_length=6), AfterValidator(_unique)]
+    theme: Annotated[str, StringConstraints(strip_whitespace=True, max_length=150)]
+    require_approval: bool
+    platforms: Annotated[list[Literal["youtube", "tiktok"]], Field(min_length=1),
+                         AfterValidator(_unique)]
+    youtube_visibility: Literal["private", "unlisted", "public"]
+    language: Literal["id", "en"]
+    target_seconds: int = Field(ge=15, le=180)
+    palette: Literal["navy", "forest", "maroon", "paper"]
+
+
 class SettingsPatchRequest(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
@@ -70,6 +96,7 @@ class SettingsPatchRequest(BaseModel):
     ] | None = None
     llm_models: LlmModels | None = None
     tts_voices: TtsVoices | None = None
+    automation: AutomationSettings | None = None
     kick_live_chat_enabled: bool | None = None
     queue_paused: bool | None = None
     default_subtitle_style: str | None = None

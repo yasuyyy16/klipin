@@ -1,6 +1,7 @@
 import { useEffect } from "react";
 import { useQuery, useQueryClient, type QueryClient } from "@tanstack/react-query";
 import { TOKEN } from "./client";
+import { automationKey, notifyRun, type AutomationRun } from "./automation";
 import type { Job, JobList } from "./jobs";
 import type { StreamDetail } from "./streams";
 
@@ -77,6 +78,11 @@ export function useServerEvents() {
           prev ? { ...prev, duration_ms: Math.max(prev.duration_ms ?? 0, data.recorded_ms) } : prev,
         );
       });
+      source.addEventListener("run.updated", (e) => {
+        notifyRun(JSON.parse((e as MessageEvent).data) as Pick<AutomationRun, "id" | "status">);
+        qc.invalidateQueries({ queryKey: automationKey });
+        qc.invalidateQueries({ queryKey: ["scripts"] });
+      });
       for (const name of ["stream.updated", "clip.created", "clip.updated", "upload.updated"]) {
         source.addEventListener(name, () => {
           qc.invalidateQueries({ queryKey: [name.split(".")[0] + "s"] });
@@ -87,6 +93,7 @@ export function useServerEvents() {
             // dialog unggah dan label status Unggahan di daftar Klip
             qc.invalidateQueries({ queryKey: ["clips"] });
             qc.invalidateQueries({ queryKey: ["upload-accounts"] });
+            qc.invalidateQueries({ queryKey: automationKey });
           }
         });
       }

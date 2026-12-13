@@ -191,10 +191,12 @@ export const patchClipCaptions = (
 /** Riwayat Unggahan lintas Klip (GET /uploads, keputusan #85). */
 export interface UploadListItem {
   id: number;
-  clip_id: number;
+  /** null untuk video faceless, yang memakai `script_id` */
+  clip_id: number | null;
+  script_id: number | null;
   clip_title: string | null;
-  source_stream_id: number;
-  stream_title: string;
+  source_stream_id: number | null;
+  stream_title: string | null;
   platform: UploadPlatform;
   mode: "manual" | "auto";
   status: "pending" | "uploading" | "uploaded" | "failed";

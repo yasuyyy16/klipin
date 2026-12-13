@@ -1,3 +1,4 @@
+import { useAutomation } from "@/api/automation";
 import { Card, CardDescription } from "@/components/ui/card";
 import { cn } from "@/lib/utils";
 
@@ -13,13 +14,11 @@ function currentWeek(today = new Date()) {
   });
 }
 
-/**
- * Kalender publish minggu ini. Klipin belum menyimpan jadwal unggah, jadi semua hari kosong
- * (garis putus-putus) dan hanya hari ini yang ditandai.
- */
+/** Kalender minggu ini, terisi dari jadwal alur otomatis (P-13). Klip stream belum punya jadwal. */
 export function CalendarPanel({ headingLevel = 2 }: { headingLevel?: 1 | 2 }) {
   const today = new Date();
   const days = currentWeek(today);
+  const plan = useAutomation().data?.settings;
   const Title = headingLevel === 1 ? "h1" : "h2";
   return (
     <Card aria-labelledby="calendar-title" className="flex flex-col gap-3">
@@ -33,7 +32,8 @@ export function CalendarPanel({ headingLevel = 2 }: { headingLevel?: 1 | 2 }) {
         <CardDescription>Minggu ini. Garis putus-putus = hari belum ada video terjadwal.</CardDescription>
       </div>
       <ol className="grid grid-cols-7 gap-1.5">
-        {days.map((d) => {
+        {days.map((d, i) => {
+          const times = plan?.enabled && plan.days.includes(i) ? plan.times : [];
           const isToday = d.toDateString() === today.toDateString();
           return (
             <li
@@ -48,13 +48,17 @@ export function CalendarPanel({ headingLevel = 2 }: { headingLevel?: 1 | 2 }) {
                 {d.toLocaleDateString("id-ID", { weekday: "short" })}
               </span>
               <span className="num text-base font-semibold">{d.getDate()}</span>
-              <span className="text-[11px] text-muted-foreground">Kosong</span>
+              {times.length === 0 ? <span className="text-[11px] text-muted-foreground">Kosong</span> : times.map((t) => (
+                <a key={t} href="#/otomatis" className="num rounded bg-source-faceless-bg px-1 py-0.5 text-[11px] text-source-faceless-fg hover:underline">
+                  {t}<span className="sr-only"> alur otomatis</span>
+                </a>
+              ))}
             </li>
           );
         })}
       </ol>
       <p className="text-xs text-muted-foreground">
-        Jadwal unggah per platform segera hadir. Saat ini unggah lewat Paket Unggah manual dari Pilih klip.
+        Jamnya dari <a href="#/otomatis" className="underline">Alur otomatis</a>. Klip stream diunggah dari Pilih klip.
       </p>
     </Card>
   );

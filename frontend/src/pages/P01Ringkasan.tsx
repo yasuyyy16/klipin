@@ -49,9 +49,10 @@ function uploadCard(u: UploadListItem): PipeCard {
   const when = posted && u.uploaded_at ? ` · ${shortDate(u.uploaded_at)}` : "";
   return {
     key: `u${u.id}`,
-    title: u.clip_title || `Klip #${u.clip_id}`,
+    title: u.clip_title || (u.script_id ? "Video faceless" : `Klip #${u.clip_id}`),
     meta: `${PLATFORM_FULL_LABEL[u.platform]}${when}${posted ? "" : " · paket siap, belum ditandai terposting"}`,
-    href: posted && u.external_url ? u.external_url : `#/streams/${u.source_stream_id}`,
+    href: posted && u.external_url ? u.external_url : u.script_id ? "#/otomatis" : `#/streams/${u.source_stream_id}`,
+    source: u.script_id ? "faceless" : "klip",
     cta: posted && u.external_url ? "Lihat" : "Buka",
     external: Boolean(posted && u.external_url),
   };
@@ -146,9 +147,10 @@ export default function P01Ringkasan() {
   const activeQuery = useActiveJobs();
   const failedQuery = useJobs("failed");
   const uploadsQuery = useAllUploads();
-  const uploads = uploadsQuery.data?.items ?? [];
-  const published = uploads.filter((u) => u.status === "uploaded");
-  const scheduled = uploads.filter((u) => u.status === "pending" || u.status === "uploading");
+  const shown = (uploadsQuery.data?.items ?? []).filter((u) =>
+    filter === "semua" || (u.script_id !== null) === (filter === "faceless"));
+  const published = shown.filter((u) => u.status === "uploaded");
+  const scheduled = shown.filter((u) => u.status === "pending" || u.status === "uploading");
   const since = weekStart();
   const publishedThisWeek = published.filter((u) => u.uploaded_at && Date.parse(u.uploaded_at) >= since).length;
   const facelessOnly = filter === "faceless";
@@ -238,8 +240,8 @@ export default function P01Ringkasan() {
       <section aria-label="Angka utama" className="grid grid-cols-[repeat(auto-fit,minmax(200px,1fr))] gap-4">
         <Kpi
           label="Terbit minggu ini"
-          value={facelessOnly || uploadsQuery.isError ? <NoData /> : uploadsQuery.isLoading ? "…" : publishedThisWeek}
-          sub={facelessOnly ? "Video faceless diunggah manual." : uploadsQuery.isError ? "Riwayat unggahan gagal dimuat." : "klip ditandai terposting sejak Senin"}
+          value={uploadsQuery.isError ? <NoData /> : uploadsQuery.isLoading ? "…" : publishedThisWeek}
+          sub={uploadsQuery.isError ? "Riwayat unggahan gagal dimuat." : "video terposting sejak Senin"}
         />
         <Kpi
           label="Menunggu review"
@@ -295,16 +297,16 @@ export default function P01Ringkasan() {
           <Column
             name="Terjadwal"
             hint="Paket unggah siap, menunggu diposting."
-            cards={facelessOnly ? [] : scheduled.slice(0, 6).map(uploadCard)}
-            total={facelessOnly ? 0 : scheduled.length}
-            empty={facelessOnly ? "Video faceless diunggah manual." : "Belum ada paket unggah yang menunggu."}
+            cards={scheduled.slice(0, 6).map(uploadCard)}
+            total={scheduled.length}
+            empty="Belum ada unggahan yang menunggu."
           />
           <Column
             name="Terbit"
             hint="Ditandai terposting di platform."
-            cards={facelessOnly ? [] : published.slice(0, 6).map(uploadCard)}
-            total={facelessOnly ? 0 : published.length}
-            empty={facelessOnly ? "Video faceless diunggah manual." : "Belum ada klip yang ditandai terposting."}
+            cards={published.slice(0, 6).map(uploadCard)}
+            total={published.length}
+            empty="Belum ada video yang ditandai terposting."
           />
         </div>
       </Card>

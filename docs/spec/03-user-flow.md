@@ -1,5 +1,5 @@
 # User Flow & State: Klipin
-> Versi 1.8 · 2026-12-13 · Status: Draf · Dokumen terkait: 01-prd.md, 02-requirements.md
+> Versi 1.9 · 2026-12-13 · Status: Draf · Dokumen terkait: 01-prd.md, 02-requirements.md
 
 ## 1. Peta Alur per Peran
 | Peran | Alur yang dijalankan |
@@ -316,6 +316,22 @@ Penulisan yang gagal tidak mengubah status. Naskah di status mana pun bisa dihap
 
 Video faceless tidak menambah status Naskah. Urutannya di P-12: Buat suara (Job `voice_script`) → isi tiap adegan dengan gambar sendiri atau animasi (Job `animate_script`) → Render video (Job `render_script`) → unduh. Buka lagi ditolak selama Job-nya aktif; setelah Naskah diubah dan disetujui lagi, video lama ditandai perlu render ulang.
 
+### 4.6 Putaran (`automation_runs.status`)
+```mermaid
+stateDiagram-v2
+  [*] --> queued: Jadwal / Jalankan sekarang
+  queued --> running: Tidak ada Putaran lain yang berjalan
+  running --> waiting: Video siap, persetujuan menyala
+  waiting --> queued: Unggah video ini
+  running --> succeeded: Semua unggahan terkirim
+  running --> failed: Satu langkah gagal dua kali
+  failed --> queued: Lanjutkan
+  queued --> cancelled: Hentikan
+  running --> cancelled: Hentikan
+  waiting --> cancelled: Jangan unggah
+```
+Langkahnya (`step`): `idea` → `script` → `voice` → `animate` → `render` → `approve` → `upload` → `done`. Menghentikan Putaran membatalkan Job-nya; Naskah dan video yang sudah jadi tetap ada (K-101).
+
 ## Keputusan implementasi (disetujui pemilik 2026-11-21)
 Keputusan yang diambil saat implementasi karena spesifikasi belum merinci; nomor K-xx sama dengan riwayat di `docs/CATATAN-SESI.md`.
 
@@ -331,6 +347,7 @@ Keputusan yang diambil saat implementasi karena spesifikasi belum merinci; nomor
 ## Riwayat Perubahan
 | Versi | Tanggal | Perubahan |
 |---|---|---|
+| 1.9 | 2026-12-13 | State Putaran di bagian 4.6 (keputusan #101, K-101) |
 | 1.8 | 2026-12-13 | Animasi sebagai pilihan visual di bagian 4.5 (keputusan #100, K-100) |
 | 1.7 | 2026-12-13 | Urutan produksi video faceless di bagian 4.5 (keputusan #99, K-99) |
 | 1.6 | 2026-12-13 | Tambah state Naskah di bagian 4.5 (keputusan #98, K-98) |

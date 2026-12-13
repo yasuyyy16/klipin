@@ -10,6 +10,7 @@ from types import SimpleNamespace
 import structlog
 from sqlalchemy import Engine, text
 
+from klipin import automation
 from klipin.config import get_config
 from klipin.db.backup import daily_backup
 from klipin.db.models import JsonText, utcnow
@@ -232,6 +233,9 @@ def run() -> int:
         log.warning("job terputus ditandai gagal", count=count)
     worker = Worker(engine)
     log.info("worker berjalan")
+    stop = threading.Event()
+    threading.Thread(target=automation.loop, args=(engine, stop), name="alur-otomatis",
+                     daemon=True).start()
     try:
         while True:
             worker.tick()
@@ -243,5 +247,6 @@ def run() -> int:
                 worker.next_backup = time.monotonic() + BACKUP_CHECK_S
             time.sleep(POLL_S)
     except KeyboardInterrupt:
+        stop.set()
         worker.shutdown()
         return 0

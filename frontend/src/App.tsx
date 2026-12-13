@@ -25,6 +25,7 @@ const P07Pengaturan = lazy(() => import("./pages/P07Pengaturan"));
 const P10IdeNaskah = lazy(() => import("./pages/P10IdeNaskah"));
 const P11CekNaskah = lazy(() => import("./pages/P11CekNaskah"));
 const P12BuatVideo = lazy(() => import("./pages/P12BuatVideo"));
+const P13AlurOtomatis = lazy(() => import("./pages/P13AlurOtomatis"));
 
 // Rute 08-ui-ux.md §2; urutan penting (pola spesifik dulu).
 const ROUTES: [string, ComponentType<{ params: Record<string, string> }>][] = [
@@ -48,6 +49,7 @@ const ROUTES: [string, ComponentType<{ params: Record<string, string> }>][] = [
         ["/ide", P10IdeNaskah],
         ["/naskah", P11CekNaskah],
         ["/video", P12BuatVideo],
+        ["/otomatis", P13AlurOtomatis],
       ] as typeof ROUTES)
     : []),
 ];

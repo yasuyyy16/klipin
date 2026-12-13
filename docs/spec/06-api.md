@@ -1,5 +1,5 @@
 # Spesifikasi API: Klipin
-> Versi 1.23 · 2026-12-13 · Status: Draf · Dokumen terkait: 02-requirements.md, 03-user-flow.md, 04-arsitektur.md, 05-database.md, 07-integrasi.md
+> Versi 1.24 · 2026-12-13 · Status: Draf · Dokumen terkait: 02-requirements.md, 03-user-flow.md, 04-arsitektur.md, 05-database.md, 07-integrasi.md
 
 API ini hanya dipakai oleh Web UI Klipin sendiri (React SPA) di komputer yang sama. API tidak dirancang untuk publik.
 
@@ -89,6 +89,8 @@ Semua dipakai peran **Pengguna**.
 | GET, PATCH | `/scripts/{id}/video` | Keadaan produksi video / pilih gaya subtitle | FR-033 |
 | POST | `/scripts/{id}/voice`, `/render` | Mulai Job suara / render | FR-033 |
 | POST | `/scripts/{id}/animate` | Mulai Job animasi adegan | FR-034 |
+| GET | `/automation` | Keadaan Alur otomatis dan 20 Putaran terakhir | FR-035 |
+| POST | `/automation/runs`, `/automation/runs/{id}/approve`, `/resume`, `/cancel` | Mulai, setujui, lanjutkan, hentikan | FR-035 |
 | GET | `/media/scripts/{id}/animations/{animation_id}` | Video animasi satu adegan | FR-034 |
 | PUT | `/scripts/{id}/scenes/{index}/visual` | Pilih atau lepas gambar adegan | FR-033 |
 | GET | `/media/scripts/{id}/scenes/{index}/voice`, `/media/scripts/{id}/output`, `/media/scripts/{id}/srt` | Suara adegan (WAV), MP4, dan .srt | FR-033 |
@@ -581,6 +583,13 @@ Objek Naskah: `{ "id", "topic", "notes", "language", "target_seconds", "status",
 - Job memuat `script_id` dan `script_title`; daftar file pustaka memuat `script_count`; objek Naskah memuat `rendered_at` dan `scenes[].asset_id`.
 - `GET/PATCH /settings` memuat `tts_voices` `{ "id", "en" }`.
 
+### Alur otomatis (FR-035, K-101)
+- `GET /api/v1/automation` → `{ "settings", "problems": [teks], "next_run", "ideas", "runs": [{ "id", "trigger", "scheduled_for", "step", "status", "error_message", "script": { "id", "title", "scenes", "output" }, "job", "uploads": [{ "id", "platform", "status", "account_name", "title", "visibility", "caption_full", "draft_sent", "external_url", "error_message" }] }] }`.
+- `POST /api/v1/automation/runs` → 202. 409 bila ada Putaran berjalan atau `problems` tidak kosong.
+- `POST /api/v1/automation/runs/{id}/approve` · `/resume` · `/cancel` → isi `GET /automation`. Status yang tidak cocok, atau video berubah sejak dirender → `409 INVALID_STATE`.
+- Pengaturannya `automation` di `PATCH /settings` (objek lengkap). Event SSE `run.updated` memuat `id`, `script_id`, `step`, `status`, `error_message`.
+- `GET /uploads` memuat `script_id`; untuk video faceless `clip_id`, `source_stream_id`, dan `stream_title` null.
+
 ## 4. Webhook
 Tidak berlaku: tidak ada layanan luar yang memanggil Klipin selain redirect OAuth (`/oauth/callback/{platform}`). Status publikasi asinkron TikTok/Instagram/Facebook diperiksa dengan polling dari Worker, bukan webhook. Penyedia transkripsi dipanggil secara sinkron per potongan, bukan dengan callback, karena Klipin tidak punya URL publik.
 
@@ -630,6 +639,7 @@ Keputusan yang diambil saat implementasi karena spesifikasi belum merinci; nomor
 ## Riwayat Perubahan
 | Versi | Tanggal | Perubahan |
 |---|---|---|
+| 1.24 | 2026-12-13 | Endpoint Alur otomatis dan Unggahan milik Naskah (keputusan #101, K-101) |
 | 1.23 | 2026-12-13 | Endpoint animasi adegan, palet, dan `llm_models.animate_scene` (keputusan #100, K-100) |
 | 1.22 | 2026-12-13 | Endpoint video faceless dan `tts_voices` (keputusan #99, K-99) |
 | 1.21 | 2026-12-13 | Endpoint Naskah faceless (`/scripts`) dan `llm_models.write_script` (keputusan #98, K-98) |

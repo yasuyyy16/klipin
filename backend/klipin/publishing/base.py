@@ -73,7 +73,7 @@ class PublishRequest:
     target_id: str | None
     platform_publish_id: str | None = None
     resumable_session_url: str | None = None
-    layout_preset: str | None = None  # kode Preset Layout, mis. kategori YouTube
+    layout_preset: str | None = None  # kode Preset Layout atau "faceless", untuk kategori YouTube
 
 
 @dataclass(frozen=True)

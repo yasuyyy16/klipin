@@ -40,7 +40,7 @@ LIMITS = Limits(max_duration_s=180, max_bytes=256 * 1024**3, caption_max=5000, t
 CHUNK_BYTES = 2 * 1024 * 1024  # kelipatan 256 KB; kecil agar progres dan pembatalan cepat terasa
 CHUNK_TIMEOUT_S = 120.0
 REFRESH_MARGIN_S = 300
-CATEGORIES = {"gaming": "20"}
+CATEGORIES = {"gaming": "20", "faceless": "27"}  # 27 = Education
 DEFAULT_CATEGORY = "22"  # People & Blogs
 SESSION_GONE = (404, 410)
 

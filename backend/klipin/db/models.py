@@ -398,9 +398,14 @@ class Upload(Base):
         Index("ix_uploads_status_mode", "status", "mode"),
         Index("ux_uploads_active", "clip_id", "platform", unique=True,
               sqlite_where=text("status IN ('pending','uploading','uploaded')")),
+        Index("ix_uploads_script", "script_id"),
+        Index("ux_uploads_script_active", "script_id", "platform", unique=True, sqlite_where=text(
+            "script_id IS NOT NULL AND status IN ('pending','uploading','uploaded')")),
     )
     id: Mapped[int] = pk()
-    clip_id: Mapped[int] = fk("clips.id", "CASCADE", nullable=False)
+    # tepat satu yang terisi: Klip stream atau Naskah faceless (K-101)
+    clip_id: Mapped[int | None] = fk("clips.id", "CASCADE")
+    script_id: Mapped[int | None] = fk("scripts.id", "CASCADE")
     platform: Mapped[str] = mapped_column(Text, nullable=False)
     mode: Mapped[str] = mapped_column(Text, nullable=False, server_default=text("'manual'"))
     upload_account_id: Mapped[int | None] = fk("upload_accounts.id", "RESTRICT")
@@ -457,6 +462,27 @@ class Job(Base):
     worker_heartbeat_at: Mapped[str | None] = mapped_column(Text)
     started_at: Mapped[str | None] = mapped_column(Text)
     finished_at: Mapped[str | None] = mapped_column(Text)
+    created_at: Mapped[str] = created()
+    updated_at: Mapped[str] = updated()
+
+
+class AutomationRun(Base):
+    """Satu putaran alur otomatis video faceless (K-101); `scheduled_for` = jam lokal PC."""
+
+    __tablename__ = "automation_runs"
+    __table_args__ = (Index("ix_automation_runs_status", "status"),)
+    id: Mapped[int] = pk()
+    script_id: Mapped[int | None] = fk("scripts.id", "SET NULL")
+    job_id: Mapped[int | None] = fk("jobs.id", "SET NULL")
+    trigger: Mapped[str] = mapped_column(Text, nullable=False)
+    scheduled_for: Mapped[str | None] = mapped_column(Text, unique=True)
+    step: Mapped[str] = mapped_column(Text, nullable=False, server_default=text("'idea'"))
+    status: Mapped[str] = mapped_column(Text, nullable=False, server_default=text("'queued'"))
+    attempts: Mapped[int] = flag()
+    upload_round: Mapped[int] = flag()
+    topic_from_theme: Mapped[int] = flag()
+    approved_at: Mapped[str | None] = mapped_column(Text)
+    error_message: Mapped[str | None] = mapped_column(Text)
     created_at: Mapped[str] = created()
     updated_at: Mapped[str] = updated()
 

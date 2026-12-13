@@ -13,7 +13,7 @@ from sqlalchemy.orm import Session
 
 from klipin import app_settings
 from klipin.config import get_config
-from klipin.db.models import Clip, LayoutPreset, Upload, UploadAccount, utcnow
+from klipin.db.models import Clip, LayoutPreset, Script, Upload, UploadAccount, utcnow
 from klipin.publishing import manual, registry, tokens
 from klipin.publishing.base import (
     PublisherAuthError,
@@ -55,14 +55,21 @@ def _prepare(ctx: JobContext) -> tuple[Upload, UploadAccount, PublishRequest] | 
             ctx.log("Unggahan tidak lagi menunggu diunggah, Job dilewati.")
             return None
         account = session.get(UploadAccount, upload.upload_account_id)
-        clip = session.get(Clip, upload.clip_id)
+        if upload.script_id is not None:  # video faceless (K-101)
+            clip: Clip | Script | None = session.get(Script, upload.script_id)
+        else:
+            clip = session.get(Clip, upload.clip_id)
         file_bytes = manual._file_bytes(clip) if clip else None
         if account is None or clip is None or file_bytes is None:
             raise RuntimeError(MSG_NO_FILE)
         templates = app_settings.load_all(session).get("caption_templates") or {}
-        channel = manual._channel_name(session, clip.source_stream_id)
         hashtags = list(upload.hashtags or [])
-        preset = session.get(LayoutPreset, clip.layout_preset_id)
+        if isinstance(clip, Script):
+            channel, layout = account.display_name, "faceless"
+        else:
+            channel = manual._channel_name(session, clip.source_stream_id)
+            preset = session.get(LayoutPreset, clip.layout_preset_id)
+            layout = preset.code if preset else None
         request = PublishRequest(
             upload_id=upload.id, platform=upload.platform, file_path=str(clip.output_video_path),
             file_bytes=file_bytes, duration_ms=manual.output_duration_ms(clip), title=upload.title,
@@ -72,7 +79,7 @@ def _prepare(ctx: JobContext) -> tuple[Upload, UploadAccount, PublishRequest] | 
             visibility=upload.visibility, target_id=account.target_id,
             platform_publish_id=upload.platform_publish_id,
             resumable_session_url=upload.resumable_session_url,
-            layout_preset=preset.code if preset else None)
+            layout_preset=layout)
         session.expunge_all()
         return upload, account, request
 

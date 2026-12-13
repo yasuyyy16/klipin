@@ -9,7 +9,7 @@ EXPECTED_KEYS = {
     "llm_provider", "llm_base_url", "llm_models", "kick_live_chat_enabled", "upload_default_mode",
     "upload_platforms_enabled", "caption_templates", "manual_upload_urls",
     "default_subtitle_style", "output_dir", "download_max_height", "secrets", "storage", "pricing_links",
-    "queue_paused", "tts_voices",
+    "queue_paused", "tts_voices", "automation",
 }
 
 

@@ -1,4 +1,5 @@
 import { useQuery } from "@tanstack/react-query";
+import type { AutomationSettings } from "./automation";
 import { api, del, patch, post, put } from "./client";
 
 export type SecretName = "transcriber_api_key" | "llm_api_key";
@@ -26,6 +27,7 @@ export interface Settings {
   llm_models: { judge_highlight: string | null; translate_lines: string | null; write_captions: string | null; write_script: string | null; animate_scene: string | null };
   /** Suara narasi faceless per bahasa naskah, nama model di `/audio/speech` (#99). */
   tts_voices: { id: string; en: string };
+  automation: AutomationSettings;
   kick_live_chat_enabled: boolean;
   /** keputusan #85: true = Worker tidak mengambil Job baru */
   queue_paused: boolean;

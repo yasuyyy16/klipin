@@ -1,8 +1,9 @@
 import type { ReactNode } from "react";
 import {
   CalendarDays, Clapperboard, FileText, Film, LayoutDashboard, Lightbulb, ListOrdered, MonitorPlay,
-  Scissors, Settings, type LucideIcon,
+  Scissors, Settings, Workflow, type LucideIcon,
 } from "lucide-react";
+import { needsAttention, useAutomation } from "@/api/automation";
 import { useScripts } from "@/api/scripts";
 import { useStreams } from "@/api/streams";
 import { Badge } from "@/components/ui/badge";
@@ -96,10 +97,14 @@ export function AppSidebar() {
     { href: "#/review", label: "Pilih klip", icon: Scissors, source: "klip", active: isReview,
       badge: candidates ? <CountBadge count={candidates} label="kandidat belum diputuskan" /> : undefined },
   ];
+  const attention = needsAttention(useAutomation().data?.runs ?? []);
   const produksi: Item[] = [
     ...(FACELESS_ENABLED
       ? [{ href: "#/video", label: "Buat video", icon: Film, source: "faceless" as const,
-          active: (p: string) => p === "/video" }]
+          active: (p: string) => p === "/video" },
+        { href: "#/otomatis", label: "Alur otomatis", icon: Workflow, source: "faceless" as const,
+          active: (p: string) => p === "/otomatis",
+          badge: attention > 0 ? <CountBadge count={attention} label="putaran menunggu kamu" /> : undefined }]
       : []),
     { href: "#/editor", label: "Editor", icon: Clapperboard,
       active: (p) => p === "/editor" || p.startsWith("/clips/") || p.endsWith("/editor") },

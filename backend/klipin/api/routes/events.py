@@ -33,6 +33,8 @@ QUERIES = {
             "WHERE updated_at >= :since",
     "upload": "SELECT id, clip_id, platform, mode, status, external_url, posted_as_private, "
               "updated_at FROM uploads WHERE updated_at >= :since",
+    "run": "SELECT id, script_id, step, status, error_message, updated_at FROM automation_runs "
+           "WHERE updated_at >= :since",
 }
 
 

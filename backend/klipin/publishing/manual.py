@@ -11,7 +11,7 @@ from sqlalchemy.orm import Session, object_session
 from klipin import app_settings
 from klipin.api.errors import ApiError
 from klipin.config import Config, get_config
-from klipin.db.models import Channel, Clip, Job, SourceStream, Upload, UploadAccount, utcnow
+from klipin.db.models import Channel, Clip, Job, Script, SourceStream, Upload, UploadAccount, utcnow
 from klipin.publishing import oauth, registry
 
 PLATFORMS = ("youtube", "tiktok", "instagram", "facebook")
@@ -64,7 +64,7 @@ def _channel_name(session: Session, stream_id: int) -> str | None:
     return stream.title
 
 
-def _file_bytes(clip: Clip) -> int | None:
+def _file_bytes(clip: Clip | Script) -> int | None:
     if clip.output_video_path:
         path = Path(clip.output_video_path)
         if path.is_file():
@@ -72,7 +72,7 @@ def _file_bytes(clip: Clip) -> int | None:
     return None
 
 
-def platform_auto_status(cfg: Config, platform: str, clip: Clip,
+def platform_auto_status(cfg: Config, platform: str, clip: Clip | Script,
                          account: UploadAccount | None) -> tuple[list[str], dict[str, Any] | None]:
     """BR-013: alasan mode `auto` tidak bisa dipilih (kosong = tersedia) dan batas platform.
 
@@ -360,8 +360,10 @@ def get_upload_dialog(session: Session, clip_id: int) -> dict[str, Any]:
     }
 
 
-def output_duration_ms(clip: Clip) -> int:
+def output_duration_ms(clip: Clip | Script) -> int:
     """Durasi file yang diunggah: dari Manifest Render (sudah termasuk intro/outro), bila ada."""
+    if isinstance(clip, Script):
+        return clip.output_duration_ms or 0
     manifest = clip.render_manifest
     if isinstance(manifest, dict):
         rendered = (manifest.get("output") or {}).get("duration_ms")
@@ -501,7 +503,7 @@ def create_uploads(session: Session, clip_id: int, raw_items: list[dict[str, Any
     }
 
 
-def _prepare_auto(session: Session, cfg: Config, clip: Clip, item: dict[str, Any],
+def _prepare_auto(session: Session, cfg: Config, clip: Clip | Script, item: dict[str, Any],
                   fields: dict[str, str], path: str) -> None:
     """BR-013 + visibilitas: isi `account_id` (kosong = akun bawaan) & `visibility`, atau tolak."""
     platform = item["platform"]
@@ -539,6 +541,8 @@ def _failed_auto_upload(session: Session, upload_id: int) -> tuple[Upload, Clip]
         raise ApiError(404, "NOT_FOUND", "Unggahan tidak ditemukan.")
     if upload.mode != "auto" or upload.status != "failed":
         raise ApiError(409, "INVALID_STATE", "Hanya unggahan otomatis yang gagal yang bisa dicoba lagi.")
+    if upload.script_id is not None:
+        raise ApiError(409, "INVALID_STATE", "Lanjutkan unggahan ini dari Alur otomatis.")
     clip = _clip_or_404(session, upload.clip_id)
     if clip.status != "rendered":
         raise ApiError(409, "INVALID_STATE", MSG_RENDER_FIRST)
@@ -620,9 +624,11 @@ def list_clip_uploads(session: Session, clip_id: int) -> dict[str, Any]:
 def list_all_uploads(session: Session, statuses: list[str] | None, limit: int) -> dict[str, Any]:
     """Riwayat Unggahan lintas Klip, terbaru dulu, untuk Ringkasan (keputusan #85). Baca saja."""
     query = (
-        select(Upload, Clip.title, Clip.source_stream_id, SourceStream.title)
-        .join(Clip, Clip.id == Upload.clip_id)
-        .join(SourceStream, SourceStream.id == Clip.source_stream_id)
+        select(Upload, func.coalesce(Clip.title, Script.title).label("title"),
+               Clip.source_stream_id, SourceStream.title.label("stream_title"))
+        .outerjoin(Clip, Clip.id == Upload.clip_id)
+        .outerjoin(SourceStream, SourceStream.id == Clip.source_stream_id)
+        .outerjoin(Script, Script.id == Upload.script_id)
     )
     if statuses:
         query = query.where(Upload.status.in_(statuses))
@@ -633,6 +639,7 @@ def list_all_uploads(session: Session, statuses: list[str] | None, limit: int) -
             {
                 "id": u.id,
                 "clip_id": u.clip_id,
+                "script_id": u.script_id,
                 "clip_title": clip_title,
                 "source_stream_id": stream_id,
                 "stream_title": stream_title,
