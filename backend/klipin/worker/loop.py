@@ -35,12 +35,13 @@ WHERE id = (SELECT id FROM jobs
             WHERE status = 'queued' AND awaiting_confirmation = 0 AND is_heavy = :heavy
             ORDER BY priority DESC, created_at ASC, id ASC LIMIT 1)
   AND status = 'queued'
-RETURNING id, job_type, source_stream_id, clip_id, upload_id, purpose, preview_at_ms,
-          scope_start_ms, scope_end_ms, checkpoint
+RETURNING id, job_type, source_stream_id, clip_id, upload_id, script_id, purpose,
+          preview_at_ms, scope_start_ms, scope_end_ms, checkpoint
 """)
 
 
-JOB_INFO_COLS = "id, job_type, source_stream_id, clip_id, upload_id, purpose, scope_start_ms"
+JOB_INFO_COLS = ("id, job_type, source_stream_id, clip_id, upload_id, script_id, purpose, "
+                 "scope_start_ms")
 
 
 def _iso(dt: datetime) -> str:

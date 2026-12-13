@@ -57,7 +57,7 @@ test("Faceless: ide menjadi naskah, dicek, dan disetujui", async ({ page }) => {
   await page.getByRole("button", { name: "Biarkan" }).click();
   await page.getByLabel("Judul naskah").fill("Langit biru");
   await approve.click();
-  await expect(page.getByText("Suara, gambar, dan render belum tersedia")).toBeVisible();
+  await expect(page.getByRole("link", { name: "Lanjut buat video" })).toBeVisible();
   await page.reload();
   await expect(page.getByLabel("Judul naskah")).toHaveValue("Langit biru");
   await expect(page.getByLabel("Judul naskah")).not.toBeEditable();

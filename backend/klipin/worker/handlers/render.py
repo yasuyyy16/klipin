@@ -191,7 +191,9 @@ def _chain_ass(layout_filter: str, ass_path: Path) -> str:
     return f"{base};[vlayout]{ass_flt}[vout]"
 
 
-def _run_ffmpeg(ctx: JobContext, args: list[str], duration_ms: int, tmp_mp4: Path) -> None:
+def _run_ffmpeg(ctx: JobContext, args: list[str], duration_ms: int, tmp_mp4: Path, *,
+                span: tuple[int, int] = (15, 95), stage: str = "Merender video") -> None:
+    """Jalankan FFmpeg sambil menulis progres Job di rentang persen `span`."""
     proc = subprocess.Popen(
         args,
         stdout=subprocess.PIPE,
@@ -201,7 +203,8 @@ def _run_ffmpeg(ctx: JobContext, args: list[str], duration_ms: int, tmp_mp4: Pat
         errors="replace",
     )
     stderr_lines: list[str] = []
-    last_pct = 15
+    low, high = span
+    last_pct = low
 
     def read_stdout() -> None:
         nonlocal last_pct
@@ -211,11 +214,12 @@ def _run_ffmpeg(ctx: JobContext, args: list[str], duration_ms: int, tmp_mp4: Pat
             if not m:
                 continue
             out_us = int(m.group(1))
-            pct = 15 + min(80, round(out_us / max(1, duration_ms * 1000) * 80))
+            pct = low + min(high - low,
+                            round(out_us / max(1, duration_ms * 1000) * (high - low)))
             if pct >= last_pct + 2:
                 last_pct = pct
                 try:
-                    ctx.progress(pct, "Merender video")
+                    ctx.progress(pct, stage)
                 except JobCancelled:
                     return
 

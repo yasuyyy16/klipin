@@ -96,7 +96,7 @@ const PIPE_FACELESS_MAX = 6;
 const scriptCards = (scripts: Script[], status: Script["status"], meta: (s: Script) => string, cta: string) =>
   scripts.filter((s) => s.status === status).map((s): PipeCard => ({
     key: `s${s.id}`, title: s.title || s.topic, meta: s.writing ? "AI sedang menulis naskah" : meta(s),
-    href: status === "idea" ? "#/ide" : `#/naskah?id=${s.id}`, cta, source: "faceless",
+    href: status === "idea" ? "#/ide" : `#/${status === "approved" ? "video" : "naskah"}?id=${s.id}`, cta, source: "faceless",
   }));
 
 function pipeline(streams: Stream[], running: Map<number, string>) {
@@ -156,7 +156,8 @@ export default function P01Ringkasan() {
   const scripts = FACELESS_ENABLED && filter !== "klip" ? scriptsQuery.data?.items ?? [] : [];
   const ideas = scriptCards(scripts, "idea", () => "Ide belum ditulis jadi naskah", "Buka");
   const scriptsToReview = scriptCards(scripts, "review", (s) => `Naskah ${s.scenes.length} adegan perlu dicek`, "Cek");
-  const scriptsApproved = scriptCards(scripts, "approved", () => "Naskah disetujui, produksi belum tersedia", "Buka");
+  const scriptsApproved = scriptCards(scripts, "approved", 
+    (s) => (s.rendered_at ? "Video sudah dirender" : "Naskah disetujui, videonya belum dibuat"), "Buka");
 
   const streams = streamsQuery.data?.items ?? [];
   const running = new Map<number, string>();
@@ -238,7 +239,7 @@ export default function P01Ringkasan() {
         <Kpi
           label="Terbit minggu ini"
           value={facelessOnly || uploadsQuery.isError ? <NoData /> : uploadsQuery.isLoading ? "…" : publishedThisWeek}
-          sub={facelessOnly ? "Video faceless belum bisa diproduksi." : uploadsQuery.isError ? "Riwayat unggahan gagal dimuat." : "klip ditandai terposting sejak Senin"}
+          sub={facelessOnly ? "Video faceless diunggah manual." : uploadsQuery.isError ? "Riwayat unggahan gagal dimuat." : "klip ditandai terposting sejak Senin"}
         />
         <Kpi
           label="Menunggu review"
@@ -253,8 +254,8 @@ export default function P01Ringkasan() {
         />
         <Kpi
           label="Job gagal"
-          value={facelessOnly ? <NoData /> : failedTotal ?? "…"}
-          sub={facelessOnly ? "Naskah ditulis tanpa antrean." : "lihat di Antrean & render"}
+          value={failedTotal ?? "…"}
+          sub="lihat di Antrean & render"
         />
         <Kpi label="Kuota terpakai" value={<NoData />} sub="Pemakaian token belum dicatat." />
       </section>
@@ -296,14 +297,14 @@ export default function P01Ringkasan() {
             hint="Paket unggah siap, menunggu diposting."
             cards={facelessOnly ? [] : scheduled.slice(0, 6).map(uploadCard)}
             total={facelessOnly ? 0 : scheduled.length}
-            empty={facelessOnly ? "Video faceless belum bisa diproduksi." : "Belum ada paket unggah yang menunggu."}
+            empty={facelessOnly ? "Video faceless diunggah manual." : "Belum ada paket unggah yang menunggu."}
           />
           <Column
             name="Terbit"
             hint="Ditandai terposting di platform."
             cards={facelessOnly ? [] : published.slice(0, 6).map(uploadCard)}
             total={facelessOnly ? 0 : published.length}
-            empty={facelessOnly ? "Video faceless belum bisa diproduksi." : "Belum ada klip yang ditandai terposting."}
+            empty={facelessOnly ? "Video faceless diunggah manual." : "Belum ada klip yang ditandai terposting."}
           />
         </div>
       </Card>
@@ -315,9 +316,7 @@ export default function P01Ringkasan() {
             <a href="#/jobs" className="text-[13px] text-text-2 underline">Lihat semua</a>
           </div>
           {activeQuery.isError && <p role="alert" className="text-[13px] text-destructive">Antrean gagal dimuat.</p>}
-          {facelessOnly ? (
-            <p className="border-t border-border py-5 text-[13px] text-muted-foreground">Naskah faceless ditulis langsung, tidak lewat antrean.</p>
-          ) : queueJobs.length === 0 && activeQuery.data ? (
+          {queueJobs.length === 0 && activeQuery.data ? (
             <p className="border-t border-border py-5 text-[13px] text-muted-foreground">
               Antrean kosong dan tidak ada Job gagal.
             </p>

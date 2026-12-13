@@ -1,5 +1,5 @@
 # UI/UX & Daftar Halaman: Klipin
-> Versi 1.16 · 2026-12-13 · Status: Draf · Dokumen terkait: 01-prd.md, 02-requirements.md, 03-user-flow.md, 06-api.md, 07-integrasi.md
+> Versi 1.17 · 2026-12-13 · Status: Draf · Dokumen terkait: 01-prd.md, 02-requirements.md, 03-user-flow.md, 06-api.md, 07-integrasi.md
 
 ## 1. Prinsip Desain
 1. **Review cepat adalah inti.** Pengguna menilai puluhan Kandidat Klip per stream. Setujui/Tolak/putar harus bisa dikerjakan dengan keyboard tanpa membuka halaman lain (target: ≤ 10 detik keputusan per klip).
@@ -43,7 +43,7 @@ Routing SPA memakai hash (`/#/...`):
 | `/#/jobs` | P-06 Antrean & render |
 | `/#/kalender` | Kalender publish |
 | `/#/settings?tab=` | P-07 Pengaturan (`umum`, `ai`, `klip`, `faceless`, `subtitle`, `sistem`; alias lama `api`, `skor`, `caption`, `gaya-subtitle` tetap diterima) |
-| `/#/ide`, `/#/naskah` | P-10, P-11 (hanya jika `VITE_FACELESS` bukan `off`) |
+| `/#/ide`, `/#/naskah`, `/#/video` | P-10, P-11, P-12 (hanya jika `VITE_FACELESS` bukan `off`) |
 
 P-08 dan P-09 adalah modal.
 
@@ -61,6 +61,7 @@ P-08 dan P-09 adalah modal.
 | P-09 | Penjelajah File (modal) | Pengguna | Navigasi folder lokal, daftar file video + ukuran, opsi salin ke folder kerja | FR-002 |
 | P-10 | Ide & naskah | Pengguna | Formulir Ide (topik, arahan, bahasa, target durasi) dan daftar Ide dengan status, Tulis naskah / Ubah / Hapus | FR-032 |
 | P-11 | Cek naskah | Pengguna | Editor judul dan adegan (narasi, visual), tanda cek fakta, kartu Keputusan (Setujui, Tolak, Buka lagi, Salin narasi, Tulis ulang), daftar semua naskah | FR-032 |
+| P-12 | Buat video | Pengguna | Daftar adegan (gambar, narasi, arahan visual, pemutar suara), panel Produksi (suara, gambar, gaya subtitle, tombol langkah berikutnya, progres), panel Hasil (pratinjau, unduh MP4 dan .srt) | FR-033 |
 
 Setiap FR di 02-requirements.md punya minimal satu halaman. FR-005, FR-006, FR-009, FR-010, FR-011 berjalan otomatis di latar belakang; hasilnya tampil di P-04 dan progresnya di P-06.
 
@@ -194,7 +195,7 @@ Sub-navigasi kiri; bagian khusus satu sumber diberi titik warna + teks. Setiap f
 | Umum (`umum`) | Folder output, mode unggah (manual), Job berat paralel, Jeda/Lanjutkan antrean | FR-021 |
 | AI & 9Router (`ai`) | API key transkripsi & LLM (termasking, Tes koneksi, Hapus), penyedia, endpoint, model per tugas, konfirmasi pemakaian > N menit, batas audio per Job, tautan harga | FR-021, FR-022 |
 | Klip dari stream (`klip`) | Bobot Audio/Chat/LLM (badge total), ambang skor, Skor LLM minimum, Jeda Chat, mode transkripsi, Klip N detik terakhir, segmen & blok live, kata reaksi chat, chat live Kick (eksperimental) | FR-021, FR-010 |
-| Video faceless (`faceless`) | Tautan ke pilihan model dan ke P-10, serta keterangan bahwa pengaturan suara dan gaya visual belum ada; hanya jika `VITE_FACELESS` bukan `off` | FR-032 |
+| Video faceless (`faceless`) | Tautan ke pilihan model dan ke P-10, suara narasi per bahasa (`tts_voices`), peringatan bila penyedia LLM bukan OpenAI-compatible; hanya jika `VITE_FACELESS` bukan `off` | FR-032 |
 | Subtitle & caption (`subtitle`) | Gaya Subtitle (tersimpan langsung, tidak lewat bar simpan), template caption & URL halaman upload per platform | FR-017, FR-027, FR-025 |
 | Sistem (`sistem`) | Hasil `system/health`, Perbarui yt-dlp, cookies YouTube, folder kerja, backup | FR-021 |
 | Akun Unggah (`accounts`) | Status per platform (Belum dikonfigurasi / Belum terhubung / Terhubung / Bermasalah: hubungkan ulang), Hubungkan / Tambah akun, lalu per akun Hubungkan ulang / Jadikan bawaan / Putuskan, pilih Halaman Facebook atau akun Instagram, catatan bila Klip dikirim sebagai draf | FR-019 |
@@ -209,8 +210,15 @@ Sub-navigasi kiri; bagian khusus satu sumber diberi titik warna + teks. Setiap f
 ### P-10 Ide & naskah, P-11 Cek naskah (FR-032, K-98)
 - **P-10:** formulir "Ide baru" di kiri, "Daftar ide" di kanan. Ide yang belum ditulis punya tombol Tulis naskah; yang lain membuka P-11. Selama AI menulis, baris menampilkan "AI sedang menulis naskah" dan daftar dimuat ulang tiap 3 detik. Kegagalan terakhir tetap tampil di barisnya.
 - **P-11:** `?id=` memilih Naskah; tanpa itu dibuka Naskah pertama yang perlu dicek. Setujui nonaktif selama ada tanda cek fakta atau narasi kosong. Keputusan menyimpan edit lebih dulu, dan edit yang belum disimpan ikut disimpan saat pindah halaman. Tulis ulang selalu minta konfirmasi. Naskah yang sudah diputuskan hanya bisa dibaca sampai dibuka lagi.
-- **Di tempat lain:** badge "Cek naskah" di sidebar = jumlah Naskah `review`. Papan Ringkasan memuat Ide di Bahan, Naskah `review` di Review, dan Naskah `approved` di Render dengan keterangan "produksi belum tersedia".
-- Kedua halaman menampilkan bahwa suara, gambar, dan render belum tersedia. Disembunyikan bersama menunya dengan `VITE_FACELESS=off`.
+- **Di tempat lain:** badge "Cek naskah" di sidebar = jumlah Naskah `review`. Papan Ringkasan memuat Ide di Bahan, Naskah `review` di Review, dan Naskah `approved` di Render.
+- Disembunyikan bersama menunya dengan `VITE_FACELESS=off`.
+
+### P-12 Buat video (FR-033, K-99)
+- `?id=` memilih Naskah `approved`; tanpa itu dibuka yang terbaru. Panel kanan menampilkan satu tombol utama sesuai langkah: Buat suara, Render video / Render ulang, lalu Unduh MP4 di panel Hasil.
+- Render nonaktif selama ada adegan tanpa gambar, dengan nomor adegannya tertulis. Selama Job aktif, tombol lain nonaktif dan progres + Batalkan tampil; halaman boleh ditinggal.
+- Dialog gambar menampilkan arahan visual dari Naskah, isi pustaka media (tanpa audio), dan Unggah file baru yang langsung dipakai.
+- Badge hasil: Siap diunggah, atau Perlu render ulang dengan penjelasan. Lebih dari 3 menit: peringatan tidak masuk YouTube Shorts.
+- **Di tempat lain:** P-11 menampilkan "Lanjut buat video" pada Naskah `approved`; kartu Render di Ringkasan membuka P-12; Antrean menampilkan Job naskah dengan judulnya dan titik warna Faceless; P-07 Video faceless berisi suara per bahasa.
 
 ### P-09 Penjelajah File (ringkas)
 - Breadcrumb path, daftar folder + file video (ikon, nama, ukuran, tanggal).
@@ -324,6 +332,7 @@ Keputusan yang diambil saat implementasi karena spesifikasi belum merinci; nomor
 ## Riwayat Perubahan
 | Versi | Tanggal | Perubahan |
 |---|---|---|
+| 1.17 | 2026-12-13 | P-12 Buat video dan suara narasi di P-07 (keputusan #99, K-99) |
 | 1.16 | 2026-12-13 | P-10 dan P-11 berfungsi dengan data sungguhan, label Segera hadir dihapus (keputusan #98, K-98) |
 | 1.15 | 2026-12-13 | Draf TikTok di P-07 dan P-08 menggantikan teks paksa private (keputusan #97, K-97) |
 | 1.14 | 2026-12-12 | Daftar akun per platform di P-07 dan pilihan akun di P-08 (keputusan #96, K-96) |

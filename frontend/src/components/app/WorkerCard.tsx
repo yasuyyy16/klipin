@@ -10,6 +10,7 @@ export function WorkerCard() {
   const running = items.filter((j) => j.status === "running");
   const queued = items.length - running.length;
   const first = running[0];
+  const title = first?.stream_title ?? first?.script_title;
 
   let badge = <Badge tone="neutral">Siaga</Badge>;
   let detail = "Antrean kosong";
@@ -42,7 +43,7 @@ export function WorkerCard() {
       <span className="self-start">{badge}</span>
       <span className="text-xs text-text-2">
         <span className="num">{detail}</span>
-        {first?.stream_title && <span className="mt-0.5 block truncate">{first.stream_title}</span>}
+        {title && <span className="mt-0.5 block truncate">{title}</span>}
         {extra && <span className="mt-0.5 block">{extra}</span>}
       </span>
       {first && (

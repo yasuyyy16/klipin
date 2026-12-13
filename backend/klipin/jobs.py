@@ -1,15 +1,16 @@
 """Kontrol Job dari API: daftar, batal, coba ulang, konfirmasi (FR-022, FR-023)."""
 
 from sqlalchemy import Connection, func, select, text
+from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
-from klipin import usage
+from klipin import scripts, usage
 from klipin.api.errors import ApiError
 from klipin.db.models import Job, SourceStream, utcnow
 from klipin.worker import pipeline
 
 NEEDS_SOURCE_VIDEO = {"detect_layout", "transcribe", "score_highlights", "render"}
-COPY_ON_RETRY = ("job_type", "source_stream_id", "clip_id", "upload_id", "purpose",
+COPY_ON_RETRY = ("job_type", "source_stream_id", "clip_id", "upload_id", "script_id", "purpose",
                  "preview_at_ms", "scope_start_ms", "scope_end_ms", "is_heavy", "priority",
                  "checkpoint")
 CANCELLED_MESSAGE = "Job dibatalkan."
@@ -95,7 +96,11 @@ def retry_job(session: Session, job_id: int) -> Job:
         retry_of_job_id=job.id,
     )
     session.add(retry)
-    session.flush()
+    try:
+        session.flush()
+    except IntegrityError as exc:  # ux_jobs_script_active: naskah ini sudah punya Job lain
+        session.rollback()
+        raise ApiError(409, "INVALID_STATE", scripts.MSG_PRODUCING) from exc
     conn = session.connection()
     if stream is not None and job.scope_start_ms is None:
         if job.job_type == "download":

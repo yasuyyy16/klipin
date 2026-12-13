@@ -67,7 +67,7 @@ function JobRow({ job, now, compact, busy, onCancel, onRetry, onConfirm }: {
 }) {
   const [open, setOpen] = useState(false);
   const type = JOB_TYPE_LABEL[job.job_type] ?? job.job_type;
-  const target = job.stream_title ?? (job.clip_id ? `Klip #${job.clip_id}` : "Klipin");
+  const target = job.stream_title ?? job.script_title ?? (job.clip_id ? `Klip #${job.clip_id}` : "Klipin");
   const started = ms(job.started_at);
   const finished = ms(job.finished_at);
   const waiting = job.awaiting_confirmation && job.status === "queued";
@@ -84,8 +84,7 @@ function JobRow({ job, now, compact, busy, onCancel, onRetry, onConfirm }: {
       <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-2">
         <div className="flex min-w-0 flex-[1_1_220px] flex-col gap-1">
           <span className="flex min-w-0 items-center gap-1.5 text-[13px] font-medium">
-            {/* semua Job saat ini berasal dari Klip; naskah faceless tidak memakai Job */}
-            <SourceDot source="klip" />
+            <SourceDot source={job.script_id ? "faceless" : "klip"} />
             <span className="truncate">{type} · {target}</span>
           </span>
           {sub && <span className="truncate text-xs text-muted-foreground" title={sub}>{sub}</span>}
@@ -180,7 +179,7 @@ export function JobList({ jobs, compact = false }: { jobs: Job[]; compact?: bool
       >
         <p>
           {toCancel
-            ? `${JOB_TYPE_LABEL[toCancel.job_type] ?? toCancel.job_type} untuk "${toCancel.stream_title ?? "Job ini"}" akan dihentikan. Kamu bisa mengulangnya nanti.`
+            ? `${JOB_TYPE_LABEL[toCancel.job_type] ?? toCancel.job_type} untuk "${toCancel.stream_title ?? toCancel.script_title ?? "Job ini"}" akan dihentikan. Kamu bisa mengulangnya nanti.`
             : ""}
         </p>
       </ConfirmAlert>

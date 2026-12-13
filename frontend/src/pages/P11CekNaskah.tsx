@@ -14,7 +14,7 @@ import { cn } from "@/lib/utils";
 import { useLocation } from "@/router";
 
 type Draft = Pick<Script, "title" | "scenes">;
-const NEW_SCENE: Scene = { narration: "", visual: "", check: "", suggestion: "", resolved: false };
+const NEW_SCENE: Scene = { narration: "", visual: "", check: "", suggestion: "", resolved: false, asset_id: null };
 const MAX_SCENES = 40;
 const areaClass = cn(inputClass, "field-sizing-content min-h-16 read-only:bg-secondary");
 
@@ -177,9 +177,7 @@ function ScriptEditor({ s, aside }: { s: Script; aside: ReactNode }) {
           ) : (
             <>
               {s.status === "approved" && (
-                <p className="text-[13px] text-text-2">
-                  Suara, gambar, dan render belum tersedia di Klipin. Salin narasinya untuk diproduksi di aplikasi lain.
-                </p>
+                <Button asChild className="self-start"><a href={`#/video?id=${s.id}`}>Lanjut buat video</a></Button>
               )}
               <Button variant="outline" className="self-start" disabled={s.writing || busy} onClick={() => run("reopen")}>
                 Buka lagi
@@ -207,7 +205,7 @@ function ScriptEditor({ s, aside }: { s: Script; aside: ReactNode }) {
       <ConfirmDialog
         open={confirmRewrite}
         title="Tulis ulang naskah ini?"
-        message="Judul dan semua adegan diganti versi baru dari AI, termasuk yang sudah kamu edit. Kalau AI gagal, naskah tersimpan yang sekarang tidak berubah."
+        message="Judul dan semua adegan diganti versi baru dari AI, termasuk yang sudah kamu edit dan gambar yang sudah dipilih. Kalau AI gagal, naskah tersimpan yang sekarang tidak berubah."
         confirmLabel="Tulis ulang"
         onCancel={() => setConfirmRewrite(false)}
         onConfirm={() => {

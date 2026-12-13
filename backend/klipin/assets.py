@@ -105,12 +105,14 @@ def inspect_file(path: Path, ext: str) -> dict[str, Any]:
             "has_audio": int(info.has_audio)}
 
 
-def serialize(asset: MediaAsset, used_count: int = 0, saved_layout_count: int = 0) -> dict[str, Any]:
+def serialize(asset: MediaAsset, used_count: int = 0, saved_layout_count: int = 0,
+              script_count: int = 0) -> dict[str, Any]:
     return {
         "id": asset.id, "kind": asset.kind, "name": asset.name, "size_bytes": asset.size_bytes,
         "duration_ms": asset.duration_ms, "width": asset.width, "height": asset.height,
         "has_audio": bool(asset.has_audio), "created_at": asset.created_at,
         "used_count": used_count, "saved_layout_count": saved_layout_count,
+        "script_count": script_count,
         "url": f"/api/v1/media/assets/{asset.id}",
     }
 
@@ -128,6 +130,14 @@ def register(session: Session, temp: Path, name: str, ext: str) -> dict[str, Any
     return serialize(asset)
 
 
+def script_counts(session: Session) -> dict[int, int]:
+    """Jumlah Naskah yang memakai tiap file sebagai gambar adegan (K-99)."""
+    return dict(session.execute(text(
+        "SELECT json_extract(j.value, '$.asset_id') AS asset_id, count(DISTINCT s.id) "
+        "FROM scripts s, json_each(s.scenes) j WHERE asset_id IS NOT NULL GROUP BY asset_id"
+    )).all())
+
+
 def list_assets(session: Session) -> list[dict[str, Any]]:
     used = dict(session.execute(
         select(ClipLayer.asset_id, func.count(func.distinct(ClipLayer.clip_id)))
@@ -136,7 +146,9 @@ def list_assets(session: Session) -> list[dict[str, Any]]:
         select(SavedLayoutLayer.asset_id, func.count(func.distinct(SavedLayoutLayer.saved_layout_id)))
         .group_by(SavedLayoutLayer.asset_id)).all())
     rows = session.scalars(select(MediaAsset).order_by(MediaAsset.id.desc()))
-    return [serialize(a, used.get(a.id, 0), saved.get(a.id, 0)) for a in rows]
+    in_scripts = script_counts(session)
+    return [serialize(a, used.get(a.id, 0), saved.get(a.id, 0), in_scripts.get(a.id, 0))
+            for a in rows]
 
 
 def get_asset(session: Session, asset_id: int) -> MediaAsset:
@@ -152,10 +164,13 @@ def delete_asset(session: Session, asset_id: int) -> None:
                           .where(ClipLayer.asset_id == asset.id))
     saved = session.scalar(select(func.count(func.distinct(SavedLayoutLayer.saved_layout_id)))
                            .where(SavedLayoutLayer.asset_id == asset.id))
-    if used or saved:
-        where = [f"{n} {label}" for n, label in ((used, "klip"), (saved, "layout tersimpan")) if n]
+    in_scripts = script_counts(session).get(asset.id, 0)
+    if used or saved or in_scripts:
+        where = [f"{n} {label}" for n, label in ((used, "klip"), (saved, "layout tersimpan"),
+                                                 (in_scripts, "naskah")) if n]
         todo = [step for n, step in ((used, "lepas dari klip itu"),
-                                     (saved, "hapus atau timpa layout itu")) if n]
+                                     (saved, "hapus atau timpa layout itu"),
+                                     (in_scripts, "ganti gambar di naskah itu")) if n]
         action = " serta ".join(todo)
         raise ApiError(409, "INVALID_STATE", f"File masih dipakai di {' dan '.join(where)}. "
                        f"{action[0].upper()}{action[1:]} dulu.")

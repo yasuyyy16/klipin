@@ -27,7 +27,7 @@ import uvicorn
 from keyring.backend import KeyringBackend
 from keyring.errors import PasswordDeleteError
 
-from klipin.api.app import create_app
+from klipin.api.app import DIST_DIR, create_app
 from klipin.config import get_config
 from klipin.db.backup import prepare_database
 from klipin.db.session import get_engine
@@ -79,7 +79,7 @@ def main() -> None:
     worker_thread = threading.Thread(target=_run_worker, daemon=True)
     worker_thread.start()
 
-    app = create_app(port=PORT)
+    app = create_app(port=PORT, dist_dir=Path(os.environ.get("KLIPIN_E2E_DIST", DIST_DIR)))
     try:
         uvicorn.run(app, host="127.0.0.1", port=PORT, log_level="warning")
     finally:

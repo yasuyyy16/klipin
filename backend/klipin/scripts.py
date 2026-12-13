@@ -1,12 +1,14 @@
 """Ide & naskah faceless (keputusan #98): simpan ide, tulis lewat LLM, tinjau, putuskan.
 
 Status: `idea` → `review` (setelah ditulis) → `approved`/`rejected` → `review` (dibuka lagi).
-Produksi video (suara, gambar, render) belum ada; naskah berhenti di `approved`.
+Naskah `approved` dilanjutkan jadi video di `script_video.py` (keputusan #99).
 """
 
 import re
+import shutil
 from dataclasses import asdict
 from datetime import UTC, datetime, timedelta
+from pathlib import Path
 from typing import Any
 
 import structlog
@@ -15,7 +17,8 @@ from sqlalchemy import update as sql_update
 from sqlalchemy.orm import Session
 
 from klipin.api.errors import ApiError
-from klipin.db.models import Script, utcnow
+from klipin.config import get_config
+from klipin.db.models import Job, MediaAsset, Script, utcnow
 from klipin.providers.llm import (
     SceneDraft,
     ScriptDraft,
@@ -33,6 +36,8 @@ SCENE_KEYS = ("narration", "visual", "check", "suggestion")
 FROM = {"approved": ("review",), "rejected": ("review",), "review": ("approved", "rejected")}
 
 MSG_WRITING = "Naskah sedang ditulis AI. Tunggu sampai selesai."
+MSG_PRODUCING = ("Suara atau video naskah ini sedang dibuat. Tunggu sampai selesai, atau batalkan "
+                 "Job-nya di Antrean.")
 MSG_LOCKED = "Naskah sudah diputuskan. Buka lagi untuk mengubahnya."
 MSG_NO_SCENES = "Ide ini belum punya naskah."
 MSG_CHECKS = "Selesaikan semua tanda cek fakta sebelum menyetujui naskah."
@@ -47,24 +52,33 @@ def _writing(script: Script) -> bool:
     return script.writing_since is not None and script.writing_since > _stale_before()
 
 
-def _get(session: Session, script_id: int) -> Script:
+def get(session: Session, script_id: int) -> Script:
     script = session.get(Script, script_id)
     if script is None:
         raise ApiError(404, "NOT_FOUND", "Naskah tidak ditemukan.")
     return script
 
 
-def _get_idle(session: Session, script_id: int) -> Script:
-    script = _get(session, script_id)
+def get_idle(session: Session, script_id: int) -> Script:
+    script = get(session, script_id)
     if _writing(script):
         raise ApiError(409, "INVALID_STATE", MSG_WRITING)
+    if session.scalar(select(Job.id).where(Job.script_id == script_id,
+                                           Job.status.in_(("queued", "running")))):
+        raise ApiError(409, "INVALID_STATE", MSG_PRODUCING)
     return script
+
+
+def script_dir(script_id: int) -> Path:
+    """Folder kerja Naskah: suara per kalimat dan segmen render."""
+    return get_config().klipin_home / "scripts" / str(int(script_id))
 
 
 def serialize(script: Script) -> dict[str, Any]:
     keys = ("id", "topic", "notes", "language", "target_seconds", "status", "title", "scenes",
-            "last_error", "created_at", "updated_at")
-    return {**{k: getattr(script, k) for k in keys}, "writing": _writing(script)}
+            "last_error", "rendered_at", "created_at", "updated_at")
+    return {**{k: getattr(script, k) for k in keys}, "writing": _writing(script),
+            "scenes": [{"asset_id": None, **scene} for scene in script.scenes]}
 
 
 def list_scripts(session: Session) -> list[dict[str, Any]]:
@@ -79,12 +93,25 @@ def create(session: Session, values: dict[str, Any]) -> dict[str, Any]:
     return serialize(script)
 
 
+def check_visual(session: Session, asset_id: int | None) -> None:
+    if asset_id is None:
+        return
+    asset = session.get(MediaAsset, asset_id)
+    if asset is None:
+        raise ApiError(404, "NOT_FOUND", "File gambar atau video tidak ditemukan.")
+    if asset.kind == "audio":
+        msg = "Pilih file gambar atau video, bukan audio."
+        raise ApiError(400, "VALIDATION_ERROR", msg, {"asset_id": msg})
+
+
 def update(session: Session, script_id: int, values: dict[str, Any]) -> dict[str, Any]:
-    script = _get_idle(session, script_id)
+    script = get_idle(session, script_id)
     if script.status in ("approved", "rejected"):
         raise ApiError(409, "INVALID_STATE", MSG_LOCKED)
     if script.status == "idea" and ("scenes" in values or "title" in values):
         raise ApiError(409, "INVALID_STATE", MSG_NO_SCENES)
+    for scene in values.get("scenes") or []:
+        check_visual(session, scene.get("asset_id"))
     for key, value in values.items():
         setattr(script, key, value)
     session.commit()
@@ -93,12 +120,14 @@ def update(session: Session, script_id: int, values: dict[str, Any]) -> dict[str
 
 
 def delete(session: Session, script_id: int) -> None:
-    session.delete(_get_idle(session, script_id))
+    """Hapus Naskah beserta suaranya. Video yang sudah jadi di folder hasil tidak ikut dihapus."""
+    session.delete(get_idle(session, script_id))
     session.commit()
+    shutil.rmtree(script_dir(script_id), ignore_errors=True)
 
 
 def set_status(session: Session, script_id: int, status: str) -> dict[str, Any]:
-    script = _get_idle(session, script_id)
+    script = get_idle(session, script_id)
     if script.status not in FROM[status]:
         raise ApiError(409, "INVALID_STATE",
                        MSG_NO_SCENES if script.status == "idea" else MSG_BAD_STATUS)
@@ -130,7 +159,7 @@ def _failure_message(detail: str) -> str:
 
 def write(session: Session, script_id: int, note: str = "") -> dict[str, Any]:
     """Tulis naskah dari ide, atau tulis ulang. Naskah lama tidak berubah bila LLM gagal."""
-    script = _get_idle(session, script_id)
+    script = get_idle(session, script_id)
     if script.status == "approved":
         raise ApiError(409, "INVALID_STATE", MSG_LOCKED)
     try:
@@ -161,7 +190,8 @@ def write(session: Session, script_id: int, note: str = "") -> dict[str, Any]:
     try:
         draft = writer.write(inp)
         result = {"title": draft.title or inp.topic[:100], "status": "review",
-                  "scenes": [{**asdict(s), "resolved": False} for s in draft.scenes]}
+                  "scenes": [{**asdict(s), "resolved": False, "asset_id": None}
+                             for s in draft.scenes]}
     except ScriptWriterError as exc:
         log.warning("naskah gagal ditulis", script_id=script_id, detail=exc.detail)
         result = {"last_error": _failure_message(exc.detail)}
@@ -173,4 +203,4 @@ def write(session: Session, script_id: int, note: str = "") -> dict[str, Any]:
             .where(Script.id == script_id, Script.writing_since == started)
             .values(writing_since=None, **result))
         session.commit()
-    return serialize(_get(session, script_id))
+    return serialize(get(session, script_id))

@@ -1,6 +1,6 @@
 import type { ReactNode } from "react";
 import {
-  CalendarDays, Clapperboard, FileText, LayoutDashboard, Lightbulb, ListOrdered, MonitorPlay,
+  CalendarDays, Clapperboard, FileText, Film, LayoutDashboard, Lightbulb, ListOrdered, MonitorPlay,
   Scissors, Settings, type LucideIcon,
 } from "lucide-react";
 import { useScripts } from "@/api/scripts";
@@ -97,6 +97,10 @@ export function AppSidebar() {
       badge: candidates ? <CountBadge count={candidates} label="kandidat belum diputuskan" /> : undefined },
   ];
   const produksi: Item[] = [
+    ...(FACELESS_ENABLED
+      ? [{ href: "#/video", label: "Buat video", icon: Film, source: "faceless" as const,
+          active: (p: string) => p === "/video" }]
+      : []),
     { href: "#/editor", label: "Editor", icon: Clapperboard,
       active: (p) => p === "/editor" || p.startsWith("/clips/") || p.endsWith("/editor") },
     { href: "#/jobs", label: "Antrean & render", icon: ListOrdered, active: (p) => p === "/jobs" },

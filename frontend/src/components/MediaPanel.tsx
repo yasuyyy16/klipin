@@ -42,11 +42,12 @@ function errorText(err: unknown): string {
 
 const seconds = (ms: number) => Math.round(ms / 100) / 10;
 
-/** " · dipakai 2 klip · 1 layout" (FR-030); kosong bila file belum dipakai */
+/** " · dipakai 2 klip · 1 layout · 1 naskah" (FR-030, FR-033); kosong bila file belum dipakai */
 function usageText(asset: MediaAsset): string {
   const parts = [
     asset.used_count > 0 ? `${asset.used_count} klip` : "",
     asset.saved_layout_count > 0 ? `${asset.saved_layout_count} layout` : "",
+    asset.script_count > 0 ? `${asset.script_count} naskah` : "",
   ].filter(Boolean);
   return parts.length ? ` · dipakai ${parts.join(" · ")}` : "";
 }

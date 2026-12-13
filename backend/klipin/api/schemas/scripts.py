@@ -15,6 +15,7 @@ class Scene(BaseModel):
     check: LongText = ""
     suggestion: LongText = ""
     resolved: bool = False
+    asset_id: int | None = None
 
 
 class ScriptCreateRequest(BaseModel):
@@ -41,3 +42,15 @@ class ScriptWriteRequest(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
     note: Annotated[str, StringConstraints(strip_whitespace=True, max_length=500)] = ""
+
+
+class SceneVisualRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    asset_id: int | None
+
+
+class ScriptVideoPatchRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    subtitle_style_id: int | None

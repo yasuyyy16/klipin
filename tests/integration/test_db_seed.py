@@ -11,7 +11,7 @@ SETTINGS_KEYS = {
     "confirm_usage_over_min", "max_audio_minutes_per_job", "transcriber_provider", "transcribe_mode",
     "llm_provider", "llm_base_url", "llm_models", "kick_live_chat_enabled", "default_subtitle_style",
     "output_dir", "download_max_height", "upload_default_mode", "caption_templates",
-    "upload_platforms_enabled", "manual_upload_urls", "queue_paused",
+    "upload_platforms_enabled", "manual_upload_urls", "queue_paused", "tts_voices",
 }
 
 

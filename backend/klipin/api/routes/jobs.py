@@ -15,19 +15,23 @@ from klipin.api.schemas.jobs import (
     JobRetryResponse,
     UsageEstimate,
 )
-from klipin.db.models import Job, SourceStream
+from klipin.db.models import Job, Script, SourceStream
 
 router = APIRouter(prefix="/api/v1/jobs", tags=["jobs"])
 JOB_STATUSES = {"queued", "running", "succeeded", "failed", "cancelled"}
 
 
 def _with_titles(db: Session, jobs_: list[Job], model: type[JobResponse]) -> list:
-    """Tambahkan judul Stream Sumber agar P-06 bisa menampilkan objek tiap Job."""
+    """Tambahkan judul Stream Sumber atau Naskah agar P-06 bisa menampilkan objek tiap Job."""
     ids = {j.source_stream_id for j in jobs_ if j.source_stream_id}
     titles = dict(db.execute(select(SourceStream.id, SourceStream.title)
                              .where(SourceStream.id.in_(ids))).all()) if ids else {}
-    return [model.model_validate(j).model_copy(update={"stream_title": titles.get(
-        j.source_stream_id)}) for j in jobs_]
+    script_ids = {j.script_id for j in jobs_ if j.script_id}
+    names = {s.id: s.title or s.topic for s in db.scalars(
+        select(Script).where(Script.id.in_(script_ids)))} if script_ids else {}
+    return [model.model_validate(j).model_copy(update={
+        "stream_title": titles.get(j.source_stream_id), "script_title": names.get(j.script_id),
+    }) for j in jobs_]
 
 
 @router.get("")

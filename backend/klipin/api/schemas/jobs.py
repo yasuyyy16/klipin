@@ -12,6 +12,7 @@ class JobResponse(BaseModel):
     source_stream_id: int | None
     clip_id: int | None
     upload_id: int | None
+    script_id: int | None = None
     purpose: str
     preview_at_ms: int | None = None
     scope_start_ms: int | None
@@ -28,6 +29,7 @@ class JobResponse(BaseModel):
     created_at: str
     updated_at: str
     stream_title: str | None = None
+    script_title: str | None = None
 
 
 class PricingLinks(BaseModel):

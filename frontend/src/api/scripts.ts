@@ -14,6 +14,8 @@ export interface Scene {
   check: string;
   suggestion: string;
   resolved: boolean;
+  /** File gambar atau video adegan, dipilih di P-12. */
+  asset_id: number | null;
 }
 
 export interface IdeaFields {
@@ -30,6 +32,7 @@ export interface Script extends IdeaFields {
   scenes: Scene[];
   writing: boolean;
   last_error: string | null;
+  rendered_at: string | null;
   created_at: string;
   updated_at: string;
 }

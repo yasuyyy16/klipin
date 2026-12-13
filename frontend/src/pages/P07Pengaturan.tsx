@@ -666,20 +666,55 @@ function TabSubtitle({ s }: { s: Settings }) {
   );
 }
 
-function TabFaceless() {
+const VOICES = {
+  id: [["edge-tts/id-ID-ArdiNeural", "Ardi, pria"], ["edge-tts/id-ID-GadisNeural", "Gadis, wanita"], ["google-tts/id", "Google"]],
+  en: [["edge-tts/en-US-AndrewNeural", "Andrew, pria"], ["edge-tts/en-US-AvaNeural", "Ava, wanita"], ["google-tts/en", "Google"]],
+} as const;
+
+function TabFaceless({ s }: { s: Settings }) {
+  const { save, errors, setErrors, saving } = useSave();
+  const initial = s.tts_voices;
+  const [form, setForm] = useState(initial);
   return (
-    <Card className="flex flex-col gap-3">
-      <h2 className="text-base font-semibold">Video faceless</h2>
+    <SettingsForm
+      title="Video faceless"
+      dirty={!same(form, initial)}
+      saving={saving}
+      onReset={() => {
+        setForm(initial);
+        setErrors({});
+      }}
+      onSubmit={() => save({ tts_voices: form })}
+    >
       <p className="text-[13px] text-text-2">
         Model AI untuk menulis naskah dipilih di{" "}
         <a href="#/settings?tab=ai" className="font-medium text-foreground underline">AI &amp; 9Router</a>.
         Bahasa dan durasi diatur per ide di{" "}
         <a href="#/ide" className="font-medium text-foreground underline">Ide &amp; naskah</a>.
       </p>
-      <p className="rounded-input border border-dashed border-border px-4 py-5 text-[13px] text-text-2">
-        Pengaturan suara narator dan gaya visual belum ada, karena Klipin belum bisa memproduksi video faceless.
-      </p>
-    </Card>
+      {s.llm_provider !== "openai_compat" && (
+        <p className="text-[13px] text-warning-fg">
+          Suara dibuat lewat 9Router. Pilih penyedia LLM OpenAI-compatible di AI &amp; 9Router supaya bisa dipakai.
+        </p>
+      )}
+      <div className="grid gap-5 sm:grid-cols-2">
+        {([["id", "Suara Bahasa Indonesia"], ["en", "Suara Bahasa Inggris"]] as const).map(([lang, label]) => (
+          <Field key={lang} label={label} error={errors[`tts_voices.${lang}`]}
+            hint="Pilih dari daftar, atau ketik nama suara lain yang tersedia di 9Router.">
+            {(p) => (
+              <>
+                <input {...p} list={`voices-${lang}`} className={cn(inputClass, "num")} value={form[lang]}
+                  onChange={(e) => setForm((f) => ({ ...f, [lang]: e.target.value }))} />
+                <datalist id={`voices-${lang}`}>
+                  {VOICES[lang].map(([value, name]) => <option key={value} value={value}>{name}</option>)}
+                </datalist>
+              </>
+            )}
+          </Field>
+        ))}
+      </div>
+      <p className="text-[13px] text-text-2">Ganti suara berlaku untuk semua naskah, jadi suara yang sudah ada perlu dibuat ulang.</p>
+    </SettingsForm>
   );
 }
 
@@ -903,7 +938,7 @@ export default function P07Pengaturan() {
           ))}
         </nav>
         <div className="min-w-0 flex-[999_1_520px]">
-          {tab === "sistem" ? <TabSistem /> : tab === "faceless" ? <TabFaceless /> : tab === "accounts" ? <TabAkunUnggah /> : (
+          {tab === "sistem" ? <TabSistem /> : tab === "accounts" ? <TabAkunUnggah /> : (
             <>
               {isLoading && <p role="status" className="text-[13px] text-muted-foreground">Memuat pengaturan…</p>}
               {isError && (
@@ -915,6 +950,7 @@ export default function P07Pengaturan() {
               {data && tab === "umum" && <TabUmum s={data} />}
               {data && tab === "ai" && <TabAi s={data} />}
               {data && tab === "klip" && <TabKlip s={data} />}
+              {data && tab === "faceless" && <TabFaceless s={data} />}
               {data && tab === "subtitle" && <TabSubtitle s={data} />}
             </>
           )}

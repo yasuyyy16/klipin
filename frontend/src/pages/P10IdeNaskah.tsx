@@ -139,7 +139,7 @@ export default function P10IdeNaskah() {
           <SourceBadge source="faceless" />
         </div>
         <p className="text-sm text-muted-foreground">
-          Simpan topik video, lalu AI menulis naskahnya per adegan. Suara, gambar, dan render belum tersedia.
+          Simpan topik video, lalu AI menulis naskahnya per adegan. Naskah yang disetujui dilanjutkan di Buat video.
         </p>
       </header>
       <div className="grid items-start gap-6 lg:grid-cols-[320px_minmax(0,1fr)]">

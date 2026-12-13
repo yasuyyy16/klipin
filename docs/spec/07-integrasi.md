@@ -1,5 +1,5 @@
 # Integrasi Pihak Ketiga: Klipin
-> Versi 2.17 · 2026-12-13 · Status: Draf · Dokumen terkait: 01-prd.md, 02-requirements.md, 04-arsitektur.md, 05-database.md, 06-api.md
+> Versi 2.18 · 2026-12-13 · Status: Draf · Dokumen terkait: 01-prd.md, 02-requirements.md, 04-arsitektur.md, 05-database.md, 06-api.md
 
 Fakta tentang layanan pihak ketiga di dokumen ini dicek pada 2026-11-20 dan **bisa berubah**. Harga tidak ditulis; cek di situs penyedia. Setiap integrasi dibungkus adapter (ADR-003) agar mudah diganti.
 
@@ -239,6 +239,13 @@ sequenceDiagram
 - **Validasi URL postingan** saat "Tandai sudah diposting": domain sesuai platform (02-requirements.md bagian 3).
 - **Tanpa jaringan dan tanpa kredensial**, sehingga tidak ada retry atau kuota.
 
+### INT-14 Suara narasi: endpoint `/audio/speech` ala OpenAI (9Router)
+- **Dipakai untuk:** Job `voice_script` (FR-033). Alamat dan API key sama dengan LLM `openai_compat`.
+- **Permintaan:** `POST {llm_base_url}/audio/speech` `{"model": "<suara>", "input": "<kalimat>"}` → isi audio (MP3). Timeout 30 detik, 2 percobaan dengan jeda 2 detik untuk 429, 5xx, dan gagal sambung; 4xx lain langsung gagal. Balasan 200 yang bukan `audio/*` dianggap gagal. Isi balasan galat hanya masuk log.
+- **Suara yang dicoba 2026-12-13 di 9Router pemilik:** `edge-tts/id-ID-ArdiNeural`, `edge-tts/id-ID-GadisNeural`, `edge-tts/en-US-AndrewNeural`, `edge-tts/en-US-AvaNeural`, `google-tts/id`, `google-tts/en`. 3 sampai 5 detik per permintaan; 10 permintaan beruntun tidak dibatasi.
+- **Batas yang ditemukan (edge-tts):** teks 200 karakter berhasil, 250 ditolak `502 Bing TTS failed: 400`; `&` dan `<` ditolak. Tidak ada waktu per kata. `/audio/voices` membalas 502, jadi daftar suara tidak diambil otomatis.
+- **Risiko:** edge-tts memakai layanan Microsoft Edge secara tidak resmi. Bisa berhenti sewaktu-waktu dan izin pemakaian komersialnya belum jelas. Gantinya cukup lewat `tts_voices`.
+
 ### Rencana integrasi berikutnya (di luar MVP)
 | Integrasi | Fitur | Catatan |
 |---|---|---|
@@ -320,6 +327,7 @@ Keputusan yang diambil saat implementasi karena spesifikasi belum merinci; nomor
 ## Riwayat Perubahan
 | Versi | Tanggal | Perubahan |
 |---|---|---|
+| 2.18 | 2026-12-13 | INT-14 suara narasi lewat `/audio/speech` (keputusan #99, K-99) |
 | 2.17 | 2026-12-13 | INT-05: tugas `write_script`, isi balasan 429/5xx dicatat di log (keputusan #98, K-98) |
 | 2.16 | 2026-12-13 | INT-10 TikTok: draf ke Kotak masuk untuk aplikasi yang belum diaudit; hasil percobaan Sandbox (keputusan #97, K-97) |
 | 2.15 | 2026-12-12 | Beberapa akun per platform: pilihan akun Google, identitas akun Meta, kapan izin dicabut; smoke test YouTube lulus (keputusan #96, K-96) |

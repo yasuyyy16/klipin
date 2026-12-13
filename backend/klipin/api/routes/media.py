@@ -1,5 +1,6 @@
 """Media dari disk lokal (06-api.md §3 `GET /media/...`). Path selalu dari ID di DB."""
 
+import io
 import subprocess
 import urllib.parse
 from pathlib import Path
@@ -9,7 +10,7 @@ import structlog
 from fastapi import APIRouter, Query, Request
 from fastapi.responses import FileResponse, Response
 
-from klipin import assets
+from klipin import assets, script_video, scripts
 from klipin.api.deps import DbSession
 from klipin.api.errors import ApiError
 from klipin.config import get_config
@@ -225,3 +226,33 @@ def stream_live_segment(stream_id: int, name: str, db: DbSession) -> FileRespons
     if not seg_path.is_file():
         raise ApiError(404, "NOT_FOUND", "Segmen live tidak ditemukan.")
     return FileResponse(seg_path, media_type="video/mp2t", headers={"Cache-Control": "no-cache"})
+
+
+@router.get("/scripts/{script_id}/scenes/{index}/voice")
+def scene_voice(script_id: int, index: int, db: DbSession) -> Response:
+    """Suara satu adegan Naskah (WAV), disusun dari suara per kalimatnya."""
+    timing = script_video.timeline(db, scripts.get(db, script_id))
+    if timing is None or not 0 <= index < len(timing):
+        raise ApiError(404, "NOT_FOUND", "Suara adegan ini belum dibuat.")
+    out = io.BytesIO()
+    script_video.write_wav(out, script_video.scene_pcm(script_id, timing[index]))
+    return Response(out.getvalue(), media_type="audio/wav", headers={"Cache-Control": "no-cache"})
+
+
+@router.get("/scripts/{script_id}/output")
+def script_output(script_id: int, db: DbSession, download: bool = False) -> FileResponse:
+    """MP4 hasil render Naskah (Range, opsional `?download=1`)."""
+    video = script_video.output_file(scripts.get(db, script_id), "output_video_path")
+    if video is None:
+        raise ApiError(404, "NOT_FOUND", "Video naskah ini belum dirender.")
+    return FileResponse(video, media_type="video/mp4", filename=video.name if download else None,
+                        content_disposition_type="attachment" if download else "inline",
+                        headers={"Cache-Control": "no-cache"})
+
+
+@router.get("/scripts/{script_id}/srt")
+def script_srt(script_id: int, db: DbSession) -> FileResponse:
+    srt = script_video.output_file(scripts.get(db, script_id), "output_srt_path")
+    if srt is None:
+        raise ApiError(404, "NOT_FOUND", "File subtitle .srt belum tersedia.")
+    return FileResponse(srt, media_type="application/x-subrip", filename=srt.name)

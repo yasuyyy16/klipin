@@ -26,6 +26,7 @@ class JobContext:
     scope_start_ms: int | None
     scope_end_ms: int | None
     checkpoint: dict[str, Any]
+    script_id: int | None = None
     cancel_event: threading.Event = field(default_factory=threading.Event)
 
     def _update(self, sql: str, **params: Any) -> None:

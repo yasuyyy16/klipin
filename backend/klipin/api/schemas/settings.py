@@ -38,6 +38,15 @@ class LlmModels(BaseModel):
     write_script: str | None
 
 
+VoiceName = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=120)]
+
+
+class TtsVoices(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    id: VoiceName
+    en: VoiceName
+
+
 class SettingsPatchRequest(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
@@ -59,6 +68,7 @@ class SettingsPatchRequest(BaseModel):
         str, StringConstraints(strip_whitespace=True, pattern=r"^https?://\S+$", max_length=500)
     ] | None = None
     llm_models: LlmModels | None = None
+    tts_voices: TtsVoices | None = None
     kick_live_chat_enabled: bool | None = None
     queue_paused: bool | None = None
     default_subtitle_style: str | None = None

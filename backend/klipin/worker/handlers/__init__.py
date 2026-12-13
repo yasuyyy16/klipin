@@ -31,7 +31,9 @@ from klipin.worker.handlers import (  # noqa: F401
     download,
     record_live,
     render,
+    render_script,
     score_highlights,
     transcribe,
     upload,
+    voice_script,
 )

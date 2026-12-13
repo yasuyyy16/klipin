@@ -2,11 +2,14 @@
 
 from fastapi import APIRouter
 
-from klipin import scripts
+from klipin import script_video, scripts
 from klipin.api.deps import DbSession
+from klipin.api.schemas.jobs import JobResponse
 from klipin.api.schemas.scripts import (
+    SceneVisualRequest,
     ScriptCreateRequest,
     ScriptPatchRequest,
+    ScriptVideoPatchRequest,
     ScriptWriteRequest,
 )
 
@@ -52,3 +55,30 @@ def reject_script(script_id: int, db: DbSession) -> dict:
 @router.post("/scripts/{script_id}/reopen")
 def reopen_script(script_id: int, db: DbSession) -> dict:
     return scripts.set_status(db, script_id, "review")
+
+
+@router.get("/scripts/{script_id}/video")
+def script_video_state(script_id: int, db: DbSession) -> dict:
+    return script_video.serialize(db, script_id)
+
+
+@router.post("/scripts/{script_id}/voice", status_code=202)
+def voice_script(script_id: int, db: DbSession) -> JobResponse:
+    return JobResponse.model_validate(script_video.start_voice(db, script_id))
+
+
+@router.put("/scripts/{script_id}/scenes/{index}/visual")
+def scene_visual(script_id: int, index: int, body: SceneVisualRequest, db: DbSession) -> dict:
+    script_video.set_visual(db, script_id, index, body.asset_id)
+    return script_video.serialize(db, script_id)
+
+
+@router.patch("/scripts/{script_id}/video")
+def patch_script_video(script_id: int, body: ScriptVideoPatchRequest, db: DbSession) -> dict:
+    script_video.set_style(db, script_id, body.subtitle_style_id)
+    return script_video.serialize(db, script_id)
+
+
+@router.post("/scripts/{script_id}/render", status_code=202)
+def render_script(script_id: int, db: DbSession) -> JobResponse:
+    return JobResponse.model_validate(script_video.start_render(db, script_id))

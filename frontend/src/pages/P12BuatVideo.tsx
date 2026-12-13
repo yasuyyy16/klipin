@@ -1,0 +1,289 @@
+import { useEffect, useState, type ReactNode } from "react";
+import { cancelJob, JOB_TYPE_LABEL } from "@/api/jobs";
+import { useScripts } from "@/api/scripts";
+import {
+  sceneVoiceUrl, scriptOutputUrl, scriptSrtUrl, setSceneVisual, setVideoStyle, startRender, startVoice,
+  useScriptVideo, useVideoAction, type ScriptVideo, type VideoScene,
+} from "@/api/scriptVideo";
+import { useSubtitleStyles } from "@/api/styles";
+import { SourceBadge } from "@/components/app/SourceBadge";
+import { AssetThumb } from "@/components/AssetPreview";
+import { Field, inputClass } from "@/components/Field";
+import { VisualPicker } from "@/components/VisualPicker";
+import { Badge } from "@/components/ui/badge";
+import { Button } from "@/components/ui/button";
+import { Card } from "@/components/ui/card";
+import { formatClock } from "@/format";
+import { cn } from "@/lib/utils";
+import { useLocation } from "@/router";
+
+const SHORTS_MAX_MS = 180_000;
+
+function SceneRow({ scriptId, scene, index, locked, onPick, onClear }: {
+  scriptId: number; scene: VideoScene; index: number; locked: boolean; onPick: () => void; onClear: () => void;
+}) {
+  const number = index + 1;
+  return (
+    <li className="flex gap-4 border-t border-border pt-5 max-sm:flex-col">
+      <div className="flex w-24 shrink-0 flex-col gap-2 max-sm:w-full max-sm:flex-row max-sm:items-end">
+        {scene.asset ? (
+          <AssetThumb asset={scene.asset} className="aspect-[9/16] w-full max-sm:w-20" />
+        ) : (
+          <span className="flex aspect-[9/16] w-full shrink-0 items-center justify-center rounded-input border border-dashed border-input p-2 text-center text-xs text-muted-foreground max-sm:w-20">
+            Belum ada gambar
+          </span>
+        )}
+        <div className="flex flex-col gap-1.5">
+          <Button variant="outline" disabled={locked} onClick={onPick}
+            aria-label={`${scene.asset ? "Ganti" : "Pilih"} gambar adegan ${number}`}>
+            {scene.asset ? "Ganti" : "Pilih"}
+          </Button>
+          {scene.asset && (
+            <Button variant="ghost" disabled={locked} onClick={onClear} aria-label={`Lepas gambar adegan ${number}`}>
+              Lepas
+            </Button>
+          )}
+        </div>
+      </div>
+      <div className="flex min-w-0 flex-1 flex-col gap-3">
+        <div className="flex flex-wrap items-baseline justify-between gap-2">
+          <h3 className="text-sm font-semibold">Adegan {number}</h3>
+          {scene.start_ms !== null && scene.duration_ms !== null && (
+            <span className="num text-xs text-muted-foreground">
+              {formatClock(scene.start_ms)} sampai {formatClock(scene.start_ms + scene.duration_ms)}
+            </span>
+          )}
+        </div>
+        <p className="text-[13px] whitespace-pre-line">{scene.narration}</p>
+        {scene.visual && <p className="text-[13px] text-text-2"><span className="font-medium">Visual:</span> {scene.visual}</p>}
+        {scene.voice_version && (
+          <audio controls preload="none" aria-label={`Suara adegan ${number}`} className="h-9 w-full max-w-md"
+            src={sceneVoiceUrl(scriptId, index, scene.voice_version)} />
+        )}
+      </div>
+    </li>
+  );
+}
+
+function Fact({ label, children }: { label: string; children: ReactNode }) {
+  return (
+    <div className="flex items-baseline justify-between gap-3 text-[13px]">
+      <dt className="text-text-2">{label}</dt>
+      <dd className="num text-right font-medium">{children}</dd>
+    </div>
+  );
+}
+
+function ActiveJob({ job }: { job: NonNullable<ScriptVideo["active_job"]> }) {
+  const cancel = useVideoAction(() => cancelJob(job.id));
+  const label = JOB_TYPE_LABEL[job.job_type];
+  return (
+    <div className="flex flex-col gap-2">
+      <p role="status" className="text-[13px]">
+        {job.status === "queued" ? `${label} menunggu giliran di antrean.` : `${job.stage ?? label} · ${job.progress_pct}%`}
+      </p>
+      <span role="progressbar" aria-label={`Progres ${label}`} aria-valuemin={0} aria-valuemax={100} aria-valuenow={job.progress_pct}
+        className="h-1.5 overflow-hidden rounded-full bg-secondary">
+        <span className="block h-full bg-primary" style={{ width: `${job.progress_pct}%` }} />
+      </span>
+      <p className="text-xs text-muted-foreground">Halaman ini boleh ditinggal.</p>
+      <Button variant="outline" className="self-start" disabled={cancel.isPending} onClick={() => cancel.mutate()}>
+        Batalkan
+      </Button>
+    </div>
+  );
+}
+
+function Production({ v }: { v: ScriptVideo }) {
+  const styles = useSubtitleStyles();
+  const voice = useVideoAction(() => startVoice(v.id));
+  const render = useVideoAction(() => startRender(v.id));
+  const style = useVideoAction((id: number | null) => setVideoStyle(v.id, id));
+  const missing = v.scenes.flatMap((s, i) => (s.asset ? [] : [i + 1]));
+  const busy = voice.isPending || render.isPending || style.isPending;
+  const finished = v.output !== null && !v.outdated;
+
+  return (
+    <Card aria-labelledby="production-title" className="flex flex-col gap-4">
+      <h2 id="production-title" className="text-base font-semibold">Produksi</h2>
+      <dl className="flex flex-col gap-2">
+        <Fact label="Suara">{v.total_ms === null ? "Belum dibuat" : formatClock(v.total_ms)}</Fact>
+        <Fact label="Gambar">{v.scenes.length - missing.length} dari {v.scenes.length} adegan</Fact>
+      </dl>
+      <Field label="Gaya subtitle">
+        {(p) => (
+          <select {...p} className={inputClass} disabled={v.active_job !== null || busy}
+            value={v.subtitle_style_id ?? ""} onChange={(e) => style.mutate(e.target.value ? Number(e.target.value) : null)}>
+            <option value="">Bawaan Pengaturan</option>
+            {styles.data?.items.map((s) => <option key={s.id} value={s.id}>{s.name}</option>)}
+          </select>
+        )}
+      </Field>
+      {v.total_ms !== null && v.total_ms > SHORTS_MAX_MS && (
+        <p className="text-[13px] text-warning-fg">
+          Videonya lebih dari 3 menit, jadi tidak masuk YouTube Shorts. Persingkat naskahnya bila perlu.
+        </p>
+      )}
+      {v.last_error && !v.active_job && <p role="alert" className="text-[13px] text-destructive">{v.last_error}</p>}
+      {v.active_job ? (
+        <ActiveJob job={v.active_job} />
+      ) : !v.voice_ready ? (
+        <div className="flex flex-col gap-2">
+          <Button disabled={busy} onClick={() => voice.mutate()}>Buat suara</Button>
+          <p className="text-xs text-muted-foreground">
+            Dibacakan oleh <span className="break-all">{v.voice}</span>.{" "}
+            <a href="#/settings?tab=faceless" className="underline">Ganti suara</a>
+          </p>
+        </div>
+      ) : finished ? null : (
+        <div className="flex flex-col gap-2">
+          <Button disabled={busy || missing.length > 0} aria-describedby={missing.length ? "render-blocked" : undefined}
+            onClick={() => render.mutate()}>
+            {v.output ? "Render ulang" : "Render video"}
+          </Button>
+          {missing.length > 0 && (
+            <p id="render-blocked" className="text-[13px] text-warning-fg">
+              Pilih gambar untuk adegan {missing.join(", ")} dulu.
+            </p>
+          )}
+        </div>
+      )}
+    </Card>
+  );
+}
+
+function Result({ v }: { v: ScriptVideo }) {
+  if (!v.output) return null;
+  return (
+    <Card aria-labelledby="result-title" className="flex flex-col gap-4">
+      <div className="flex items-center justify-between gap-2">
+        <h2 id="result-title" className="text-base font-semibold">Hasil</h2>
+        {v.outdated ? <Badge tone="warning">Perlu render ulang</Badge> : <Badge tone="success">Siap diunggah</Badge>}
+      </div>
+      <video controls preload="metadata" aria-label={`Video ${v.title || v.topic}`}
+        src={scriptOutputUrl(v.id, v.output.rendered_at)} className="mx-auto aspect-[9/16] w-full max-w-56 rounded-input bg-black" />
+      {v.outdated && (
+        <p className="text-[13px] text-text-2">Naskah, suara, gambar, atau gaya subtitle sudah berubah sejak video ini dirender.</p>
+      )}
+      <p className="text-xs break-all text-muted-foreground">{v.output.filename}</p>
+      <div className="flex flex-wrap gap-2">
+        <Button asChild variant={v.outdated ? "outline" : "default"}>
+          <a href={scriptOutputUrl(v.id, v.output.rendered_at, true)}>Unduh MP4</a>
+        </Button>
+        <Button asChild variant="outline"><a href={scriptSrtUrl(v.id)}>Unduh .srt</a></Button>
+      </div>
+    </Card>
+  );
+}
+
+function VideoEditor({ id, aside }: { id: number; aside: ReactNode }) {
+  const { data: v, isLoading, isError, refetch } = useScriptVideo(id);
+  const [picking, setPicking] = useState<number | null>(null);
+  const visual = useVideoAction(({ index, assetId }: { index: number; assetId: number | null }) =>
+    setSceneVisual(id, index, assetId));
+
+  if (isLoading) return <p role="status" className="text-[13px] text-muted-foreground">Memuat adegan…</p>;
+  if (isError || !v) {
+    return (
+      <div role="alert" className="flex flex-wrap items-center gap-3">
+        <p className="text-[13px] text-destructive">Data video naskah ini gagal dimuat.</p>
+        <Button variant="outline" onClick={() => refetch()}>Coba lagi</Button>
+      </div>
+    );
+  }
+  const locked = v.active_job !== null || visual.isPending;
+  return (
+    <div className="grid items-start gap-6 lg:grid-cols-[minmax(0,1fr)_320px]">
+      <Card aria-labelledby="scenes-title" className="flex flex-col gap-5">
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <h2 id="scenes-title" className="text-base font-semibold">{v.title || v.topic}</h2>
+          <a href={`#/naskah?id=${v.id}`} className="text-[13px] text-text-2 underline">Lihat naskah</a>
+        </div>
+        <ol className="flex flex-col gap-5">
+          {v.scenes.map((scene, i) => (
+            <SceneRow key={i} scriptId={v.id} scene={scene} index={i} locked={locked}
+              onPick={() => setPicking(i)} onClear={() => visual.mutate({ index: i, assetId: null })} />
+          ))}
+        </ol>
+      </Card>
+      <div className="flex flex-col gap-6">
+        <Production v={v} />
+        <Result v={v} />
+        {aside}
+      </div>
+      {picking !== null && (
+        <VisualPicker
+          title={`Gambar atau video untuk adegan ${picking + 1}`}
+          hint={v.scenes[picking]?.visual}
+          currentId={v.scenes[picking]?.asset?.id ?? null}
+          onClose={() => setPicking(null)}
+          onPick={(assetId) => {
+            visual.mutate({ index: picking, assetId });
+            setPicking(null);
+          }}
+        />
+      )}
+    </div>
+  );
+}
+
+/** P-12 Buat video: suara, gambar per adegan, lalu render naskah yang sudah disetujui. */
+export default function P12BuatVideo() {
+  const { query } = useLocation();
+  const { data, isLoading, isError, refetch } = useScripts();
+  const approved = data?.items.filter((s) => s.status === "approved") ?? [];
+  const wanted = Number(query.get("id"));
+  const selected = approved.find((s) => s.id === wanted) ?? approved[0];
+  const pinId = selected && selected.id !== wanted ? selected.id : null;
+  useEffect(() => {
+    if (pinId !== null) window.location.replace(`#/video?id=${pinId}`);
+  }, [pinId]);
+
+  return (
+    <div className="flex flex-col gap-6 px-8 pt-6 pb-10 max-sm:px-4">
+      <header className="flex flex-col gap-1">
+        <div className="flex flex-wrap items-center gap-2">
+          <h1 className="text-[24px] font-semibold tracking-tight max-sm:text-xl">Buat video</h1>
+          <SourceBadge source="faceless" />
+        </div>
+        <p className="text-sm text-muted-foreground">Buat suaranya, pilih gambar tiap adegan, lalu render jadi MP4 9:16 dengan subtitle.</p>
+      </header>
+      {isLoading && <p role="status" className="text-[13px] text-muted-foreground">Memuat naskah…</p>}
+      {isError && (
+        <div role="alert" className="flex flex-wrap items-center gap-3">
+          <p className="text-[13px] text-destructive">Naskah gagal dimuat.</p>
+          <Button variant="outline" onClick={() => refetch()}>Coba lagi</Button>
+        </div>
+      )}
+      {data && !selected && (
+        <Card className="flex flex-col items-start gap-3 border-dashed text-[13px] text-text-2">
+          <p>Belum ada naskah yang disetujui. Setujui satu naskah dulu, lalu videonya dibuat di sini.</p>
+          <Button asChild variant="outline"><a href="#/naskah">Buka Cek naskah</a></Button>
+        </Card>
+      )}
+      {selected && (
+        <VideoEditor
+          key={selected.id}
+          id={selected.id}
+          aside={approved.length > 1 && (
+            <Card className="flex flex-col gap-2">
+              <h2 className="text-base font-semibold">Naskah disetujui</h2>
+              <nav aria-label="Naskah disetujui" className="-mx-2 flex flex-col gap-0.5">
+                {approved.map((s) => (
+                  <a key={s.id} href={`#/video?id=${s.id}`} aria-current={s.id === selected.id ? "true" : undefined}
+                    className={cn(
+                      "flex min-h-11 items-center justify-between gap-2 rounded-input px-2 py-1.5 text-[13px] hover:bg-secondary",
+                      s.id === selected.id && "bg-secondary font-medium",
+                    )}>
+                    <span className="line-clamp-2 min-w-0">{s.title || s.topic}</span>
+                    {s.rendered_at && <Badge tone="neutral">Sudah dirender</Badge>}
+                  </a>
+                ))}
+              </nav>
+            </Card>
+          )}
+        />
+      )}
+    </div>
+  );
+}

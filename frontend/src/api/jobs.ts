@@ -9,6 +9,7 @@ export interface Job {
   status: JobStatus;
   source_stream_id: number | null;
   clip_id: number | null;
+  script_id?: number | null;
   purpose?: string;
   preview_at_ms?: number | null;
   scope_start_ms: number | null;
@@ -22,6 +23,7 @@ export interface Job {
   finished_at: string | null;
   created_at: string;
   stream_title: string | null;
+  script_title?: string | null;
 }
 
 export interface UsageEstimate {
@@ -51,6 +53,8 @@ export const JOB_TYPE_LABEL: Record<string, string> = {
   score_highlights: "Skor highlight",
   render: "Render",
   upload: "Unggah",
+  voice_script: "Suara naskah",
+  render_script: "Render video faceless",
 };
 
 export const activeJobsKey = ["jobs", "active"] as const;

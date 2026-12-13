@@ -56,6 +56,10 @@ export function useServerEvents() {
       source.addEventListener("job.updated", (e) => {
         const job = JSON.parse((e as MessageEvent).data) as Partial<Job> & { id: number };
         applyJobUpdate(qc, job);
+        if (job.script_id) {
+          qc.invalidateQueries({ queryKey: ["script-video", job.script_id] });
+          if (job.status === "succeeded") qc.invalidateQueries({ queryKey: ["scripts"] });
+        }
         // progres Job upload tampil di dialog unggah (FR-020)
         if (job.job_type === "upload") qc.invalidateQueries({ queryKey: ["clips", "upload-dialog"] });
       });

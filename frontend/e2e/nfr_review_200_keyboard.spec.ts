@@ -178,7 +178,7 @@ test("NFR-003 (200 Klip <= 2 dtk) & NFR-009 (keyboard + WCAG AA audit)", async (
   await expect(page.getByText(/Klip ditolak/i).first()).toBeVisible();
 
   // ── NFR-009 (Audit kontras WCAG AA di halaman kunci) ──
-  for (const route of [`/#/streams/${streamId}`, `/#/streams/${streamId}/editor`, "/#/", "/#/streams", "/#/jobs", "/#/settings", "/#/settings?tab=ai", "/#/settings?tab=klip", "/#/settings?tab=subtitle", "/#/settings?tab=sistem", "/#/ide", "/#/naskah"]) {
+  for (const route of [`/#/streams/${streamId}`, `/#/streams/${streamId}/editor`, "/#/", "/#/streams", "/#/jobs", "/#/settings", "/#/settings?tab=ai", "/#/settings?tab=klip", "/#/settings?tab=subtitle", "/#/settings?tab=sistem", "/#/ide", "/#/naskah", "/#/video", "/#/settings?tab=faceless"]) {
     await page.goto(route);
     await page.waitForLoadState("networkidle");
     // ganti hash tidak memuat ulang halaman: tunggu judul halaman dan semua teks "Memuat…" hilang

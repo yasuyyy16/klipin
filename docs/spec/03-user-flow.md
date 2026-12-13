@@ -1,5 +1,5 @@
 # User Flow & State: Klipin
-> Versi 1.6 · 2026-12-13 · Status: Draf · Dokumen terkait: 01-prd.md, 02-requirements.md
+> Versi 1.7 · 2026-12-13 · Status: Draf · Dokumen terkait: 01-prd.md, 02-requirements.md
 
 ## 1. Peta Alur per Peran
 | Peran | Alur yang dijalankan |
@@ -312,7 +312,9 @@ stateDiagram-v2
   approved --> review: Buka lagi
   rejected --> review: Buka lagi / Tulis ulang
 ```
-Penulisan yang gagal tidak mengubah status. Naskah di status mana pun bisa dihapus, kecuali sedang ditulis (K-98).
+Penulisan yang gagal tidak mengubah status. Naskah di status mana pun bisa dihapus, kecuali sedang ditulis (K-98) atau Job suara/rendernya masih aktif (K-99).
+
+Video faceless tidak menambah status Naskah. Urutannya di P-12: Buat suara (Job `voice_script`) → pilih gambar tiap adegan → Render video (Job `render_script`) → unduh. Buka lagi ditolak selama Job-nya aktif; setelah Naskah diubah dan disetujui lagi, video lama ditandai perlu render ulang.
 
 ## Keputusan implementasi (disetujui pemilik 2026-11-21)
 Keputusan yang diambil saat implementasi karena spesifikasi belum merinci; nomor K-xx sama dengan riwayat di `docs/CATATAN-SESI.md`.
@@ -329,6 +331,7 @@ Keputusan yang diambil saat implementasi karena spesifikasi belum merinci; nomor
 ## Riwayat Perubahan
 | Versi | Tanggal | Perubahan |
 |---|---|---|
+| 1.7 | 2026-12-13 | Urutan produksi video faceless di bagian 4.5 (keputusan #99, K-99) |
 | 1.6 | 2026-12-13 | Tambah state Naskah di bagian 4.5 (keputusan #98, K-98) |
 | 1.5 | 2026-12-12 | UF-05: beberapa akun per platform, Tambah akun dan Jadikan bawaan (keputusan #96, K-96) |
 | 1.4 | 2026-11-27 | BR-004 dilonggarkan: hasil Klip 15 detik–3 menit, bahan ≤ 10 menit (keputusan #71) |

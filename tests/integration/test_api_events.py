@@ -51,7 +51,7 @@ def test_tracker_emits_only_changes_after_connect(db):
         (event, data), = tracker.poll(conn, now)
     assert event == "job.updated"
     assert data == {"id": 2, "job_type": "download", "status": "queued", "progress_pct": 0,
-                    "stage": None, "source_stream_id": 1, "clip_id": None,
+                    "stage": None, "source_stream_id": 1, "clip_id": None, "script_id": None,
                     "awaiting_confirmation": False, "error_message": None,
                     "started_at": None, "finished_at": None}
 

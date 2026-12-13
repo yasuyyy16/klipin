@@ -331,8 +331,27 @@ class Script(Base):
     scenes: Mapped[Any] = mapped_column(JsonText, nullable=False, server_default=text("'[]'"))
     writing_since: Mapped[str | None] = mapped_column(Text)
     last_error: Mapped[str | None] = mapped_column(Text)
+    # Hasil produksi video (keputusan #99); `render_key` = hash masukan render terakhir
+    subtitle_style_id: Mapped[int | None] = fk("subtitle_styles.id", "SET NULL")
+    output_video_path: Mapped[str | None] = mapped_column(Text)
+    output_srt_path: Mapped[str | None] = mapped_column(Text)
+    output_duration_ms: Mapped[int | None] = mapped_column(Integer)
+    rendered_at: Mapped[str | None] = mapped_column(Text)
+    render_key: Mapped[str | None] = mapped_column(Text)
     created_at: Mapped[str] = created()
     updated_at: Mapped[str] = updated()
+
+
+class ScriptVoice(Base):
+    """Cache suara per kalimat Naskah; file-nya `scripts/{script_id}/voice/{id}.wav`."""
+
+    __tablename__ = "script_voices"
+    __table_args__ = (UniqueConstraint("script_id", "voice_key"),)
+    id: Mapped[int] = pk()
+    script_id: Mapped[int] = fk("scripts.id", "CASCADE", nullable=False)
+    voice_key: Mapped[str] = mapped_column(Text, nullable=False)
+    duration_ms: Mapped[int] = mapped_column(Integer, nullable=False)
+    created_at: Mapped[str] = created()
 
 
 class UploadAccount(Base):
@@ -397,6 +416,9 @@ class Job(Base):
         Index("ix_jobs_clip", "clip_id"),
         Index("ix_jobs_upload", "upload_id"),
         Index("ix_jobs_retry", "retry_of_job_id"),
+        Index("ix_jobs_script", "script_id"),
+        Index("ux_jobs_script_active", "script_id", unique=True, sqlite_where=text(
+            "script_id IS NOT NULL AND status IN ('queued','running')")),
     )
     id: Mapped[int] = pk()
     job_type: Mapped[str] = mapped_column(Text, nullable=False)
@@ -404,6 +426,7 @@ class Job(Base):
     source_stream_id: Mapped[int | None] = fk("source_streams.id", "CASCADE")
     clip_id: Mapped[int | None] = fk("clips.id", "CASCADE")
     upload_id: Mapped[int | None] = fk("uploads.id", "CASCADE")
+    script_id: Mapped[int | None] = fk("scripts.id", "CASCADE")
     purpose: Mapped[str] = mapped_column(Text, nullable=False, server_default=text("'final'"))
     preview_at_ms: Mapped[int | None] = mapped_column(Integer)
     scope_start_ms: Mapped[int | None] = mapped_column(Integer)
