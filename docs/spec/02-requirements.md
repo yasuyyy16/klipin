@@ -1,5 +1,5 @@
 # Spesifikasi Kebutuhan: Klipin
-> Versi 1.25 · 2026-12-22 · Status: Draf · Dokumen terkait: 01-prd.md, 07-integrasi.md
+> Versi 1.26 · 2026-12-22 · Status: Draf · Dokumen terkait: 01-prd.md, 07-integrasi.md
 
 ## 1. Kebutuhan Fungsional
 Semua FR dijalankan oleh peran **Pengguna** (satu-satunya peran). Istilah mengikuti Kamus Istilah di 01-prd.md.
@@ -121,6 +121,7 @@ Semua FR dijalankan oleh peran **Pengguna** (satu-satunya peran). Istilah mengik
   - [ ] Given Stream Sumber 3 jam selesai diproses, when Job `score_highlights` selesai, then terbentuk 1–20 Kandidat Klip, masing-masing berdurasi 15–90 detik, tidak saling tumpang tindih > 5 detik, diurutkan dari Skor Highlight tertinggi.
   - [ ] Given Kandidat Klip ditampilkan, when Pengguna membuka rinciannya, then terlihat nilai tiap Sinyal (atau "tidak tersedia"), kategori, dan alasan.
   - [ ] Given Pengguna menekan "Hitung ulang skor" setelah mengubah bobot, when selesai, then Kandidat Klip `origin = auto` yang masih `candidate` dan belum diedit diganti; Kandidat yang sudah diedit (K-105), Klip `approved`/`rendered`, dan Klip dari Penanda Live tidak berubah.
+  - [ ] Given sebagian atau semua jendela terpilih gagal dinilai LLM, when Pengguna membuka "Pilih klip", then terlihat jumlah bagian yang gagal, sebabnya, dan tombol untuk menilai ulang; pemberitahuan hilang setelah semua jendela berhasil dinilai (K-107).
 
 ### FR-013 Analisis live bertahap
 - **Fitur/Story:** F-07
@@ -475,6 +476,7 @@ Keputusan yang diambil saat implementasi karena spesifikasi belum merinci; nomor
 - **K-103** (disetujui pemilik 2026-12-22) Hasil uji stream baru. (1) Saran rentang LLM dijepit ke jendela ± 15 detik, yaitu transkrip yang dibacanya, bukan ke jendela 60 detik, karena kalimat kunci di luar jendela dulu terpotong; BR-004 tetap berlaku. (2) Id Stream Sumber baru tidak memakai nomor yang folder kerjanya (`{KLIPIN_HOME}/streams/{id}`) masih ada: SQLite memakai ulang id stream yang dihapus, dan yt-dlp melewati `source.mp4` yang sudah ada, jadi stream baru bisa memungut video stream lama. (3) Percobaan ulang unduhan dan pesan koneksi putus: `07-integrasi.md` INT-01, `08-ui-ux.md` §7. _(kode: `highlight/candidates.py` (`correct_range`), `streams.py` (`_next_id`), `media/ytdlp.py`)_
 - **K-104** (disetujui pemilik 2026-12-22) Mode transkripsi kandidat dulu menilai jendela sebanyak 3x batas BR-006 (`JUDGED_PER_CANDIDATE`), non-overlap dan diurutkan dari skor pra-seleksi. Sebelumnya jumlahnya sama dengan batas BR-006, jadi tiap jendela yang ditolak LLM (K-83) langsung mengurangi Kandidat Klip. Jumlah Kandidat Klip tetap dibatasi BR-006. Audio yang ditranskripsi ikut naik sekitar 3x: stream 2 jam mengirim sekitar 40 menit, melewati ambang `confirm_usage_over_min` bawaan (30 menit), sehingga Job `transcribe` menunggu konfirmasi FR-022. "Hitung ulang skor" memakai pilihan jendela tersimpan, jadi stream yang diproses sebelum keputusan ini tidak mendapat jendela tambahan. Mode `full` dan analisis live bertahap tidak berubah. Data uji: `docs/CATATAN-SESI.md`. _(kode: `worker/handlers/score_highlights.py` (`select_candidate_ranges`))_
 - **K-105** (disetujui pemilik 2026-12-22) Penilaian ulang ("Hitung ulang skor", coba ulang, dan blok analisis live) tidak menghapus Kandidat `auto` yang sudah diedit. Tandanya `clips.updated_at` berbeda dari `created_at`, karena semua jalur edit memperbaruinya; Region Cam otomatis (K-102) tidak. Kandidat yang pernah disetujui atau ditolak lalu dikembalikan ikut terlindungi. Rentangnya dihindari Kandidat baru (BR-005) dan, sama seperti Klip yang sudah direview, tidak dihitung dalam batas BR-006. `apply_to_stream_clips` untuk Region Cam tidak menandai Klip lain yang belum diedit. _(kode: `worker/handlers/score_highlights.py` (`REPLACEABLE`), `layouts.set_clip_regions`)_
+- **K-107** (disetujui pemilik 2026-12-22) Penilaian LLM yang gagal tampil di "Pilih klip". Job `score_highlights` tetap `succeeded` dan skor memakai Sinyal yang ada (BR-002), tetapi sebab yang paling sering disimpan di `checkpoint.llm_error` dalam Bahasa Indonesia; isi balasan penyedia hanya masuk log. `GET /streams/{id}` menghitung `llm_failures` dari jendela terpilih yang belum berhasil dinilai, hanya saat stream `ready`, dengan sebab dari Job skor penuh terakhir yang `succeeded` (blok analisis live tidak dihitung). "Nilai ulang dengan AI" memakai penilaian ulang yang sama dengan "Hitung ulang skor", jadi K-105 berlaku. Menggantikan pesan yang menebak dari Klip tanpa kategori. _(kode: `score_highlights._judge`, `streams._llm_failures`, `providers/llm/base.py` (`failure_message`), `PilihKlipView.tsx`)_
 
 ## Asumsi & Pertanyaan Terbuka
 - [ASUMSI] Bobot skor default (30/20/50), ambang skor 40, dan rumus jumlah kandidat (BR-006) adalah titik awal; dikalibrasi setelah uji dengan 3–5 stream nyata.
@@ -489,6 +491,7 @@ Keputusan yang diambil saat implementasi karena spesifikasi belum merinci; nomor
 ## Riwayat Perubahan
 | Versi | Tanggal | Perubahan |
 |---|---|---|
+| 1.26 | 2026-12-22 | FR-012: penilaian LLM yang gagal tampil di "Pilih klip" (keputusan #107, K-107) |
 | 1.25 | 2026-12-22 | FR-012: "Hitung ulang skor" mempertahankan Kandidat yang sudah diedit (keputusan #105, K-105) |
 | 1.24 | 2026-12-22 | Rentang saran LLM sampai ± 15 detik di luar jendela, id stream tidak memungut folder lama (keputusan #103, K-103); BR-003: mode kandidat dulu menilai 3x batas BR-006 (keputusan #104, K-104) |
 | 1.23 | 2026-12-13 | Mutu Klip: Region Cam per Klip, ujung Kandidat mengikuti ucapan, volume disamakan (keputusan #102, K-102) |

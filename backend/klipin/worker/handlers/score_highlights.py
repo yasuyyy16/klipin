@@ -15,6 +15,7 @@ diganti, dan hanya selama stream masih `recording`.
 """
 
 import json
+from collections import Counter
 from collections.abc import Callable, Sequence
 from pathlib import Path
 
@@ -27,7 +28,7 @@ from klipin.db.models import utcnow
 from klipin.highlight import audio_signal, candidates, chat_signal, preselect
 from klipin.highlight.scoring import Weights, combine
 from klipin.providers.llm import HighlightJudge, JudgeUnavailable, get_judge, judge_all
-from klipin.providers.llm.base import JudgeResult, WindowInput
+from klipin.providers.llm.base import JudgeResult, WindowInput, failure_message
 from klipin.worker.context import JobContext
 from klipin.worker.handlers import register
 from klipin.worker.handlers.download import stream_dir
@@ -129,6 +130,12 @@ def _store_llm(engine: Engine, stream_id: int, w: WindowInput, r: JudgeResult) -
              "k": w.start_ms})
 
 
+def _judge_unavailable(ctx: JobContext, e: JudgeUnavailable) -> None:
+    ctx.log(f"{e} {e.detail}".strip())
+    reason = str(e).removesuffix(" Skor memakai Sinyal Audio dan Chat saja.")
+    ctx.save_checkpoint({**ctx.checkpoint, "llm_error": reason})
+
+
 def _judge(ctx: JobContext, windows: list[preselect.Window],
            factory: Callable[[Engine], HighlightJudge]) -> None:
     with ctx.engine.connect() as conn:
@@ -146,20 +153,27 @@ def _judge(ctx: JobContext, windows: list[preselect.Window],
     try:
         judge = factory(ctx.engine)
     except JudgeUnavailable as e:
-        ctx.log(f"{e} {e.detail}".strip())
+        _judge_unavailable(ctx, e)
         return
     finished = 0
+    failures: Counter[str] = Counter()
 
     def on_result(w: WindowInput, r: JudgeResult) -> None:
         nonlocal finished
         _store_llm(ctx.engine, ctx.source_stream_id, w, r)
+        if r.status != "done":
+            failures[failure_message(r.detail)] += 1
         finished += 1
         ctx.progress(20 + finished * 70 // len(todo), f"Menilai jendela {finished}/{len(todo)}")
 
     try:
         judge_all(judge, todo, should_cancel=ctx.cancel_event.is_set, on_result=on_result)
     except JudgeUnavailable as e:
-        ctx.log(f"{e} {e.detail}".strip())
+        _judge_unavailable(ctx, e)
+        return
+    if failures:
+        ctx.log(f"LLM gagal menilai {failures.total()} dari {len(todo)} jendela")
+        ctx.save_checkpoint({**ctx.checkpoint, "llm_error": failures.most_common(1)[0][0]})
 
 
 def _replace_clips(ctx: JobContext, chosen: list[candidates.Candidate], preset: int,

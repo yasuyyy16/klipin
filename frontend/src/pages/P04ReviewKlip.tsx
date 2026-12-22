@@ -223,8 +223,6 @@ export default function P04ReviewKlip({ params, mode = "editor" }: {
     }
     return counts;
   }, [clipsQuery.data?.items]);
-  const noCategories =
-    (clipsQuery.data?.items.length ?? 0) > 0 && Object.keys(categoryCounts).length === 0;
 
   const effectiveSelectedId = useMemo(() => {
     if (selectedClipId !== null && filteredClips.some((c) => c.id === selectedClipId)) {
@@ -1354,7 +1352,6 @@ export default function P04ReviewKlip({ params, mode = "editor" }: {
         categoryFilter={categoryFilter}
         onCategoryFilter={setCategoryFilter}
         categoryCounts={categoryCounts}
-        noCategories={noCategories}
         selectedId={effectiveSelectedId}
         onSelect={(c) => selectClip(c)}
         setCardRef={(id, el) => {

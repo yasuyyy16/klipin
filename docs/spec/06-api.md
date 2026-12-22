@@ -1,5 +1,5 @@
 # Spesifikasi API: Klipin
-> Versi 1.24 · 2026-12-13 · Status: Draf · Dokumen terkait: 02-requirements.md, 03-user-flow.md, 04-arsitektur.md, 05-database.md, 07-integrasi.md
+> Versi 1.25 · 2026-12-22 · Status: Draf · Dokumen terkait: 02-requirements.md, 03-user-flow.md, 04-arsitektur.md, 05-database.md, 07-integrasi.md
 
 API ini hanya dipakai oleh Web UI Klipin sendiri (React SPA) di komputer yang sama. API tidak dirancang untuk publik.
 
@@ -202,16 +202,18 @@ Callback OAuth berada di root (`http://localhost:8765/oauth/callback/{platform}`
   "suggested_layout_preset": { "id": 1, "code": "gaming" },
   "storage": { "source_bytes": 6442450944, "rendered_bytes": 183500800, "source_deleted": false },
   "clip_counts": { "candidate": 11, "approved": 2, "rejected": 3, "rendered": 1 },
-  "active_jobs": [{ "id": 101, "job_type": "render", "status": "running", "progress_pct": 40 }]
+  "active_jobs": [{ "id": 101, "job_type": "render", "status": "running", "progress_pct": 40 }],
+  "llm_failures": { "failed": 30, "total": 30, "reason": "Penyedia LLM tidak menjawab. Pastikan proxy atau internet aktif, lalu coba lagi." }
 }
 ```
+- `llm_failures`: jendela terpilih yang belum berhasil dinilai LLM (K-107). `null` bila semua berhasil atau status bukan `ready`; `reason` bisa `null`.
 
 ### `POST /api/v1/streams/{id}/stop`
 - **FR:** FR-003 · **Idempoten:** ya (stream yang sudah tidak `recording` → 200 tanpa aksi)
 - **Response 202:** `{ "stream": { "id": 17, "status": "recording" }, "message": "Rekaman dihentikan, segmen sedang digabung." }`. Status berubah ke `processing` via SSE.
 
 ### `POST /api/v1/streams/{id}/rescore`
-- **FR:** FR-012 · Hanya jika status `ready`. Membuat Job `score_highlights` yang memakai cache `highlight_windows` (tanpa panggilan LLM baru kecuali jendela baru lolos pra-seleksi).
+- **FR:** FR-012 · Hanya jika status `ready`. Membuat Job `score_highlights` yang memakai cache `highlight_windows` (tanpa panggilan LLM baru kecuali untuk jendela yang baru lolos pra-seleksi atau belum berhasil dinilai).
 - **Response 202:** `{ "job": { "id": 140, "job_type": "score_highlights", "status": "queued" } }`
 - **Error:** 409 `INVALID_STATE` (status bukan `ready`).
 
@@ -639,6 +641,7 @@ Keputusan yang diambil saat implementasi karena spesifikasi belum merinci; nomor
 ## Riwayat Perubahan
 | Versi | Tanggal | Perubahan |
 |---|---|---|
+| 1.25 | 2026-12-22 | `GET /streams/{id}` menambah `llm_failures` (keputusan #107, K-107) |
 | 1.24 | 2026-12-13 | Endpoint Alur otomatis dan Unggahan milik Naskah (keputusan #101, K-101) |
 | 1.23 | 2026-12-13 | Endpoint animasi adegan, palet, dan `llm_models.animate_scene` (keputusan #100, K-100) |
 | 1.22 | 2026-12-13 | Endpoint video faceless dan `tts_voices` (keputusan #99, K-99) |

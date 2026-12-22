@@ -73,7 +73,6 @@ export interface PilihKlipViewProps {
   categoryFilter: "" | ClipCategory;
   onCategoryFilter: (v: "" | ClipCategory) => void;
   categoryCounts: Partial<Record<ClipCategory, number>>;
-  noCategories: boolean;
   selectedId: number | null;
   onSelect: (c: ClipSummary) => void;
   setCardRef: (id: number, el: HTMLButtonElement | null) => void;
@@ -521,6 +520,7 @@ function DecisionCard(p: PilihKlipViewProps & { index: number }) {
 export function PilihKlipView(p: PilihKlipViewProps) {
   const { stream, clips } = p;
   const counts = stream.clip_counts;
+  const llm = stream.llm_failures;
   const approved = (counts.approved ?? 0) + (counts.rendering ?? 0) + (counts.rendered ?? 0) + (counts.render_failed ?? 0);
   const rejected = counts.rejected ?? 0;
   const left = counts.candidate ?? 0;
@@ -588,6 +588,27 @@ export function PilihKlipView(p: PilihKlipViewProps) {
         <Notice tone="warning"><p>Video sumber dihapus; hanya klip yang sudah dirender yang tersedia.</p></Notice>
       )}
       {p.notices.regionsMessage && <Notice tone="warning"><p>{p.notices.regionsMessage}</p></Notice>}
+      {llm && (
+        <Notice tone="warning">
+          <div className="min-w-0 flex-[1_1_320px] space-y-0.5">
+            <p className="font-medium">
+              AI gagal menilai <span className="num">{llm.failed}</span> dari <span className="num">{llm.total}</span> bagian stream ini
+            </p>
+            {llm.reason && <p>{llm.reason}</p>}
+            <p>
+              {llm.failed === llm.total
+                ? `Klip di bawah dipilih dari suara${stream.has_chat ? " dan chat" : ""} saja, jadi bisa kurang pas.`
+                : "Momen bagus di bagian itu mungkin belum masuk daftar."}
+            </p>
+          </div>
+          <div className="flex items-center gap-3">
+            <Button variant="outline" disabled={p.rescoring} onClick={p.onRescore}>
+              {p.rescoring ? "Menjadwalkan…" : "Nilai ulang dengan AI"}
+            </Button>
+            <a href="#/settings?tab=ai" className="underline">Pengaturan AI</a>
+          </div>
+        </Notice>
+      )}
       {(p.notices.failedJob || (stream.status === "failed" && stream.error_message)) && (
         <Notice tone="danger">
           <div className="space-y-0.5">
@@ -655,12 +676,6 @@ export function PilihKlipView(p: PilihKlipViewProps) {
             >
               + Klip manual dari timeline
             </a>
-            {p.noCategories && (
-              <p className="text-xs text-warning">
-                Klip di sini belum punya kategori (biasanya penilaian LLM gagal). Cek{" "}
-                <a href="#/settings" className="underline">Pengaturan</a>, lalu Hitung ulang skor.
-              </p>
-            )}
           </div>
 
           {bulk.size > 0 && (

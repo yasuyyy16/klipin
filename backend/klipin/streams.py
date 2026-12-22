@@ -10,7 +10,7 @@ from pathlib import Path
 from typing import Any
 
 import structlog
-from sqlalchemy import func, select
+from sqlalchemy import func, select, text
 from sqlalchemy.orm import Session
 
 from klipin import fs, storage, usage
@@ -387,6 +387,21 @@ def summaries(session: Session, streams: list[SourceStream]) -> list[dict[str, A
     } for s in streams]
 
 
+def _llm_failures(session: Session, stream: SourceStream) -> dict[str, Any] | None:
+    """Jendela terpilih yang belum berhasil dinilai LLM, beserta sebab dari Job skor terakhir."""
+    if stream.status != "ready":
+        return None
+    total, done = session.execute(text(
+        "SELECT count(*), coalesce(sum(llm_status = 'done'), 0) FROM highlight_windows "
+        "WHERE source_stream_id = :s AND preselected = 1"), {"s": stream.id}).one()
+    if total == done:
+        return None
+    checkpoint = session.scalar(select(Job.checkpoint).where(
+        Job.source_stream_id == stream.id, Job.job_type == "score_highlights",
+        Job.scope_start_ms.is_(None), Job.status == "succeeded").order_by(Job.id.desc()).limit(1))
+    return {"failed": total - done, "total": total, "reason": (checkpoint or {}).get("llm_error")}
+
+
 def detail(session: Session, stream: SourceStream) -> dict[str, Any]:
     data = summaries(session, [stream])[0]
     preset = (session.get(LayoutPreset, stream.suggested_layout_preset_id)
@@ -405,6 +420,7 @@ def detail(session: Session, stream: SourceStream) -> dict[str, Any]:
                          "progress_pct": j.progress_pct, "stage": j.stage,
                          "awaiting_confirmation": bool(j.awaiting_confirmation)}
                         for j in active],
+        "llm_failures": _llm_failures(session, stream),
     }
 
 

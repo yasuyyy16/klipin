@@ -9,6 +9,7 @@ from sqlalchemy import text
 
 from klipin import secrets
 from klipin.providers.llm import FakeJudge, JudgeUnavailable
+from klipin.providers.llm.base import JudgeResult
 from klipin.worker.handlers import score_highlights as sh
 from klipin.worker.handlers.download import import_chat
 from klipin.worker.loop import claim, run_job
@@ -286,6 +287,67 @@ def test_rescore_keeps_edited_candidates(api, db, fake, method, path, body):
     assert len(after) > 1 and all(c.title != "lama" for c in after if c.id != edited)
     ranges = sorted((c.start_ms, c.end_ms) for c in after)
     assert all(b[0] >= a[1] - 5_000 for a, b in itertools.pairwise(ranges))
+
+
+class BrokenJudge(FakeJudge):
+    """Penyedia membalas galat untuk jendela di `broken` (None = semua)."""
+
+    def __init__(self, detail="HTTP 503", broken=None):
+        super().__init__()
+        self.detail, self.broken = detail, broken
+
+    def judge(self, window, *, should_cancel=None):
+        if self.broken is None or window.key in self.broken:
+            return JudgeResult("failed", detail=self.detail, attempts=1)
+        return super().judge(window)
+
+
+def llm_failures(api, db):
+    with db.begin() as conn:
+        conn.execute(text("UPDATE source_streams SET status = 'ready'"))
+    r = api.get("/api/v1/streams/1")
+    assert r.status_code == 200, r.text
+    return r.json()["llm_failures"]
+
+
+def test_llm_failure_is_reported_until_rescored(api, db, monkeypatch):
+    """#107: Job tetap sukses, tetapi Pengguna tahu semua penilaian LLM gagal dan sebabnya."""
+    monkeypatch.setattr(sh, "get_judge", lambda engine: BrokenJudge())
+    assert run_score(db)[0] == "succeeded"
+    total = q(db, "SELECT count(*) FROM highlight_windows WHERE preselected = 1")[0][0]
+    failures = llm_failures(api, db)
+    assert (failures["failed"], failures["total"]) == (total, total)
+    assert "HTTP 503" in failures["reason"] and "proxy" in failures["reason"]
+
+    monkeypatch.setattr(sh, "get_judge", lambda engine: FakeJudge())
+    assert api.post("/api/v1/streams/1/rescore").status_code == 202
+    run_job(claim(db, heavy=True))
+    assert llm_failures(api, db) is None
+
+
+def test_partial_llm_failure_counts_only_failed_windows(api, db, monkeypatch):
+    monkeypatch.setattr(sh, "get_judge", lambda engine: BrokenJudge("ReadTimeout", {570_000}))
+    run_score(db)
+    failures = llm_failures(api, db)
+    assert failures["failed"] == 1 < failures["total"]
+    assert "tidak menjawab" in failures["reason"]
+
+
+def test_missing_llm_key_is_reported_with_its_fix(api, db, monkeypatch):
+    def unavailable(engine):
+        raise JudgeUnavailable("API key LLM belum diisi. Skor memakai Sinyal Audio dan Chat saja.")
+
+    monkeypatch.setattr(sh, "get_judge", unavailable)
+    run_score(db)
+    failures = llm_failures(api, db)
+    assert failures["failed"] == failures["total"] > 0
+    assert failures["reason"] == "API key LLM belum diisi."
+
+
+def test_no_llm_warning_while_processing_or_healthy(api, db, fake):
+    assert api.get("/api/v1/streams/1").json()["llm_failures"] is None  # belum dinilai
+    run_score(db)
+    assert llm_failures(api, db) is None
 
 
 def test_rescore_requires_ready(api, db):

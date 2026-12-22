@@ -1,5 +1,5 @@
 # UI/UX & Daftar Halaman: Klipin
-> Versi 1.20 · 2026-12-22 · Status: Draf · Dokumen terkait: 01-prd.md, 02-requirements.md, 03-user-flow.md, 06-api.md, 07-integrasi.md
+> Versi 1.21 · 2026-12-22 · Status: Draf · Dokumen terkait: 01-prd.md, 02-requirements.md, 03-user-flow.md, 06-api.md, 07-integrasi.md
 
 ## 1. Prinsip Desain
 1. **Review cepat adalah inti.** Pengguna menilai puluhan Kandidat Klip per stream. Setujui/Tolak/putar harus bisa dikerjakan dengan keyboard tanpa membuka halaman lain (target: ≤ 10 detik keputusan per klip).
@@ -118,6 +118,7 @@ Kartu impor memuat isi P-01 Beranda lama (inspect dengan debounce, kartu hasil, 
   - Kosong (selesai, 0 kandidat): "Tidak ada momen menonjol. Coba turunkan ambang skor di Pengaturan atau buat klip manual dari timeline."
   - Memuat: skeleton.
   - Error: kartu Job gagal + "Coba lagi" + tautan ke P-06.
+  - Penilaian LLM gagal (K-107): pemberitahuan kuning berisi jumlah bagian yang gagal, sebab, akibatnya, tombol "Nilai ulang dengan AI", dan tautan "Pengaturan AI". Hilang setelah semua bagian berhasil dinilai.
   - Sukses: daftar terisi, Klip teratas otomatis terpilih.
 - **Aksi & validasi:** Setujui Klip dengan durasi di luar BR-004 → tombol nonaktif + tooltip "Trim dulu (durasi 1:42)". Render Klip `candidate` → tidak tersedia (tombol tersembunyi). Video sumber dihapus → banner "Video sumber dihapus; hanya Klip yang sudah dirender yang tersedia."
 
@@ -290,6 +291,7 @@ Warna platform hanya dipakai pada ikon platform (logo resmi tidak diubah). Font 
 | API key kosong | "API key transkripsi belum diisi atau tidak valid. Buka Pengaturan." |
 | 0 Kandidat Klip | "Tidak ada momen menonjol. Coba turunkan ambang skor atau buat klip manual dari timeline." |
 | Skor parsial | "Skor parsial: sinyal chat/AI tidak tersedia untuk bagian ini." |
+| Penilaian LLM gagal | "AI gagal menilai {n} dari {total} bagian stream ini" + sebab. Semua gagal: "Klip di bawah dipilih dari suara dan chat saja, jadi bisa kurang pas." (tanpa "dan chat" bila tidak ada chat). Sebagian: "Momen bagus di bagian itu mungkin belum masuk daftar." |
 | Wajah tidak terdeteksi | "Wajah tidak terdeteksi. Tandai area kamera manual jika ada." |
 | Durasi tidak valid | "Durasi klip harus 15 detik–3 menit, dengan bahan video sumber maksimal 10 menit." |
 | Render sebelum setuju | "Setujui klip dulu sebelum render." |
@@ -342,6 +344,7 @@ Keputusan yang diambil saat implementasi karena spesifikasi belum merinci; nomor
 ## Riwayat Perubahan
 | Versi | Tanggal | Perubahan |
 |---|---|---|
+| 1.21 | 2026-12-22 | P-04 dan §7: pemberitahuan penilaian LLM gagal (keputusan #107, K-107) |
 | 1.20 | 2026-12-22 | §7: pesan koneksi internet terputus saat membaca atau mengunduh (keputusan #103) |
 | 1.19 | 2026-12-13 | P-13 Alur otomatis (keputusan #101, K-101) |
 | 1.18 | 2026-12-13 | Animasi adegan di P-12 dan model `animate_scene` di P-07 (keputusan #100, K-100) |

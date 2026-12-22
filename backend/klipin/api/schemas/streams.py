@@ -74,6 +74,12 @@ class ActiveJob(BaseModel):
     awaiting_confirmation: bool
 
 
+class LlmFailures(BaseModel):
+    failed: int
+    total: int
+    reason: str | None
+
+
 class StreamDetailResponse(StreamResponse):
     source_url: str | None
     detected_language: str | None
@@ -81,6 +87,7 @@ class StreamDetailResponse(StreamResponse):
     audio_only: bool = False
     suggested_layout_preset: PresetRef | None
     active_jobs: list[ActiveJob]
+    llm_failures: LlmFailures | None
 
 
 class StreamListResponse(BaseModel):

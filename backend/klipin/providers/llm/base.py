@@ -6,6 +6,7 @@ Penilai menerima satu jendela (transkrip ±90 detik + angka Sinyal) dan mengemba
 sekali (key/model/izin) → skor memakai Audio + Chat saja ("skor parsial", INT-05 Fallback).
 """
 
+import re
 from abc import ABC, abstractmethod
 from collections.abc import Callable
 from dataclasses import dataclass, field
@@ -73,6 +74,24 @@ class JudgeUnavailable(Exception):
     def __init__(self, message: str, detail: str = "") -> None:
         super().__init__(message)
         self.detail = detail
+
+
+def failure_message(detail: str) -> str:
+    """Pesan untuk Pengguna dari `detail` adapter; isi balasan penyedia hanya masuk log."""
+    if m := re.match(r"HTTP (\d{3})", detail):
+        code = int(m[1])
+        if code == 429:
+            return ("Penyedia LLM membatasi jumlah permintaan (HTTP 429). "
+                    "Tunggu sebentar, lalu coba lagi.")
+        if code >= 500:
+            return (f"Penyedia LLM sedang tidak bisa melayani (HTTP {code}). Kalau memakai proxy "
+                    "seperti 9Router, cek rute modelnya di dashboard proxy, atau pilih model lain "
+                    "di Pengaturan.")
+        return (f"Penyedia LLM menolak permintaan (HTTP {code}). Cek API key, alamat endpoint, "
+                "dan nama model di Pengaturan.")
+    if re.fullmatch(r"\w+(Error|Timeout)", detail):
+        return "Penyedia LLM tidak menjawab. Pastikan proxy atau internet aktif, lalu coba lagi."
+    return "Balasan AI tidak bisa dipakai. Coba lagi, atau ganti model di Pengaturan."
 
 
 class HighlightJudge(ABC):

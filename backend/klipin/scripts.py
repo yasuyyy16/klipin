@@ -4,7 +4,6 @@ Status: `idea` → `review` (setelah ditulis) → `approved`/`rejected` → `rev
 Naskah `approved` dilanjutkan jadi video di `script_video.py` (keputusan #99).
 """
 
-import re
 import shutil
 from dataclasses import asdict
 from datetime import UTC, datetime, timedelta
@@ -27,6 +26,7 @@ from klipin.providers.llm import (
     ScriptWriterUnavailable,
     get_script_writer,
 )
+from klipin.providers.llm.base import failure_message
 
 log = structlog.get_logger(__name__)
 
@@ -143,24 +143,6 @@ def set_status(session: Session, script_id: int, status: str) -> dict[str, Any]:
     return serialize(script)
 
 
-def _failure_message(detail: str) -> str:
-    """Pesan untuk Pengguna dari `detail` adapter; isi balasan penyedia hanya masuk log."""
-    if m := re.match(r"HTTP (\d{3})", detail):
-        code = int(m[1])
-        if code == 429:
-            return ("Penyedia LLM membatasi jumlah permintaan (HTTP 429). "
-                    "Tunggu sebentar, lalu coba lagi.")
-        if code >= 500:
-            return (f"Penyedia LLM sedang tidak bisa melayani (HTTP {code}). Kalau memakai proxy "
-                    "seperti 9Router, cek rute modelnya di dashboard proxy, atau pilih model lain "
-                    "di Pengaturan.")
-        return (f"Penyedia LLM menolak permintaan (HTTP {code}). Cek API key, alamat endpoint, "
-                "dan nama model di Pengaturan.")
-    if re.fullmatch(r"\w+(Error|Timeout)", detail):
-        return "Penyedia LLM tidak menjawab. Pastikan proxy atau internet aktif, lalu coba lagi."
-    return "Balasan AI tidak bisa dipakai sebagai naskah. Coba lagi, atau ganti model di Pengaturan."
-
-
 def write(session: Session, script_id: int, note: str = "") -> dict[str, Any]:
     """Tulis naskah dari ide, atau tulis ulang. Naskah lama tidak berubah bila LLM gagal."""
     script = get_idle(session, script_id)
@@ -199,7 +181,7 @@ def write(session: Session, script_id: int, note: str = "") -> dict[str, Any]:
                              for s in draft.scenes]}
     except ScriptWriterError as exc:
         log.warning("naskah gagal ditulis", script_id=script_id, detail=exc.detail)
-        result = {"last_error": _failure_message(exc.detail)}
+        result = {"last_error": failure_message(exc.detail)}
         raise ApiError(502, "UPSTREAM_ERROR", result["last_error"]) from exc
     finally:
         # Hanya pemegang kunci ini yang menulis hasil: kunci basi bisa sudah diambil yang lain.

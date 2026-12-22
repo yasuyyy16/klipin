@@ -38,6 +38,7 @@ export interface StreamDetail extends Stream {
   audio_only?: boolean;
   suggested_layout_preset: { id: number; code: string } | null;
   active_jobs: Pick<Job, "id" | "job_type" | "status" | "progress_pct" | "stage" | "awaiting_confirmation">[];
+  llm_failures: { failed: number; total: number; reason: string | null } | null;
 }
 
 export type CamRegionRole = "cam" | "content" | "face_a" | "face_b";

@@ -1,5 +1,5 @@
 # Roadmap & Milestone: Klipin
-> Versi 1.11 · 2026-12-13 · Status: Draf · Dokumen terkait: 01-prd.md, 02-requirements.md, 04-arsitektur.md, 07-integrasi.md, 09-testing.md
+> Versi 1.12 · 2026-12-22 · Status: Draf · Dokumen terkait: 01-prd.md, 02-requirements.md, 04-arsitektur.md, 07-integrasi.md, 09-testing.md
 
 Ukuran relatif: **S** ≈ 1–3 hari kerja, **M** ≈ 1–2 minggu, **L** ≈ 3–4 minggu untuk satu pengembang solo. Tanggal tidak ditetapkan karena belum diberikan Pengguna.
 
@@ -89,7 +89,7 @@ Metrik `09-testing.md` §4.2 yang di bawah target dicatat di sini (`09-testing.m
 | Saran preset | 2/3 benar | — | Stream gaming dengan facecam disarankan `irl`: wajah karakter cutscene lebih besar dari facecam sehingga kestabilan 0,579 < 0,7. Podcast lolos tipis (`pair_stable` 0,443 vs 0,4) | Ditangani K-88 (2026-12-11): wajah utama = posisi terpadat; diputar ulang jadi 3/3 (`gaming`, stable 0,704). Klip #117/#119 tetap perlu geser cam manual karena facecam pindah posisi sejak menit ~65 |
 | Layout tepat | 33% (1/3 Klip Gaming/IRL, visual) | ≥ 80% | Dua Klip gaming salah karena saran preset `irl`; IRL tepat | Ikut perbaikan saran preset di atas |
 | Akurasi subtitle | 79,0% (4 Klip, 200 kata, perkiraan mesin); gabungan putaran 1+2 = 81,0% (10 Klip) | ≥ 90% (syarat rilis ≥ 80%) | ±13 dari 37 salah hanya beda ejaan; salah nyata pada nama panggilan dan kata ulang tanpa tanda hubung dari Deepgram | Sama dengan putaran 1; pertimbangkan pascaproses kata ulang |
-| Penilaian LLM | Semua panggilan gagal 503 pada proses pertama | — | Combo proxy menolak rute model gratis; Klipin diam-diam jatuh ke skor parsial | Tampilkan peringatan bila semua panggilan LLM satu Job gagal |
+| Penilaian LLM | Semua panggilan gagal 503 pada proses pertama | — | Combo proxy menolak rute model gratis; Klipin diam-diam jatuh ke skor parsial | Ditangani K-107 (2026-12-22): jumlah yang gagal, sebab, dan tombol nilai ulang tampil di "Pilih klip" |
 | Kerja manual, penanda live, keterbacaan HP | Belum diukur | lihat §4.2 | Butuh stopwatch dan layar HP Pengguna | Diukur Pengguna |
 
 ## Asumsi & Pertanyaan Terbuka
@@ -102,6 +102,7 @@ Metrik `09-testing.md` §4.2 yang di bawah target dicatat di sini (`09-testing.m
 ## Riwayat Perubahan
 | Versi | Tanggal | Perubahan |
 |---|---|---|
+| 1.12 | 2026-12-22 | §5: peringatan penilaian LLM selesai (keputusan #107, K-107) |
 | 1.11 | 2026-12-13 | Alur otomatis faceless (F-25) selesai (keputusan #101, K-101) |
 | 1.10 | 2026-12-13 | Animasi adegan faceless (F-24) selesai (keputusan #100, K-100) |
 | 1.9 | 2026-12-13 | Video faceless (F-23) selesai; sisanya tetap ide v2 (keputusan #99, K-99) |
