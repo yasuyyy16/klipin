@@ -59,6 +59,9 @@ jobs:
       - name: Lint frontend
         run: pnpm lint
         working-directory: frontend
+      - name: Tes unit dan konsistensi tampilan
+        run: pnpm test:unit
+        working-directory: frontend
       - name: Build frontend
         run: pnpm build
         working-directory: frontend
