@@ -27,9 +27,12 @@ def q(engine, sql, **params):
 def live_segments(tmp_path_factory) -> Path:
     """Segmen .ts 60 dtk untuk menit 0–15, seperti hasil record_live."""
     out = tmp_path_factory.mktemp("segments")
-    subprocess.run([ffmpeg_bin(), "-hide_banner", "-nostdin", "-loglevel", "error", "-t", "900", "-i", str(AUDIO),
-                    "-c:a", "aac", "-f", "segment", "-segment_time", "60",
-                    "-segment_format", "mpegts", str(out / "%06d.ts")], check=True)
+    # Satu proses per segmen: `-f segment` macet di runner Windows CI (FFmpeg dari Chocolatey).
+    for i in range(15):
+        subprocess.run([ffmpeg_bin(), "-hide_banner", "-nostdin", "-loglevel", "error",
+                        "-ss", str(i * 60), "-t", "60", "-i", str(AUDIO), "-c:a", "aac",
+                        "-output_ts_offset", str(i * 60), "-f", "mpegts", str(out / f"{i:06d}.ts")],
+                       check=True, timeout=60)
     return out
 
 

@@ -21,10 +21,10 @@ jobs:
     steps:
       - uses: actions/checkout@v7
 
-      # FFmpeg/FFprobe asli dipakai tes handler Job (transcribe, dst.; 09-testing.md)
+      # FFmpeg/FFprobe asli dipakai tes handler Job (transcribe, dst.; 09-testing.md); libegl/libgles untuk MediaPipe
       - name: Pasang FFmpeg (ubuntu)
         if: runner.os == 'Linux'
-        run: sudo apt-get update && sudo apt-get install -y --no-install-recommends ffmpeg
+        run: sudo apt-get update && sudo apt-get install -y --no-install-recommends ffmpeg libegl1 libgles2
       - name: Pasang FFmpeg (windows)
         if: runner.os == 'Windows'
         run: choco install ffmpeg -y --no-progress
