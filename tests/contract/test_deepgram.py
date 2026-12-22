@@ -52,7 +52,7 @@ def test_success_detects_language_and_normalizes(audio):
     assert req.content == audio.read_bytes()
     params = dict(req.url.params)
     assert params == {"model": "nova-3", "diarize_model": "latest", "punctuate": "true",
-                      "smart_format": "true", "utterances": "true", "detect_language": "true"}
+                      "smart_format": "true", "utterances": "true", "language": "multi"}
 
     assert result.language == "id"
     assert [(u.start_ms, u.end_ms, u.speaker, u.text) for u in result.utterances] == [
@@ -62,12 +62,49 @@ def test_success_detects_language_and_normalizes(audio):
 
 
 @respx.mock
-def test_known_language_sent_explicitly(audio):
-    route = respx.post(LISTEN).mock(return_value=httpx.Response(200, json=fixture("success")))
-    transcriber().transcribe(AudioChunk(audio, 1, 600_000, 1_202_000, language="id"))
-    params = dict(route.calls.last.request.url.params)
-    assert params["language"] == "id"
-    assert "detect_language" not in params
+def test_known_language_wins_over_detected(audio):
+    """Bahasa stream sudah diketahui: potongan yang kebetulan banyak Inggris tidak mengubahnya."""
+    body = json.loads(json.dumps(fixture("success")).replace('"language": "id"', '"language": "en"'))
+    route = respx.post(LISTEN).mock(return_value=httpx.Response(200, json=body))
+    result = transcriber().transcribe(AudioChunk(audio, 1, 600_000, 1_202_000, language="id"))
+    assert route.calls.last.request.url.params["language"] == "multi"
+    assert result.language == "id"
+    assert transcriber().transcribe(AudioChunk(audio, 0, 0, 602_000)).language == "en"
+
+
+def response(*words, language="id"):
+    items = [{"word": w.lower(), "punctuated_word": w, "start": a, "end": b, "confidence": 0.9,
+              "speaker": 0, "language": language} for w, a, b in words]
+    return {"results": {"channels": [{"alternatives": [{"words": items, "languages": [language]}]}],
+                        "utterances": [{"start": items[0]["start"], "end": items[-1]["end"],
+                                        "channel": 0, "speaker": 0, "words": items,
+                                        "transcript": " ".join(w for w, *_ in words)}]}}
+
+
+@pytest.mark.parametrize(("raw", "expected"), [
+    ("Temanteman,", "Teman-teman,"), ("setinggitinggi", "setinggi-tinggi"),
+    ("ujungujungnya.", "ujung-ujungnya."), ("apaapaan", "apa-apaan"),
+    ("ngulangulang", "ngulang-ulang"), ("belumbelumbelum", "belum-belum-belum"),
+    # kata biasa, tertawa, dan ejaan yang memang berulang tidak dipecah
+    ("tertera", "tertera"), ("menggonggong", "menggonggong"), ("dinding", "dinding"),
+    ("hahahaha", "hahahaha"), ("wkwkwkwk", "wkwkwkwk"), ("papa", "papa"),
+])
+def test_repeated_words_get_their_hyphen_back(raw, expected):
+    """#106: Deepgram membuang tanda hubung kata ulang."""
+    result = deepgram.parse_response(response((raw, 0.0, 0.5)), None)
+    assert (result.utterances[0].text, result.utterances[0].words[0].word) == (expected, expected)
+
+
+def test_repeated_words_untouched_in_other_languages():
+    body = response(("Yukariyukari", 0.0, 0.5), language="en")
+    assert deepgram.parse_response(body, None).utterances[0].text == "Yukariyukari"
+
+
+def test_overlong_word_is_capped():
+    """#106: model multibahasa kadang memberi akhir kata belasan detik setelah kata diucapkan."""
+    u = deepgram.parse_response(response(("nota", 1.0, 15.2), ("diikat", 14.5, 14.9)), "id").utterances[0]
+    assert [(w.start_ms, w.end_ms) for w in u.words] == [(1_000, 3_000), (14_500, 14_900)]
+    assert (u.start_ms, u.end_ms) == (1_000, 14_900)
 
 
 @respx.mock

@@ -24,7 +24,7 @@ ID, dan hash fiktif.
 
 | File | Isi |
 |---|---|
-| `deepgram_success.json` | 200: `results.channels[0].detected_language = "id"`, kata dengan `speaker`/`punctuated_word`, `results.utterances` |
+| `deepgram_success.json` | 200 dari `language=multi`: `alternatives[0].languages`, kata dengan `speaker`/`punctuated_word`/`language`, `results.utterances` |
 | `deepgram_400.json` | 400 audio rusak (`err_code` "Bad Request") |
 | `deepgram_401.json` | 401 `INVALID_AUTH` |
 | `deepgram_429.json` | 429 `TOO_MANY_REQUESTS` |
