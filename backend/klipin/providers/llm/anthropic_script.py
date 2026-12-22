@@ -8,7 +8,7 @@ from typing import Any, TypeVar
 
 import anthropic
 
-from klipin.providers.llm import scene_animation
+from klipin.providers.llm import scene_animation, subtitle_check
 from klipin.providers.llm.base import (
     AnimationInput,
     AnimationSource,
@@ -19,6 +19,10 @@ from klipin.providers.llm.base import (
     ScriptInput,
     ScriptWriter,
     ScriptWriterError,
+    SubtitleChecker,
+    SubtitleCheckError,
+    SubtitleCheckInput,
+    WordFix,
 )
 
 T = TypeVar("T")
@@ -112,7 +116,7 @@ def parse_script_text(text_body: str) -> tuple[ScriptDraft | None, str]:
 
 def _call(client: anthropic.Anthropic, *, model: str, system: str, prompt: str,
           schema: dict[str, Any], max_tokens: int, parse: Callable[[str], tuple[T | None, str]],
-          error_cls: type[ScriptWriterError] | type[AnimatorError],
+          error_cls: type[ScriptWriterError] | type[AnimatorError] | type[SubtitleCheckError],
           sleep: Callable[[float], None]) -> T:
     """Satu tugas sinkron dengan 2 percobaan; `error_cls(detail=...)` bila tetap gagal."""
     detail = ""
@@ -181,3 +185,23 @@ class AnthropicSceneAnimator(SceneAnimator):
                      prompt=scene_animation.build_prompt(inp), schema=scene_animation.OUTPUT_SCHEMA,
                      max_tokens=scene_animation.MAX_TOKENS, parse=scene_animation.parse,
                      error_cls=AnimatorError, sleep=self._sleep)
+
+
+class AnthropicSubtitleChecker(SubtitleChecker):
+    """Adapter `check_subtitles` lewat Anthropic Messages API."""
+
+    name = "anthropic"
+
+    def __init__(self, api_key: str, model: str, *, client: anthropic.Anthropic | None = None,
+                 sleep: Callable[[float], None] = time.sleep) -> None:
+        self.model = model
+        self._client = client or anthropic.Anthropic(api_key=api_key, max_retries=0,
+                                                     timeout=subtitle_check.TIMEOUT_S)
+        self._sleep = sleep
+
+    def check(self, inp: SubtitleCheckInput) -> list[WordFix]:
+        return _call(self._client, model=self.model, system=subtitle_check.SYSTEM_PROMPT,
+                     prompt=subtitle_check.build_prompt(inp), schema=subtitle_check.OUTPUT_SCHEMA,
+                     max_tokens=subtitle_check.MAX_TOKENS,
+                     parse=lambda body: subtitle_check.parse(body, inp.words),
+                     error_cls=SubtitleCheckError, sleep=self._sleep)

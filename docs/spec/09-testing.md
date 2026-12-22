@@ -1,5 +1,5 @@
 # Rencana Pengujian: Klipin
-> Versi 1.19 · 2026-12-22 · Status: Draf · Dokumen terkait: 02-requirements.md, 03-user-flow.md, 04-arsitektur.md, 05-database.md, 06-api.md, 07-integrasi.md, 08-ui-ux.md
+> Versi 1.21 · 2026-12-23 · Status: Draf · Dokumen terkait: 02-requirements.md, 03-user-flow.md, 04-arsitektur.md, 05-database.md, 06-api.md, 07-integrasi.md, 08-ui-ux.md
 
 ## 1. Strategi
 | Level | Yang diuji | Alat | Alasan |
@@ -119,6 +119,8 @@ Minimal satu kasus sukses + satu kasus gagal per FR prioritas Must; FR Should/Co
 | TC-105 | FR-012 | Kandidat yang sudah diedit | Ubah judul, isi editor, atau Region Cam satu Kandidat lalu hitung ulang skor; terapkan Region Cam ke semua Klip stream | Klip yang diedit sama persis, yang belum diedit diganti, overlap ≤ 5 detik; Klip lain tidak ikut ditandai (`tests/integration/test_score_highlights.py`, `tests/integration/test_api_layouts.py`) |
 | TC-106 | FR-005 | Hasil Deepgram multibahasa | Respons `language=multi` berlabel `id` atau `en`, kata ulang tanpa tanda hubung, kata biasa yang mirip, akhir kata meleset belasan detik | Bahasa stream yang sudah diketahui tidak berubah; hanya kata ulang Indonesia yang dipisah; durasi kata ≤ 2 detik (`tests/contract/test_deepgram.py`) |
 | TC-107 | FR-012 | Penilaian LLM gagal terlihat | Penilai membalas 503 untuk semua atau sebagian jendela, API key kosong, lalu nilai ulang dengan penilai sehat; stream masih diproses | Job `succeeded`; `llm_failures` berisi jumlah dan sebab yang benar, `null` setelah berhasil atau selama diproses; pemberitahuan dan tombolnya di "Pilih klip" mengikuti (`tests/integration/test_score_highlights.py`, `frontend/e2e/fr012_llm_gagal.spec.ts`) |
+| TC-108 | FR-016 | Cek kata salah dengar | Saran satu kata, saran yang mengubah jumlah kata, kata yang sudah diedit atau disembunyikan, Klip lebih dari 200 kata, tanpa kata, tanpa API key, penyedia 503; di UI tolak, terima, dan edit manual | Klip tidak berubah sampai saran diterima; `word_id` tepat di semua kelompok; saran yang tidak sah dibuang; sebab kegagalan tampil tanpa isi balasan penyedia; perubahan bertahan setelah halaman dimuat ulang (`tests/contract/test_llm_subtitle_check.py`, `tests/integration/test_api_subtitle_check.py`, `frontend/e2e/fr016_cek_subtitle.spec.ts`) |
+| TC-109 | FR-014, FR-015, FR-021 | Perapian web | Editor di 1400, 960, dan 390 px: tab Subtitle digulung sampai kata terakhir, kata itu diedit, video dikecilkan lalu halaman dimuat ulang; Klip teratas ditolak lalu Pilih klip dibuka lagi; stream masih `processing`; Naskah baru dibuka dari daftar lama; mode unggah default diganti | Pratinjau, timeline, tab, dan form edit tetap di layar; tidak ada yang meluber atau terpotong; ukuran video diingat; Kandidat yang belum diputuskan terbuka; ✓ belum tampil; Naskah yang diminta terbuka; pilihan mode tersimpan (`frontend/e2e/p04_perapian.spec.ts`, `frontend/e2e/faceless_video.spec.ts`, `tests/integration/test_api_system.py`) |
 
 ## 3. Uji Hak Akses & Keamanan Lokal
 Klipin hanya punya satu peran (Pengguna), jadi uji antar-peran tidak berlaku. Pengujian difokuskan pada perlindungan API lokal (ADR-009) dan penanganan rahasia.
@@ -225,6 +227,8 @@ Keputusan yang diambil saat implementasi karena spesifikasi belum merinci; nomor
 ## Riwayat Perubahan
 | Versi | Tanggal | Perubahan |
 |---|---|---|
+| 1.21 | 2026-12-23 | TC-109 untuk perapian web (keputusan #109, K-109) |
+| 1.20 | 2026-12-23 | TC-108 untuk cek kata salah dengar (keputusan #108, K-108) |
 | 1.19 | 2026-12-22 | TC-107 untuk penilaian LLM yang gagal (keputusan #107, K-107) |
 | 1.18 | 2026-12-22 | TC-106 untuk akurasi transkripsi (keputusan #106, K-106) |
 | 1.17 | 2026-12-22 | TC-105 dan penyesuaian TC-026 (keputusan #105, K-105) |

@@ -90,6 +90,12 @@ export const llmModelsKey = (provider: string, baseUrl: string | null) =>
 export const useSettings = () => useQuery({ queryKey: settingsKey, queryFn: () => api<Settings>("/settings") });
 export const useHealth = () =>
   useQuery({ queryKey: ["system", "health"], queryFn: () => api<Health>("/system/health") });
+/** Audio yang ditranskripsi `days` hari terakhir. */
+export const useUsage = () =>
+  useQuery({
+    queryKey: ["system", "usage"],
+    queryFn: () => api<{ days: number; transcribed_ms: number }>("/system/usage"),
+  });
 export const useCookiesStatus = () =>
   useQuery({ queryKey: cookiesKey, queryFn: () => api<CookiesStatus>("/system/cookies") });
 export const useLlmModels = (

@@ -26,10 +26,14 @@ from klipin.providers.llm.base import (
     ScriptDraft,
     ScriptInput,
     ScriptWriter,
+    SubtitleChecker,
+    SubtitleCheckError,
+    SubtitleCheckInput,
     TranslateInput,
     TranslationError,
     Translator,
     WindowInput,
+    WordFix,
 )
 
 MAX_VALIDATION_ATTEMPTS = 2  # 1 percobaan + 1 coba ulang (FR-011)
@@ -100,6 +104,24 @@ class FakeTranslator(Translator):
                 continue
             return [f"[ID] {item.text}" for item in inp.lines]
         raise TranslationError(MSG_TRANSLATE_FAILED, detail=detail)
+
+
+class FakeSubtitleChecker(SubtitleChecker):
+    """Pengecek palsu: kata ke-0 menjadi "Contoh", kata ke-2 dan ke-3 digabung menjadi "Gabungan"."""
+
+    name = "fake"
+
+    def __init__(self, *, fail_detail: str = "") -> None:
+        self.fail_detail = fail_detail
+        self.calls: list[SubtitleCheckInput] = []
+
+    def check(self, inp: SubtitleCheckInput) -> list[WordFix]:
+        self.calls.append(inp)
+        if self.fail_detail:
+            raise SubtitleCheckError(detail=self.fail_detail)
+        fixes = [WordFix(0, 0, "Contoh", "Saran uji satu kata."),
+                 WordFix(2, 3, "Gabungan", "Saran uji dua kata.")]
+        return [f for f in fixes if f.last < len(inp.words) and inp.words[f.first] != f.text]
 
 
 class FakeCaptionWriter(CaptionWriter):

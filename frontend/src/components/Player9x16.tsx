@@ -48,7 +48,8 @@ interface Player9x16Props {
   onSubtitlePositionCommit?: (pos: { xPct: number; yPct: number }) => void;
   playheadMs: number;
   onPlayheadChange: (ms: number) => void;
-  compactStage?: boolean;
+  /** rasio dan ukuran kotak video */
+  frameClass: string;
   layers?: ClipLayer[];
   sourceVolumePct?: number;
   onLayerMove?: (index: number, pos: { x_pct: number; y_pct: number }, commit: boolean) => void;
@@ -58,7 +59,7 @@ interface Player9x16Props {
   onTextMove?: (index: number, pos: { x_pct: number; y_pct: number }, commit: boolean) => void;
   /** potongan video sumber yang dipakai; bagian di antaranya dilompati saat diputar */
   keep?: Segment[];
-  /** editor timeline tampil: pratinjau mengikuti tinggi layar, kontrol putar ada di timeline */
+  /** editor timeline tampil: kontrol putar ada di timeline */
   editorMode?: boolean;
   /** "16:9": satu panel dari `frameCrop` (null = seluruh frame); preset & jalur wajah diabaikan */
   aspectRatio?: AspectRatio;
@@ -441,7 +442,7 @@ export const Player9x16 = forwardRef<Player9x16Handle, Player9x16Props>(function
     regions, cropPath, cropPathLoading = false, onSliceReady,
     segments, subtitles, subtitleStyle, subtitleEnabled = true, subtitlePosition, subtitleDraggable = false,
     showSubtitlePlaceholder = false, onSubtitlePositionDraft, onSubtitlePositionCommit,
-    playheadMs, onPlayheadChange, compactStage = false,
+    playheadMs, onPlayheadChange, frameClass,
     layers, sourceVolumePct = 100, onLayerMove, keep, editorMode = false,
     texts, selectedTextIndex = null, onTextMove, aspectRatio = "9:16", frameCrop = null,
   },
@@ -736,17 +737,7 @@ export const Player9x16 = forwardRef<Player9x16Handle, Player9x16Props>(function
     <div className="flex w-full flex-col items-center gap-2.5">
       <div
         ref={frameRef}
-        className={`relative overflow-hidden rounded-card border border-border bg-black ${
-          wide
-            ? "aspect-[16/9] h-auto w-full"
-            : `aspect-[9/16] w-auto max-w-full ${
-                editorMode
-                  ? "h-[clamp(220px,calc(100vh-540px),640px)]"
-                  : compactStage
-                    ? "h-[min(56vh,580px)]"
-                    : "h-[min(66vh,720px)]"
-              }`
-        }`}
+        className={`relative overflow-hidden rounded-card border border-border bg-black ${frameClass}`}
         aria-label={wide ? "Pratinjau horizontal 16:9" : "Pratinjau vertikal 9:16"}
       >
         {!sourceAvailable ? (

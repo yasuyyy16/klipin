@@ -102,7 +102,11 @@ function SettingsForm({ title, badge, dirty, saving, onSubmit, onReset, children
 
 function TabUmum({ s }: { s: Settings }) {
   const { save, errors, setErrors, saving } = useSave();
-  const initial = { output_dir: s.output_dir, max_heavy_jobs: s.max_heavy_jobs };
+  const initial = {
+    output_dir: s.output_dir,
+    max_heavy_jobs: s.max_heavy_jobs,
+    upload_default_mode: s.upload_default_mode,
+  };
   const [form, setForm] = useState(initial);
   return (
     <div className="flex flex-col gap-4">
@@ -128,10 +132,16 @@ function TabUmum({ s }: { s: Settings }) {
           )}
         </Field>
         <div className="grid gap-5 sm:grid-cols-2">
-          <Field label="Mode unggah default" hint="Unggah otomatis ke platform tersedia di versi berikutnya.">
+          <Field
+            label="Mode unggah default"
+            hint="Pilihan awal di dialog Unggah. Platform yang akunnya belum terhubung tetap manual."
+            error={errors.upload_default_mode}
+          >
             {(p) => (
-              <select {...p} className={inputClass} value="manual" disabled>
+              <select {...p} className={inputClass} value={form.upload_default_mode}
+                onChange={(e) => setForm((f) => ({ ...f, upload_default_mode: e.target.value as "manual" | "auto" }))}>
                 <option value="manual">Manual (Paket Unggah)</option>
+                <option value="auto">Otomatis (lewat akun terhubung)</option>
               </select>
             )}
           </Field>
@@ -362,7 +372,7 @@ function TabAi({ s }: { s: Settings }) {
           <div className="grid gap-5 sm:grid-cols-2">
             {([
               ["judge_highlight", "Menilai highlight"],
-              ["translate_lines", "Menerjemahkan subtitle"],
+              ["translate_lines", "Menerjemahkan dan mengecek subtitle"],
               ["write_captions", "Menulis caption"],
               ["write_script", "Menulis naskah faceless"],
               ["animate_scene", "Membuat animasi faceless"],

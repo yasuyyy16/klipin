@@ -85,6 +85,9 @@ const PIPELINE_JOB_TYPES = ["download", "record_live", "detect_layout", "transcr
 const ALL_STATUSES = "candidate,approved,rejected,rendering,rendered,render_failed";
 // Klip > 90 dtk masih sah dirender, tetapi terlalu panjang untuk Shorts/Reels (README §3).
 const SHORTS_MAX_MS = 90_000;
+/** Tombol Dengar mulai sedikit sebelum katanya supaya konteksnya ikut terdengar. */
+const LISTEN_LEAD_MS = 1_500;
+const SMALL_VIDEO_KEY = "klipin.editor-video-kecil";
 const DECISION_FILTERS = [
   { value: ALL_STATUSES, label: "Semua" },
   { value: "approved,rendering,rendered,render_failed", label: "Setuju" },
@@ -164,6 +167,7 @@ export default function P04ReviewKlip({ params, mode = "editor" }: {
   } | null>(null);
   const [titleDraft, setTitleDraft] = useState<{ clipId: number; title: string } | null>(null);
   const [snapEnabled, setSnapEnabled] = useState(true);
+  const [smallVideo, setSmallVideo] = useState(() => localStorage.getItem(SMALL_VIDEO_KEY) === "1");
 
   const [saveState, setSaveState] = useState<"saved" | "saving" | "error">("saved");
   const retryActionRef = useRef<(() => Promise<void>) | null>(null);
@@ -228,8 +232,10 @@ export default function P04ReviewKlip({ params, mode = "editor" }: {
     if (selectedClipId !== null && filteredClips.some((c) => c.id === selectedClipId)) {
       return selectedClipId;
     }
-    return filteredClips[0]?.id ?? null;
+    return (filteredClips.find((c) => c.status === "candidate") ?? filteredClips[0])?.id ?? null;
   }, [filteredClips, selectedClipId]);
+  // pilihan awal dipegang supaya klip tidak berganti sendiri setelah statusnya berubah
+  if (selectedClipId === null && effectiveSelectedId !== null) setSelectedClipId(effectiveSelectedId);
 
   const selectedSummary = useMemo(
     () => filteredClips.find((c) => c.id === effectiveSelectedId) ?? null,
@@ -1189,13 +1195,19 @@ export default function P04ReviewKlip({ params, mode = "editor" }: {
       ? "output"
       : "preview";
   const wide = detail?.aspect_ratio === "16:9";
-  const resultBox = wide ? "aspect-[16/9] h-auto w-full" : "aspect-[9/16] h-[min(56vh,580px)] w-auto max-w-full";
+  const videoHeight =
+    mode !== "editor"
+      ? "h-[min(56vh,580px)]"
+      : smallVideo
+        ? "h-[clamp(220px,calc(100vh-540px),640px)]"
+        : "h-[clamp(220px,calc(100vh-230px),900px)]";
+  const frameClass = wide ? "aspect-[16/9] h-auto w-full" : `aspect-[9/16] w-auto max-w-full ${videoHeight}`;
 
   const stageBody = (
         <>
           {previewWindow && detail && (
             <div className="flex w-full flex-col items-center gap-2.5">
-              <div className={`${resultBox} overflow-hidden rounded-card border border-text bg-black`}>
+              <div className={`${frameClass} overflow-hidden rounded-card border border-text bg-black`}>
                 <video
                   key={previewWindow.version}
                   src={clipPreviewUrl(detail.id, previewWindow.version)}
@@ -1227,7 +1239,7 @@ export default function P04ReviewKlip({ params, mode = "editor" }: {
 
           {effectiveStageMode === "output" && detail && (
             <div className="flex w-full flex-col items-center gap-2.5">
-              <div className={`${resultBox} overflow-hidden rounded-card border border-border bg-black`}>
+              <div className={`${frameClass} overflow-hidden rounded-card border border-border bg-black`}>
                 <video
                   key={`${detail.id}-output`}
                   src={clipVideoUrl(detail.id, false)}
@@ -1252,7 +1264,7 @@ export default function P04ReviewKlip({ params, mode = "editor" }: {
             <Player9x16
               key={stream.id}
               ref={playerRef}
-              compactStage
+              frameClass={frameClass}
               editorMode={showEditor}
               aspectRatio={detail?.aspect_ratio}
               frameCrop={
@@ -1607,8 +1619,10 @@ export default function P04ReviewKlip({ params, mode = "editor" }: {
         )}
       </div>
 
-      <div className="flex min-h-0 flex-1 flex-wrap">
-        <aside aria-label="Aset" className="flex max-w-[300px] min-w-0 flex-[1_1_250px] flex-col gap-3 border-r border-border bg-card p-4 max-[900px]:max-w-none max-[900px]:border-r-0 max-[900px]:border-b">
+      {/* Mulai lg ketiga kolom sebaris: tinggi baris ikut pratinjau dan panel samping scroll sendiri. */}
+      <div className="flex min-h-0 flex-1 flex-wrap lg:min-h-[520px]">
+        <aside aria-label="Aset" className="relative max-w-[300px] min-w-0 flex-[1_1_250px] border-r border-border bg-card max-[900px]:max-w-none max-[900px]:border-r-0 max-[900px]:border-b">
+          <div className="flex flex-col gap-3 p-4 lg:absolute lg:inset-0 lg:overflow-y-auto">
           <ToggleGroup
             type="single"
             value={asetTab}
@@ -1669,40 +1683,66 @@ export default function P04ReviewKlip({ params, mode = "editor" }: {
           <p className="mt-auto text-xs text-muted-foreground">
             Seret aset ke timeline, atau tekan tombolnya untuk menaruh di playhead.
           </p>
+          </div>
         </aside>
 
         <section aria-label="Pratinjau" className="flex min-w-0 flex-[999_1_440px] flex-col items-center justify-center gap-3 bg-secondary p-4">
-          <ToggleGroup
-            type="single"
-            value={effectiveStageMode}
-            onValueChange={(v) => v && detail && setStageView({ clipId: detail.id, mode: v as "preview" | "output" })}
-            aria-label="Tampilan pratinjau"
-            className="bg-border"
-          >
-            <ToggleGroupItem value="preview" className="text-xs">Pratinjau</ToggleGroupItem>
-            <ToggleGroupItem value="output" disabled={!canViewOutput} className="text-xs">Hasil ekspor</ToggleGroupItem>
-          </ToggleGroup>
+          <div className="flex flex-wrap items-center justify-center gap-2">
+            <ToggleGroup
+              type="single"
+              value={effectiveStageMode}
+              onValueChange={(v) => v && detail && setStageView({ clipId: detail.id, mode: v as "preview" | "output" })}
+              aria-label="Tampilan pratinjau"
+              className="bg-border"
+            >
+              <ToggleGroupItem value="preview" className="text-xs">Pratinjau</ToggleGroupItem>
+              <ToggleGroupItem value="output" disabled={!canViewOutput} className="text-xs">Hasil ekspor</ToggleGroupItem>
+            </ToggleGroup>
+            {!wide && (
+              <Button
+                variant="outline"
+                className="text-xs"
+                onClick={() => {
+                  localStorage.setItem(SMALL_VIDEO_KEY, smallVideo ? "0" : "1");
+                  setSmallVideo(!smallVideo);
+                }}
+              >
+                {smallVideo ? "Perbesar video" : "Kecilkan video"}
+              </Button>
+            )}
+          </div>
           {stageBody}
+          <div className="flex flex-wrap items-center justify-center gap-2">
+          {showEditor && effectiveStageMode === "preview" && !previewWindow && (
+            <Button variant="outline" className="text-xs" onClick={() => playerRef.current?.togglePlay()}>
+              Putar atau jeda
+            </Button>
+          )}
           <span className="num rounded-full border border-border bg-card px-3 py-1 text-xs text-neutral-fg">
             {formatClock(playheadOutMs)} / {formatClock(resultMs)} · {wide ? "16:9 · Area tampil" : "9:16"}
             {!wide && activePreset ? ` · ${PRESET_LABEL[activePreset.code] ?? activePreset.code}` : ""}
           </span>
+          </div>
         </section>
 
-        <aside aria-label="Properti" className="flex max-w-[380px] min-w-0 flex-[1_1_300px] flex-col gap-3.5 border-l border-border bg-card p-4 max-[900px]:max-w-none max-[900px]:border-l-0 max-[900px]:border-t">
+        <aside aria-label="Properti" className="relative max-w-[380px] min-w-0 flex-[1_1_300px] border-l border-border bg-card max-[900px]:max-w-none max-[900px]:border-l-0 max-[900px]:border-t">
+          <div className="flex flex-col lg:absolute lg:inset-0">
           <ToggleGroup
             type="single"
             value={activeTab === "media" ? "skor" : activeTab}
             onValueChange={(v) => v && setActiveTab(v as WorkspaceTab)}
             aria-label="Panel properti"
-            className="grid grid-cols-4"
+            className="mx-4 mt-4 grid shrink-0 grid-cols-4"
           >
             <ToggleGroupItem value="skor" className="px-1 text-xs">Klip</ToggleGroupItem>
             <ToggleGroupItem value="layout" className="px-1 text-xs">Layout</ToggleGroupItem>
             <ToggleGroupItem value="subtitle" className="px-1 text-xs">Subtitle</ToggleGroupItem>
             <ToggleGroupItem value="caption" className="px-1 text-xs">Caption</ToggleGroupItem>
           </ToggleGroup>
-
+          <div
+            key={activeTab === "media" ? "skor" : activeTab}
+            className="flex flex-col gap-3.5 p-4 pt-3.5 lg:min-h-0 lg:flex-1 lg:overflow-y-auto"
+          >
           {effectiveSelectedId !== null && clipDetailQuery.isLoading ? (
             <p role="status" className="text-[13px] text-muted-foreground">Memuat rincian klip…</p>
           ) : effectiveSelectedId !== null && clipDetailQuery.isError ? (
@@ -1779,6 +1819,7 @@ export default function P04ReviewKlip({ params, mode = "editor" }: {
                 subtitles={subtitlesQuery.data ?? null}
                 segments={transcriptQuery.data?.segments ?? []}
                 disabled={Boolean(locked)}
+                saving={saveState === "saving"}
                 translating={translating}
                 sourceDeleted={stream.storage.source_deleted}
                 transcribingClip={Boolean(transcribingClip)}
@@ -1786,6 +1827,11 @@ export default function P04ReviewKlip({ params, mode = "editor" }: {
                 onSeek={(ms) => {
                   setPlayheadState({ clipId: detail.id, ms });
                   playerRef.current?.seekTo(ms);
+                }}
+                onListen={(ms) => {
+                  playerRef.current?.pause();
+                  playerRef.current?.seekTo(Math.max(draftStartMs, ms - LISTEN_LEAD_MS));
+                  playerRef.current?.togglePlay();
                 }}
                 onSelectStyle={(styleId) => void commitPatchFor(detail.id, { subtitle_style_id: styleId })}
                 onSelectLanguage={(lang) => void handleSelectLanguage(lang)}
@@ -1907,6 +1953,8 @@ export default function P04ReviewKlip({ params, mode = "editor" }: {
               </div>
             </div>
           )}
+          </div>
+          </div>
         </aside>
       </div>
 

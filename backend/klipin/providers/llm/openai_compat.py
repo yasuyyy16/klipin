@@ -21,9 +21,11 @@ from klipin.providers.llm import (
     anthropic_script,
     anthropic_translate,
     scene_animation,
+    subtitle_check,
 )
 from klipin.providers.llm.base import (
     MSG_CAPTION_FAILED,
+    MSG_CHECK_FAILED,
     MSG_SCRIPT_FAILED,
     MSG_TRANSLATE_FAILED,
     AnimationInput,
@@ -42,10 +44,14 @@ from klipin.providers.llm.base import (
     ScriptInput,
     ScriptWriter,
     ScriptWriterError,
+    SubtitleChecker,
+    SubtitleCheckError,
+    SubtitleCheckInput,
     TranslateInput,
     TranslationError,
     Translator,
     WindowInput,
+    WordFix,
 )
 from klipin.worker.process import JobCancelled
 
@@ -456,7 +462,7 @@ def _call_short_task(
     sleep: Callable[[float], None],
     parse_text: Callable[[str], tuple[T | None, str]],
     error_cls: (type[TranslationError] | type[CaptionWriterError] | type[ScriptWriterError]
-                | type[AnimatorError]),
+                | type[AnimatorError] | type[SubtitleCheckError]),
     user_msg: str,
 ) -> T:
     """Panggil Chat Completions untuk tugas sinkron (`translate_lines`/`write_captions`)."""
@@ -674,6 +680,41 @@ class OpenAICompatSceneAnimator(SceneAnimator):
             parse_text=scene_animation.parse,
             error_cls=AnimatorError,
             user_msg="Animasi gagal dibuat.",
+        )
+
+
+class OpenAICompatSubtitleChecker(SubtitleChecker):
+    """Adapter `check_subtitles` lewat endpoint OpenAI-compatible."""
+
+    name = "openai_compat"
+
+    def __init__(self, api_key: str, model: str, base_url: str, *,
+                 client: httpx.Client | None = None,
+                 sleep: Callable[[float], None] = time.sleep) -> None:
+        self._api_key = api_key
+        self.model = model
+        self.base_url = base_url
+        self._client = client
+        self._sleep = sleep
+
+    def check(self, inp: SubtitleCheckInput) -> list[WordFix]:
+        return _call_short_task(
+            client=self._client,
+            base_url=self.base_url,
+            api_key=self._api_key,
+            model=self.model,
+            system_prompt=_system_with_schema(
+                subtitle_check.SYSTEM_PROMPT, subtitle_check.OUTPUT_SCHEMA
+            ),
+            user_prompt=subtitle_check.build_prompt(inp),
+            max_tokens=subtitle_check.MAX_TOKENS,
+            timeout_s=subtitle_check.TIMEOUT_S,
+            backoff_s=TRANSLATE_BACKOFF_S,
+            max_retry_after_s=TRANSLATE_MAX_RETRY_AFTER_S,
+            sleep=self._sleep,
+            parse_text=lambda body: subtitle_check.parse(body, inp.words),
+            error_cls=SubtitleCheckError,
+            user_msg=MSG_CHECK_FAILED,
         )
 
 

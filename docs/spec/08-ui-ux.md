@@ -1,5 +1,5 @@
 # UI/UX & Daftar Halaman: Klipin
-> Versi 1.21 · 2026-12-22 · Status: Draf · Dokumen terkait: 01-prd.md, 02-requirements.md, 03-user-flow.md, 06-api.md, 07-integrasi.md
+> Versi 1.23 · 2026-12-23 · Status: Draf · Dokumen terkait: 01-prd.md, 02-requirements.md, 03-user-flow.md, 06-api.md, 07-integrasi.md
 
 ## 1. Prinsip Desain
 1. **Review cepat adalah inti.** Pengguna menilai puluhan Kandidat Klip per stream. Setujui/Tolak/putar harus bisa dikerjakan dengan keyboard tanpa membuka halaman lain (target: ≤ 10 detik keputusan per klip).
@@ -50,7 +50,7 @@ P-08 dan P-09 adalah modal.
 ## 3. Daftar Halaman
 | ID | Halaman | Peran | Komponen utama | FR |
 |---|---|---|---|---|
-| P-01 | Ringkasan | Pengguna | Filter sumber Semua/Faceless/Klip, Jeda antrean, + Buat konten, 4 angka (Terbit minggu ini, Menunggu review, Job gagal, Kuota), papan tahap Bahan/Review/Render/Terjadwal/Terbit, panel antrean, Kalender publish | FR-023, FR-024 |
+| P-01 | Ringkasan | Pengguna | Filter sumber Semua/Faceless/Klip, Jeda antrean, + Buat konten, 4 angka (Terbit minggu ini, Menunggu review, Job gagal, Audio ditranskripsi), papan tahap Bahan/Review/Render/Terjadwal/Terbit, panel antrean, Kalender publish | FR-023, FR-024 |
 | P-02 | Stream | Pengguna | Kartu impor (kolom URL + inspect, Analisis Cepat / Impor VOD / Rekam live, Pilih file dari komputer, banner izin konten) di atas daftar Stream Sumber (judul, Kanal, platform, durasi, status, jumlah Klip per status, ukuran file), filter status, aksi hapus video sumber / hapus stream | FR-024, FR-001 |
 | P-03 | Monitor Live | Pengguna | Player near-live (hls.js), indikator durasi rekaman & delay, tombol Klip N detik terakhir / Tandai Mulai–Selesai / Berhenti Rekam, panel Penanda Live & Kandidat Klip live | FR-003, FR-004, FR-013 |
 | P-04 | Pilih klip + Editor | Pengguna | Header stream + progres pipeline, timeline heatmap Sinyal, daftar Klip (kartu skor/kategori/alasan/badge unggah), pratinjau 9:16, tombol Setujui/Tolak/Edit/Render/Unggah, buat Klip manual dari timeline, Hitung ulang skor | FR-012, FR-014, FR-018 |
@@ -72,7 +72,7 @@ Setiap FR di 02-requirements.md punya minimal satu halaman. FR-005, FR-006, FR-0
 - **Tujuan:** melihat posisi semua konten dan apa yang perlu dikerjakan sekarang.
 - **Elemen:**
   - Header: filter sumber **Semua / Faceless / Klip** (mengubah semua panel), **Jeda antrean** (`settings.queue_paused`), **+ Buat konten** (Dari stream → P-02; Dari ide → P-10).
-  - 4 angka: Terbit minggu ini (Unggahan `uploaded` sejak Senin, dari `GET /uploads`), Menunggu review (Kandidat Klip + Naskah `review`), Job gagal, Kuota ("Belum ada data" sampai ada sumber data kuota).
+  - 4 angka: Terbit minggu ini (Unggahan `uploaded` sejak Senin, dari `GET /uploads`), Menunggu review (Kandidat Klip + Naskah `review`), Job gagal, Audio ditranskripsi (30 hari terakhir, dari `GET /system/usage`).
   - Papan tahap per kolom (`<section>` berlabel): Bahan (stream diproses), Review (stream dengan kandidat), Render, Terjadwal (Unggahan `pending`/`uploading`), Terbit (Unggahan `uploaded` + tautan postingan). Klip dikelompokkan per stream.
   - Panel antrean ringkas (sama dengan baris P-06) dan Kalender publish.
   - Token & kuota serta Performa: kondisi kosong jujur, tanpa angka contoh.
@@ -105,9 +105,9 @@ Kartu impor memuat isi P-01 Beranda lama (inspect dengan debounce, kartu hasil, 
   - Kanan: kartu keputusan (judul + penghitung, chip skor/kategori/durasi/rentang, peringatan durasi, **Tolak [X] / Setujui [A]**, Render [R], Unggah [U], Buka di editor, Pratinjau render 5 dtk, unduhan, alasan AI, bar sinyal Audio/Chat/LLM, pilihan layout cepat).
   - Footer: jumlah disetujui/ditolak/belum + pintasan.
   - Setelah Setujui/Tolak, kandidat berikutnya yang belum diputuskan otomatis terpilih.
-- Mode `editor` (`/#/streams/:id/editor`) adalah layar penuh tanpa sidebar, menggantikan P-05: header (← Pilih klip, judul, badge Klip, status simpan, Urungkan/Ulangi, Rasio (9:16 atau 16:9), Pratinjau render 5 dtk, tombol utama Setujui & render / Render / Unggah), kiri **Aset** (Media / Audio / Teks), tengah pratinjau, kanan **Properti** (Klip / Layout / Subtitle / Caption), bawah Timeline klip atau Timeline stream (heatmap). Isi tab dan aturan di bawah tetap berlaku.
+- Mode `editor` (`/#/streams/:id/editor`) adalah layar penuh tanpa sidebar, menggantikan P-05: header (← Pilih klip, judul, badge Klip, status simpan, Urungkan/Ulangi, Rasio (9:16 atau 16:9), Pratinjau render 5 dtk, tombol utama Setujui & render / Render / Unggah), kiri **Aset** (Media / Audio / Teks), tengah pratinjau, kanan **Properti** (Klip / Layout / Subtitle / Caption), bawah Timeline klip atau Timeline stream (heatmap). Isi tab dan aturan di bawah tetap berlaku. Mulai lebar 1024 px panel Aset dan Properti scroll sendiri, jadi pratinjau tidak ikut tergulung; di bawah itu kolomnya bertumpuk (K-109).
 - **Elemen:**
-  - **Header stream:** judul, Kanal, durasi, bahasa terdeteksi, progres pipeline per tahap (Unduh ✓ · Layout ✓ · Transkripsi 45% · Skor ○). Banner "Menunggu konfirmasi transkripsi" + tombol buka dialog FR-022 bila tertahan.
+  - **Header stream:** judul, Kanal, durasi, bahasa terdeteksi, progres pipeline per tahap (Unduh ✓ · Layout ✓ · Transkripsi 45% · Skor ○). Tahap Skor baru ✓ setelah stream tidak lagi `processing` (K-109). Banner "Menunggu konfirmasi transkripsi" + tombol buka dialog FR-022 bila tertahan.
   - **Kartu Klip:** skor (angka besar, warna sesuai rentang), kategori (chip), durasi, waktu di stream (`01:02:13`), alasan 1 baris, badge asal (Auto / Penanda Live / Manual), badge "skor parsial", badge status (Disetujui/Ditolak/Dirender), badge unggah per platform (ikon + status: ✓ terposting, ⏳ menunggu ditandai, ⚠ gagal, 🔒 private).
   - **Filter & urutan:** status (default semua kecuali Ditolak), urut skor/waktu, kategori.
   - **Rincian (kanan):** rincian Sinyal (Audio, Chat, LLM, atau "tidak tersedia"), alasan lengkap, judul, Preset Layout aktif, tombol Setujui / Tolak / Edit / Render / Unggah / Unduh MP4 / Buka folder.
@@ -119,7 +119,7 @@ Kartu impor memuat isi P-01 Beranda lama (inspect dengan debounce, kartu hasil, 
   - Memuat: skeleton.
   - Error: kartu Job gagal + "Coba lagi" + tautan ke P-06.
   - Penilaian LLM gagal (K-107): pemberitahuan kuning berisi jumlah bagian yang gagal, sebab, akibatnya, tombol "Nilai ulang dengan AI", dan tautan "Pengaturan AI". Hilang setelah semua bagian berhasil dinilai.
-  - Sukses: daftar terisi, Klip teratas otomatis terpilih.
+  - Sukses: daftar terisi, Kandidat teratas yang belum diputuskan otomatis terpilih; bila semua sudah diputuskan, Klip teratas (K-109).
 - **Aksi & validasi:** Setujui Klip dengan durasi di luar BR-004 → tombol nonaktif + tooltip "Trim dulu (durasi 1:42)". Render Klip `candidate` → tidak tersedia (tombol tersembunyi). Video sumber dihapus → banner "Video sumber dihapus; hanya Klip yang sudah dirender yang tersedia."
 
 ### P-05 Editor Klip
@@ -138,6 +138,7 @@ Sejak versi 1.10 rute `/#/clips/:id/edit` dialihkan ke Editor P-04; rincian di b
     - Pemilih Bahasa Tampil (muncul hanya jika bahasa sumber bukan Indonesia), dengan catatan "Terjemahan memakai mode kalimat".
     - Daftar baris subtitle: setiap kata bisa diklik untuk diedit, disembunyikan, atau diberi pemisah baris; kata dengan confidence rendah (< 0,6) digarisbawahi kuning.
     - Tombol "Kembalikan ke transkrip asli".
+    - Panel "Cek salah dengar" (K-108), hanya untuk bahasa asli: tombol "Cek dengan AI", lalu daftar saran berisi kata lama, kata baru, waktu, alasan, dan tombol Dengar (memutar dari 1,5 detik sebelum kata), Terima, Tolak. Setelah diputuskan, fokus pindah ke saran berikutnya. Hasilnya bertahan saat pindah tab atau Klip, sampai halaman dimuat ulang.
   - **Tab Info:** judul (≤ 100), kategori, alasan LLM (baca saja).
   - Tombol: "Pratinjau render 5 detik" (memutar hasil render asli di posisi playhead), "Setujui & kembali", "Render".
   - Indikator simpan otomatis ("Tersimpan" / "Menyimpan…").
@@ -194,7 +195,7 @@ Sub-navigasi kiri; bagian khusus satu sumber diberi titik warna + teks. Setiap f
 
 | Bagian (`?tab=`) | Isi | FR |
 |---|---|---|
-| Umum (`umum`) | Folder output, mode unggah (manual), Job berat paralel, Jeda/Lanjutkan antrean | FR-021 |
+| Umum (`umum`) | Folder output, mode unggah default (Manual / Otomatis), Job berat paralel, Jeda/Lanjutkan antrean | FR-021 |
 | AI & 9Router (`ai`) | API key transkripsi & LLM (termasking, Tes koneksi, Hapus), penyedia, endpoint, model per tugas, konfirmasi pemakaian > N menit, batas audio per Job, tautan harga | FR-021, FR-022 |
 | Klip dari stream (`klip`) | Bobot Audio/Chat/LLM (badge total), ambang skor, Skor LLM minimum, Jeda Chat, mode transkripsi, Klip N detik terakhir, segmen & blok live, kata reaksi chat, chat live Kick (eksperimental) | FR-021, FR-010 |
 | Video faceless (`faceless`) | Tautan ke pilihan model dan ke P-10, suara narasi per bahasa (`tts_voices`), peringatan bila penyedia LLM bukan OpenAI-compatible; hanya jika `VITE_FACELESS` bukan `off` | FR-032 |
@@ -292,6 +293,8 @@ Warna platform hanya dipakai pada ikon platform (logo resmi tidak diubah). Font 
 | 0 Kandidat Klip | "Tidak ada momen menonjol. Coba turunkan ambang skor atau buat klip manual dari timeline." |
 | Skor parsial | "Skor parsial: sinyal chat/AI tidak tersedia untuk bagian ini." |
 | Penilaian LLM gagal | "AI gagal menilai {n} dari {total} bagian stream ini" + sebab. Semua gagal: "Klip di bawah dipilih dari suara dan chat saja, jadi bisa kurang pas." (tanpa "dan chat" bila tidak ada chat). Sebagian: "Momen bagus di bagian itu mungkin belum masuk daftar." |
+| Cek salah dengar: ada saran | "{n} saran. AI hanya membaca teksnya, jadi dengarkan dulu sebelum menerima." |
+| Cek salah dengar: tanpa saran | "AI tidak menemukan kata yang mencurigakan." |
 | Wajah tidak terdeteksi | "Wajah tidak terdeteksi. Tandai area kamera manual jika ada." |
 | Durasi tidak valid | "Durasi klip harus 15 detik–3 menit, dengan bahan video sumber maksimal 10 menit." |
 | Render sebelum setuju | "Setujui klip dulu sebelum render." |
@@ -332,6 +335,7 @@ Keputusan yang diambil saat implementasi karena spesifikasi belum merinci; nomor
 - **K-96** (disetujui pemilik 2026-12-12) P-07 menampilkan daftar akun di tiap platform: label "Bawaan" hanya bila akunnya lebih dari satu, tombol "Tambah akun", "Jadikan bawaan", "Putuskan". P-08 mode Otomatis: satu akun tampil sebagai teks "Akun: {nama}", lebih dari satu menjadi pilihan yang awalnya akun bawaan; pilihan tetap tampil bila akun terpilih bermasalah supaya bisa diganti. Nama akun ikut tampil di progres, hasil, dan kartu gagal. Label status Unggahan di daftar Klip ikut berubah saat Unggahan selesai; Unggahan `auto` yang antre berlabel "Antre diunggah", bukan "Menunggu ditandai" _(kode: `TabAkunUnggah.tsx`, `UploadDialog.tsx`, `PilihKlipView.tsx`, `api/events.ts`)_
 - **K-97** (disetujui pemilik 2026-12-13) Draf TikTok di UI. P-08 mode Otomatis menampilkan penjelasan draf, tanpa pilihan visibilitas. Setelah terkirim, kartu "Menunggu ditandai" menyebut akunnya dan memuat caption siap salin serta "Tandai sudah diposting", tanpa tombol unduh dan halaman upload karena videonya sudah ada di TikTok. P-07 memberi catatan draf di tiap akun TikTok _(kode: `UploadDialog.tsx`, `TabAkunUnggah.tsx`)_
 - **K-98** (disetujui pemilik 2026-12-13) P-10 dan P-11 menggantikan kerangka "Segera hadir" dari keputusan #85. Rincian di 02-requirements.md K-98.
+- **K-109** (disetujui pemilik 2026-12-23) Perapian web. (1) Editor mulai 1024 px: tinggi baris kolom mengikuti pratinjau (minimal 520 px), panel Aset dan Properti scroll sendiri, dan tab yang baru dibuka mulai dari atas. Sebelumnya tab Subtitle memanjangkan halaman sampai pratinjau dan timeline keluar dari layar. (2) Video pratinjau editor besar secara bawaan (tinggi layar dikurangi 230 px, maksimal 900 px). Tombol "Kecilkan video" / "Perbesar video" mengembalikan ukuran lama supaya timeline ikut terlihat; pilihannya diingat di browser (`klipin.editor-video-kecil`) dan tidak berlaku untuk 16:9. Tombol "Putar atau jeda" ada di bawah video. (3) Form edit kata tampil di bawah baris katanya dan digulung sampai terlihat; kata yang disembunyikan memakai form di atas daftar. Kartu preset dan Gaya Subtitle dua kolom. (4) Pilih klip dan Editor membuka Kandidat teratas yang belum diputuskan, dan pilihan itu tidak berganti sendiri saat statusnya berubah. (5) Mode kandidat dulu menjalankan Job skor dua kali, jadi ✓ ditahan selama stream `processing`. (6) P-12 menunggu daftar Naskah terbaru sebelum pindah ke Naskah lain. (7) `upload_default_mode` bisa dipilih di P-07; platform yang akunnya belum terhubung tetap manual. (8) Kartu "Kuota" diganti "Audio ditranskripsi". _(kode: `P04ReviewKlip.tsx`, `SubtitleEditor.tsx`, `PipelineProgress.tsx`, `P12BuatVideo.tsx`, `P07Pengaturan.tsx`, `P01Ringkasan.tsx`, `usage.transcribed_ms`)_
 
 ## Asumsi & Pertanyaan Terbuka
 - Tema terang saja sejak versi 1.10 (keputusan #85); tema gelap tidak dipertahankan.
@@ -344,6 +348,8 @@ Keputusan yang diambil saat implementasi karena spesifikasi belum merinci; nomor
 ## Riwayat Perubahan
 | Versi | Tanggal | Perubahan |
 |---|---|---|
+| 1.23 | 2026-12-23 | Perapian Editor, Pilih klip, P-01, P-07, dan P-12 (keputusan #109, K-109) |
+| 1.22 | 2026-12-23 | Tab Subtitle dan §7: panel "Cek salah dengar"; label model di P-07 menjadi "Menerjemahkan dan mengecek subtitle" (keputusan #108, K-108) |
 | 1.21 | 2026-12-22 | P-04 dan §7: pemberitahuan penilaian LLM gagal (keputusan #107, K-107) |
 | 1.20 | 2026-12-22 | §7: pesan koneksi internet terputus saat membaca atau mengunduh (keputusan #103) |
 | 1.19 | 2026-12-13 | P-13 Alur otomatis (keputusan #101, K-101) |

@@ -16,6 +16,7 @@ from klipin.providers.llm.base import (
     MSG_ANIMATE_NO_MODEL,
     MSG_CAPTION_NO_KEY,
     MSG_CAPTION_NO_MODEL,
+    MSG_CHECK_NO_MODEL,
     MSG_NO_KEY,
     MSG_NO_MODEL,
     MSG_SCRIPT_NO_KEY,
@@ -43,18 +44,24 @@ from klipin.providers.llm.base import (
     ScriptWriter,
     ScriptWriterError,
     ScriptWriterUnavailable,
+    SubtitleChecker,
+    SubtitleCheckError,
+    SubtitleCheckerUnavailable,
+    SubtitleCheckInput,
     TranslateInput,
     TranslateLineInput,
     TranslationError,
     Translator,
     TranslatorUnavailable,
     WindowInput,
+    WordFix,
 )
 from klipin.providers.llm.fake import (
     FakeCaptionWriter,
     FakeJudge,
     FakeSceneAnimator,
     FakeScriptWriter,
+    FakeSubtitleChecker,
     FakeTranslator,
 )
 
@@ -70,6 +77,7 @@ __all__ = [
     "FakeCaptionWriter",
     "FakeJudge",
     "FakeScriptWriter",
+    "FakeSubtitleChecker",
     "FakeTranslator",
     "HighlightJudge",
     "JudgeResult",
@@ -84,16 +92,22 @@ __all__ = [
     "ScriptWriter",
     "ScriptWriterError",
     "ScriptWriterUnavailable",
+    "SubtitleCheckError",
+    "SubtitleCheckInput",
+    "SubtitleChecker",
+    "SubtitleCheckerUnavailable",
     "TranslateInput",
     "TranslateLineInput",
     "TranslationError",
     "Translator",
     "TranslatorUnavailable",
     "WindowInput",
+    "WordFix",
     "get_caption_writer",
     "get_judge",
     "get_scene_animator",
     "get_script_writer",
+    "get_subtitle_checker",
     "get_translator",
     "judge_all",
 ]
@@ -165,6 +179,34 @@ def get_translator(engine: Engine) -> Translator:
             raise TranslatorUnavailable(MSG_NO_BASE_URL)
         return OpenAICompatTranslator(key, model, base_url)
     raise TranslatorUnavailable(f"Penyedia LLM {provider} belum tersedia di versi ini.")
+
+
+def get_subtitle_checker(engine: Engine) -> SubtitleChecker:
+    """Pilih adapter pengecek subtitle; modelnya sama dengan terjemahan (`translate_lines`, K-108)."""
+    key = secrets.get_secret(SECRET)
+    if not key:
+        raise SubtitleCheckerUnavailable(MSG_TRANSLATE_NO_KEY)
+    if get_config().klipin_providers == "fake":
+        return FakeSubtitleChecker()
+    provider, models, base_url = _resolve_llm_config(engine)
+    model = models.get("translate_lines")
+    if not model:
+        raise SubtitleCheckerUnavailable(MSG_CHECK_NO_MODEL)
+    if provider == "anthropic":
+        from klipin.providers.llm.anthropic_script import AnthropicSubtitleChecker
+
+        return AnthropicSubtitleChecker(key, model)
+    if provider == "gemini":
+        from klipin.providers.llm.gemini import GeminiSubtitleChecker
+
+        return GeminiSubtitleChecker(key, model)
+    if provider == "openai_compat":
+        from klipin.providers.llm.openai_compat import OpenAICompatSubtitleChecker
+
+        if not base_url:
+            raise SubtitleCheckerUnavailable(MSG_NO_BASE_URL)
+        return OpenAICompatSubtitleChecker(key, model, base_url)
+    raise SubtitleCheckerUnavailable(f"Penyedia LLM {provider} belum tersedia di versi ini.")
 
 
 def get_caption_writer(engine: Engine) -> CaptionWriter:

@@ -23,6 +23,8 @@ MSG_NO_MODEL = ("Model LLM untuk menilai highlight belum dipilih di Pengaturan. 
 MSG_TRANSLATE_NO_KEY = "API key LLM belum diisi. Buka Pengaturan untuk mengisi API key."
 MSG_TRANSLATE_NO_MODEL = "Model LLM untuk menerjemahkan subtitle belum dipilih di Pengaturan."
 MSG_TRANSLATE_FAILED = "Terjemahan gagal, subtitle memakai bahasa asli."
+MSG_CHECK_NO_MODEL = "Model LLM untuk subtitle belum dipilih di Pengaturan."
+MSG_CHECK_FAILED = "Subtitle gagal dicek."
 MSG_CAPTION_NO_KEY = "API key LLM belum diisi."
 MSG_CAPTION_NO_MODEL = "Model LLM untuk menulis caption belum dipilih di Pengaturan."
 MSG_CAPTION_FAILED = "Draf otomatis tidak tersedia."
@@ -156,6 +158,48 @@ class Translator(ABC):
     @abstractmethod
     def translate(self, inp: TranslateInput) -> list[str]:
         """Terjemahkan daftar baris berurutan; lempar TranslationError bila tetap gagal."""
+
+
+@dataclass(frozen=True)
+class SubtitleCheckInput:
+    """Payload `check_subtitles`: kata yang tampil di subtitle, urut, beserta konteksnya (K-108)."""
+
+    words: list[str]
+    language: str
+    stream_title: str
+    channel_name: str | None = None
+    context_before: str = ""
+    context_after: str = ""
+
+
+@dataclass(frozen=True)
+class WordFix:
+    """Saran mengganti kata `first` sampai `last` (indeks `SubtitleCheckInput.words`) dengan `text`."""
+
+    first: int
+    last: int
+    text: str
+    reason: str
+
+
+class SubtitleCheckerUnavailable(Exception):
+    """LLM pengecek subtitle belum dikonfigurasi; pesannya untuk Pengguna."""
+
+
+class SubtitleCheckError(Exception):
+    """Pengecekan gagal setelah batas percobaan; `detail` untuk log dan `failure_message`."""
+
+    def __init__(self, message: str = MSG_CHECK_FAILED, detail: str = "") -> None:
+        super().__init__(message)
+        self.detail = detail
+
+
+class SubtitleChecker(ABC):
+    name: str
+
+    @abstractmethod
+    def check(self, inp: SubtitleCheckInput) -> list[WordFix]:
+        """Cari kata yang mungkin salah dengar; daftar kosong bila tidak ada."""
 
 
 @dataclass(frozen=True)

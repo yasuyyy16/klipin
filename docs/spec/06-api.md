@@ -1,5 +1,5 @@
 # Spesifikasi API: Klipin
-> Versi 1.25 · 2026-12-22 · Status: Draf · Dokumen terkait: 02-requirements.md, 03-user-flow.md, 04-arsitektur.md, 05-database.md, 07-integrasi.md
+> Versi 1.27 · 2026-12-23 · Status: Draf · Dokumen terkait: 02-requirements.md, 03-user-flow.md, 04-arsitektur.md, 05-database.md, 07-integrasi.md
 
 API ini hanya dipakai oleh Web UI Klipin sendiri (React SPA) di komputer yang sama. API tidak dirancang untuk publik.
 
@@ -70,6 +70,7 @@ Semua dipakai peran **Pengguna**.
 | PUT | `/clips/{id}/regions` | Set Region Cam override Klip (+ opsi simpan default Kanal) | FR-008, FR-015 |
 | GET | `/clips/{id}/subtitles` | Baris subtitle efektif (setelah override/terjemahan) | FR-016 |
 | POST | `/clips/{id}/translate` | Terjemahkan subtitle ke Indonesia | FR-016 |
+| POST | `/clips/{id}/check-subtitles` | Saran kata salah dengar dari AI | FR-016 |
 | POST | `/clips/{id}/prepare-preview` | Siapkan/unduh potongan video sumber klip untuk pratinjau Mode Ringan | FR-001, FR-015 |
 | POST | `/clips/{id}/preview-render` | Render pratinjau 5 detik | FR-017 (ADR-005) |
 | POST | `/clips/{id}/render` | Render Klip | FR-018 |
@@ -109,6 +110,7 @@ Semua dipakai peran **Pengguna**.
 | DELETE | `/secrets/{name}` | Hapus API key | FR-021 |
 | POST | `/secrets/{name}/test` | Tes koneksi penyedia | FR-021 |
 | GET | `/system/health` | Hasil pemeriksaan prasyarat (setara `klipin doctor`) | FR-021 |
+| GET | `/system/usage` | Audio yang ditranskripsi 30 hari terakhir | K-109 |
 | POST | `/system/open-folder` | Buka folder output / folder Klip di file explorer OS | FR-018, FR-025 |
 | POST | `/system/update-ytdlp` | Perbarui yt-dlp | FR-021 |
 | GET | `/upload-accounts` | Status & batas keempat Platform Tujuan | FR-019 |
@@ -347,6 +349,11 @@ Untuk `language = id` (`mode = sentence`), `words` kosong dan setiap baris punya
 - **Request:** `{ "target": "id", "force": false }` · **Response 200:** `{ "translated_lines": [ … ] }`
 - **Error:** 409 `INVALID_STATE` (bahasa sumber sudah `id`), `SECRET_MISSING`; 502 `UPSTREAM_ERROR` setelah 2 percobaan (UI mengembalikan Bahasa Tampil ke `source`).
 
+### `POST /api/v1/clips/{id}/check-subtitles`
+- **FR:** FR-016 (K-108) · Dijalankan sinkron, dikirim ke LLM per 200 kata. Tidak mengubah Klip; saran diterapkan lewat `PATCH /clips/{id}` (`subtitle_overrides.words`).
+- **Request:** tanpa isi · **Response 200:** `{ "checked_words": 113, "suggestions": [{ "words": [{ "word_id": 128834, "original": "Belik.", "text": "Bellic." }], "reason": "Nama karakter salah tulis." }] }`. `text` kosong = kata disembunyikan. Klip tanpa kata transkrip → `checked_words` 0 tanpa panggilan LLM.
+- **Error:** 409 `SECRET_MISSING` (API key, model, atau Base URL belum diisi); 502 `UPSTREAM_ERROR` dengan sebabnya setelah 2 percobaan.
+
 ### `POST /api/v1/clips/{id}/prepare-preview`
 - **FR:** FR-001, FR-015 · Menyiapkan dan meng-cache potongan MP4 (`streams/{id}/slices/slice_{s}_{e}.mp4`) untuk Klip pada Stream Mode Ringan (`audio_only = true`); untuk video utuh langsung mengembalikan URL `/media/streams/{stream_id}/source`.
 - **Request:** `{ "start_ms": 3600000, "end_ms": 3630000 }` (opsional; default memakai batas Klip) · **Response 200:** `{ "audio_only": true, "slice_start_ms": 3597000, "slice_end_ms": 3633000, "url": "/api/v1/media/clips/{id}/source?start_ms=3597000&end_ms=3633000" }`.
@@ -383,6 +390,9 @@ Untuk `language = id` (`mode = sentence`), `words` kosong dan setiap baris punya
 ### `POST /api/v1/system/open-folder`
 - **FR:** FR-018, FR-025 · Membuka file explorer OS (Explorer/Finder) di komputer lokal. **Request:** `{ "target": "output" }` atau `{ "target": "clip", "clip_id": 55 }` (membuka folder output dengan file Klip terpilih) atau `{ "target": "stream", "stream_id": 12 }`. Path dibangun dari ID/pengaturan, bukan dari input bebas.
 - **Response 200:** `{ "opened": true }` · **Error:** 404 (Klip belum dirender / folder tidak ada).
+
+### `GET /api/v1/system/usage`
+- **Response 200:** `{ "days": 30, "transcribed_ms": 30000000 }`. Jumlah durasi potongan transkripsi `done` menurut `created_at`; stream yang sudah dihapus tidak terhitung (K-109).
 
 ### `GET /api/v1/settings` · `PATCH /api/v1/settings`
 - **FR:** FR-021 · **Response GET 200:**
@@ -641,6 +651,8 @@ Keputusan yang diambil saat implementasi karena spesifikasi belum merinci; nomor
 ## Riwayat Perubahan
 | Versi | Tanggal | Perubahan |
 |---|---|---|
+| 1.27 | 2026-12-23 | `GET /system/usage` (keputusan #109, K-109) |
+| 1.26 | 2026-12-23 | `POST /clips/{id}/check-subtitles` (keputusan #108, K-108) |
 | 1.25 | 2026-12-22 | `GET /streams/{id}` menambah `llm_failures` (keputusan #107, K-107) |
 | 1.24 | 2026-12-13 | Endpoint Alur otomatis dan Unggahan milik Naskah (keputusan #101, K-101) |
 | 1.23 | 2026-12-13 | Endpoint animasi adegan, palet, dan `llm_models.animate_scene` (keputusan #100, K-100) |

@@ -4,7 +4,7 @@ from typing import Literal
 from fastapi import APIRouter
 from pydantic import BaseModel, ConfigDict, Field, model_validator
 
-from klipin import system
+from klipin import system, usage
 from klipin.api.deps import DbSession
 from klipin.api.errors import ApiError, user_error
 from klipin.config import get_config
@@ -43,6 +43,11 @@ def health() -> dict:
     checks = [asdict(c) for c in run_checks(cfg, include_port=False)]
     return {"ok": all(c["ok"] for c in checks), "checks": checks,
             "home": str(cfg.klipin_home), "backup_dir": str(backup_dir(cfg.klipin_home))}
+
+
+@router.get("/usage")
+def get_usage(db: DbSession) -> dict:
+    return {"days": usage.USAGE_DAYS, "transcribed_ms": usage.transcribed_ms(db.connection())}
 
 
 @router.post("/update-ytdlp")

@@ -20,9 +20,11 @@ from klipin.providers.llm import (
     anthropic_script,
     anthropic_translate,
     scene_animation,
+    subtitle_check,
 )
 from klipin.providers.llm.base import (
     MSG_CAPTION_FAILED,
+    MSG_CHECK_FAILED,
     MSG_SCRIPT_FAILED,
     MSG_TRANSLATE_FAILED,
     AnimationInput,
@@ -41,10 +43,14 @@ from klipin.providers.llm.base import (
     ScriptInput,
     ScriptWriter,
     ScriptWriterError,
+    SubtitleChecker,
+    SubtitleCheckError,
+    SubtitleCheckInput,
     TranslateInput,
     TranslationError,
     Translator,
     WindowInput,
+    WordFix,
 )
 from klipin.worker.process import JobCancelled
 
@@ -599,6 +605,37 @@ class GeminiSceneAnimator(SceneAnimator):
             parse_text=scene_animation.parse,
             error_cls=AnimatorError,
             user_msg="Animasi gagal dibuat.",
+        )
+
+
+class GeminiSubtitleChecker(SubtitleChecker):
+    """Adapter `check_subtitles` lewat Google Gemini API."""
+
+    name = "gemini"
+
+    def __init__(self, api_key: str, model: str, *, client: httpx.Client | None = None,
+                 sleep: Callable[[float], None] = time.sleep) -> None:
+        self._api_key = api_key
+        self.model = model
+        self._client = client
+        self._sleep = sleep
+
+    def check(self, inp: SubtitleCheckInput) -> list[WordFix]:
+        return _call_short_task(
+            client=self._client,
+            api_key=self._api_key,
+            model=self.model,
+            system_prompt=subtitle_check.SYSTEM_PROMPT,
+            user_prompt=subtitle_check.build_prompt(inp),
+            schema=subtitle_check.OUTPUT_SCHEMA,
+            max_output_tokens=subtitle_check.MAX_TOKENS,
+            timeout_s=subtitle_check.TIMEOUT_S,
+            backoff_s=TRANSLATE_BACKOFF_S,
+            max_retry_after_s=TRANSLATE_MAX_RETRY_AFTER_S,
+            sleep=self._sleep,
+            parse_text=lambda body: subtitle_check.parse(body, inp.words),
+            error_cls=SubtitleCheckError,
+            user_msg=MSG_CHECK_FAILED,
         )
 
 

@@ -341,6 +341,33 @@ export const translateClipSubtitles = (id: number, force = false) =>
     { target: "id", force },
   );
 
+export interface SubtitleSuggestion {
+  words: { word_id: number; original: string; text: string }[];
+  reason: string;
+}
+
+export interface SubtitleCheck {
+  suggestions: SubtitleSuggestion[];
+  /** jumlah saran sebelum ada yang ditolak */
+  found: number;
+}
+
+export const subtitleCheckKey = (clipId: number) => ["clips", "subtitle-check", clipId] as const;
+
+/** Dijalankan hanya lewat `refetch()`; hasilnya bertahan saat pindah tab atau klip. */
+export function useSubtitleCheck(clipId: number) {
+  return useQuery({
+    queryKey: subtitleCheckKey(clipId),
+    queryFn: async (): Promise<SubtitleCheck> => {
+      const { suggestions } = await post<{ suggestions: SubtitleSuggestion[] }>(`/clips/${clipId}/check-subtitles`);
+      return { suggestions, found: suggestions.length };
+    },
+    enabled: false,
+    retry: false,
+    gcTime: Infinity,
+  });
+}
+
 export const transcribeClip = (id: number) =>
   post<{ job: { id: number; status: string } | null; already_transcribed?: boolean }>(
     `/clips/${id}/transcribe`,

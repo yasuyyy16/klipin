@@ -11,6 +11,7 @@ import type { SubtitleStyleItem } from "../api/styles";
 import { formatClock } from "../format";
 import { Button } from "./Button";
 import { inputClass } from "./Field";
+import { SubtitleCheckPanel } from "./SubtitleCheckPanel";
 
 interface SubtitleEditorProps {
   clip: ClipDetail;
@@ -21,11 +22,13 @@ interface SubtitleEditorProps {
   subtitles: ClipSubtitlesResponse | null;
   segments: TranscriptSegment[];
   disabled: boolean;
+  saving: boolean;
   translating: boolean;
   sourceDeleted?: boolean;
   transcribingClip?: boolean;
   subtitlePosition?: { xPct: number; yPct: number };
   onSeek: (ms: number) => void;
+  onListen: (ms: number) => void;
   onSelectStyle: (styleId: number) => void;
   onSelectLanguage: (lang: "source" | "id") => void;
   onRetranslate: () => void;
@@ -41,6 +44,9 @@ interface SubtitleEditorProps {
 function emptyOverrides(): SubtitleOverrides {
   return { words: {}, line_breaks_after_word_ids: [] };
 }
+
+/** Di luar komponen supaya hanya jalan saat form muncul, bukan di setiap render. */
+const reveal = (el: HTMLElement | null) => el?.scrollIntoView({ block: "nearest" });
 
 function StyleThumbnail({ style }: { style: SubtitleStyleItem }) {
   const isWord = style.mode === "word_highlight";
@@ -82,10 +88,12 @@ export function SubtitleEditor({
   segments,
   disabled,
   translating,
+  saving,
   sourceDeleted = false,
   transcribingClip = false,
   subtitlePosition,
   onSeek,
+  onListen,
   onSelectStyle,
   onSelectLanguage,
   onRetranslate,
@@ -167,16 +175,15 @@ export function SubtitleEditor({
     setWordDraftText(ov === "" ? (raw?.word ?? "") : currentDisplayText);
   };
 
-  const commitWordText = (wordId: number, nextValue: string) => {
-    const cleaned = nextValue.trim();
-    const raw = rawWordById.get(wordId);
+  const commitWords = (changes: { word_id: number; text: string }[]) => {
     const nextWords = { ...overrides.words };
-    if (!cleaned) {
-      nextWords[String(wordId)] = "";
-    } else if (raw && cleaned === raw.word) {
-      delete nextWords[String(wordId)];
-    } else {
-      nextWords[String(wordId)] = cleaned;
+    for (const { word_id, text } of changes) {
+      const cleaned = text.trim();
+      if (cleaned && cleaned === rawWordById.get(word_id)?.word) {
+        delete nextWords[String(word_id)];
+      } else {
+        nextWords[String(word_id)] = cleaned;
+      }
     }
     onChangeOverrides(withPos({ words: nextWords, line_breaks_after_word_ids: overrides.line_breaks_after_word_ids }));
   };
@@ -213,11 +220,71 @@ export function SubtitleEditor({
   const handleSubmitWord = (e: FormEvent) => {
     e.preventDefault();
     if (selectedWordId === null || disabled) return;
-    commitWordText(selectedWordId, wordDraftText);
+    commitWords([{ word_id: selectedWordId, text: wordDraftText }]);
   };
 
   const lines = subtitles?.lines ?? [];
   const translatedLines = clip.translated_lines ?? [];
+
+  const selectedInLines = lines.some((line) => line.words.some((w) => w.word_id === selectedWordId));
+  // tampil di bawah baris katanya; kata yang disembunyikan tidak punya baris, jadi formnya di atas daftar
+  const wordForm = selectedWordId !== null && (
+    <form
+      ref={reveal}
+      onSubmit={handleSubmitWord}
+      className="w-full space-y-2 rounded-card border border-primary/60 bg-bg p-3"
+      aria-label="Edit kata terpilih"
+    >
+      <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
+        <span className="font-medium text-text">
+          Kata asli: <code className="rounded bg-surface px-1.5 py-0.5 font-mono text-text">{selectedRawWord?.word ?? selectedWordId}</code>
+          {selectedRawWord?.confidence !== null && selectedRawWord?.confidence !== undefined && (
+            <span className="ml-2 text-muted">
+              (confidence {Math.round(selectedRawWord.confidence * 100)}%)
+            </span>
+          )}
+        </span>
+        <button
+          type="button"
+          onClick={() => setSelectedWordId(null)}
+          className="text-muted hover:text-text"
+        >
+          Tutup ✕
+        </button>
+      </div>
+      <div className="flex flex-wrap items-center gap-2">
+        <label htmlFor="edit-word-input" className="sr-only">
+          Teks kata pengganti
+        </label>
+        <input
+          id="edit-word-input"
+          type="text"
+          maxLength={100}
+          disabled={controlsDisabled}
+          value={wordDraftText}
+          onChange={(e) => setWordDraftText(e.target.value)}
+          className={`${inputClass} min-w-40 flex-1`}
+        />
+        <Button type="submit" variant="primary" className="px-2.5" disabled={controlsDisabled}>
+          Simpan kata
+        </Button>
+        <Button className="px-2.5" disabled={controlsDisabled} onClick={() => toggleHideWord(selectedWordId)}>
+          {selectedIsHidden ? "Tampilkan kembali" : "Sembunyikan"}
+        </Button>
+        <Button
+          className="px-2.5"
+          aria-pressed={selectedHasBreak}
+          disabled={controlsDisabled}
+          onClick={() => toggleLineBreak(selectedWordId)}
+        >
+          {selectedHasBreak ? "Hapus pemisah ↵" : "Pemisah baris ↵"}
+        </Button>
+        <Button className="px-2.5" disabled={controlsDisabled} onClick={() => resetSingleWord(selectedWordId)}>
+          Reset kata
+        </Button>
+      </div>
+    </form>
+  );
 
   const commitTranslatedLine = (idx: number, nextText: string) => {
     const cleaned = nextText.trim();
@@ -379,7 +446,7 @@ export function SubtitleEditor({
             Kelola gaya di Pengaturan
           </a>
         </div>
-        <div className="grid grid-cols-2 gap-2 sm:grid-cols-3">
+        <div className="grid grid-cols-2 gap-2 sm:max-[900px]:grid-cols-3">
           {styles.map((style) => {
             const selected = style.id === clip.subtitle_style_id;
             return (
@@ -538,61 +605,22 @@ export function SubtitleEditor({
             </div>
           </div>
 
-          {selectedWordId !== null && (
-            <form
-              onSubmit={handleSubmitWord}
-              className="space-y-2 rounded-card border border-primary/60 bg-bg p-3"
-              aria-label="Edit kata terpilih"
-            >
-              <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
-                <span className="font-medium text-text">
-                  Kata asli: <code className="rounded bg-surface px-1.5 py-0.5 font-mono text-text">{selectedRawWord?.word ?? selectedWordId}</code>
-                  {selectedRawWord?.confidence !== null && selectedRawWord?.confidence !== undefined && (
-                    <span className="ml-2 text-muted">
-                      (confidence {Math.round(selectedRawWord.confidence * 100)}%)
-                    </span>
-                  )}
-                </span>
-                <button
-                  type="button"
-                  onClick={() => setSelectedWordId(null)}
-                  className="text-muted hover:text-text"
-                >
-                  Tutup ✕
-                </button>
-              </div>
-              <div className="flex flex-wrap items-center gap-2">
-                <label htmlFor="edit-word-input" className="sr-only">
-                  Teks kata pengganti
-                </label>
-                <input
-                  id="edit-word-input"
-                  type="text"
-                  maxLength={100}
-                  disabled={controlsDisabled}
-                  value={wordDraftText}
-                  onChange={(e) => setWordDraftText(e.target.value)}
-                  className={`${inputClass} min-w-40 flex-1`}
-                />
-                <Button type="submit" variant="primary" disabled={controlsDisabled}>
-                  Simpan kata
-                </Button>
-                <Button disabled={controlsDisabled} onClick={() => toggleHideWord(selectedWordId)}>
-                  {selectedIsHidden ? "Tampilkan kembali" : "Sembunyikan"}
-                </Button>
-                <Button
-                  aria-pressed={selectedHasBreak}
-                  disabled={controlsDisabled}
-                  onClick={() => toggleLineBreak(selectedWordId)}
-                >
-                  {selectedHasBreak ? "Hapus pemisah ↵" : "Pemisah baris ↵"}
-                </Button>
-                <Button disabled={controlsDisabled} onClick={() => resetSingleWord(selectedWordId)}>
-                  Reset kata
-                </Button>
-              </div>
-            </form>
+          {lines.length > 0 && (
+            <SubtitleCheckPanel
+              clipId={clip.id}
+              words={rawWordById}
+              overrides={overrides}
+              disabled={controlsDisabled}
+              saving={saving}
+              onListen={sourceDeleted ? undefined : onListen}
+              onAccept={(s) => {
+                setSelectedWordId(null);
+                commitWords(s.words);
+              }}
+            />
           )}
+
+          {!selectedInLines && wordForm}
 
           {lines.length === 0 ? (
             <div className="space-y-2 rounded-input border border-border bg-bg p-3 text-sm text-muted">
@@ -608,7 +636,7 @@ export function SubtitleEditor({
               )}
             </div>
           ) : (
-            <ul className="space-y-2">
+            <ul className="space-y-2" aria-label="Baris subtitle">
               {lines.map((line, lineIdx) => (
                 <li
                   key={`${line.start_ms}-${lineIdx}`}
@@ -655,6 +683,7 @@ export function SubtitleEditor({
                       );
                     })}
                   </div>
+                  {line.words.some((w) => w.word_id === selectedWordId) && wordForm}
                 </li>
               ))}
             </ul>

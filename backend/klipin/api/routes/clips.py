@@ -123,6 +123,11 @@ def translate_clip(clip_id: int, db: DbSession, body: TranslateRequest | None = 
     return subtitles.translate_clip(db, clip_id, target=target, force=force)
 
 
+@router.post("/clips/{clip_id}/check-subtitles")
+def check_clip_subtitles(clip_id: int, db: DbSession) -> dict:
+    return subtitles.check_clip(db, clip_id)
+
+
 @router.post("/clips/{clip_id}/transcribe")
 def transcribe_clip(clip_id: int, db: DbSession) -> JSONResponse:
     job, already = clips.transcribe_clip(db, clip_id)

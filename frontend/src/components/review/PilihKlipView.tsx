@@ -577,7 +577,7 @@ export function PilihKlipView(p: PilihKlipViewProps) {
         </div>
       </header>
 
-      <PipelineProgress streamId={stream.id} />
+      <PipelineProgress streamId={stream.id} processing={stream.status === "processing"} />
       {p.notices.held && (
         <Notice tone="warning">
           <p>Menunggu konfirmasi transkripsi.</p>

@@ -17,6 +17,7 @@ from klipin.subtitles.build import (
     build_subtitles,
     group_words,
 )
+from klipin.subtitles.check import check_clip
 from klipin.subtitles.srt import to_srt
 from klipin.subtitles.translate import translate_clip
 
@@ -29,6 +30,7 @@ __all__ = [
     "SubtitleWord",
     "build_source_lines",
     "build_subtitles",
+    "check_clip",
     "default_fonts_dir",
     "ffmpeg_ass_filter",
     "group_words",

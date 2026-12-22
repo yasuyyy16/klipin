@@ -181,7 +181,7 @@ export function LayoutEditorPanel({
     <div className="space-y-4">
       <div className="space-y-2">
         <h2 className="font-medium">Preset Layout</h2>
-        <div className="grid grid-cols-2 gap-2 sm:grid-cols-3">
+        <div className="grid grid-cols-2 gap-2 sm:max-[900px]:grid-cols-3">
           {presets.map((preset) => {
             const selected = preset.id === activePreset.id;
             return (

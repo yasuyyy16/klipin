@@ -8,6 +8,7 @@
 """
 
 import json
+from datetime import UTC, datetime, timedelta
 from typing import Any
 
 from sqlalchemy import Connection, text
@@ -16,6 +17,7 @@ from klipin.config import get_config
 
 LLM_WINDOWS_PER_HOUR = 120  # BR-003
 HOUR_MS = 3_600_000
+USAGE_DAYS = 30
 # Halaman harga resmi (dicek 2026-11-21; 07-integrasi.md §"Tautan harga").
 PRICING_LINKS = {
     "deepgram": "https://deepgram.com/pricing",
@@ -59,6 +61,14 @@ def format_duration(ms: int) -> str:
 def estimated_llm_windows(audio_ms: int) -> int:
     """Dibulatkan biasa (minimal 1): ceil membuat 30,03 detik menjadi 2 jendela."""
     return max(1, round(audio_ms / HOUR_MS * LLM_WINDOWS_PER_HOUR)) if audio_ms > 0 else 0
+
+
+def transcribed_ms(conn: Connection) -> int:
+    """Audio yang selesai ditranskripsi dalam `USAGE_DAYS` hari; stream yang dihapus tidak terhitung."""
+    since = (datetime.now(UTC) - timedelta(days=USAGE_DAYS)).strftime("%Y-%m-%dT%H:%M:%SZ")
+    return conn.execute(text(
+        "SELECT coalesce(sum(end_ms - start_ms), 0) FROM transcription_chunks "
+        "WHERE status = 'done' AND created_at >= :since"), {"since": since}).scalar_one()
 
 
 def ranges_audio_ms(ranges: list | None) -> int:

@@ -1,5 +1,5 @@
 # Integrasi Pihak Ketiga: Klipin
-> Versi 2.21 · 2026-12-22 · Status: Draf · Dokumen terkait: 01-prd.md, 02-requirements.md, 04-arsitektur.md, 05-database.md, 06-api.md
+> Versi 2.22 · 2026-12-23 · Status: Draf · Dokumen terkait: 01-prd.md, 02-requirements.md, 04-arsitektur.md, 05-database.md, 06-api.md
 
 Fakta tentang layanan pihak ketiga di dokumen ini dicek pada 2026-11-20 dan **bisa berubah**. Harga tidak ditulis; cek di situs penyedia. Setiap integrasi dibungkus adapter (ADR-003) agar mudah diganti.
 
@@ -100,6 +100,7 @@ Pada #11 dan #12 kesalahan didominasi kata hilang (629 dan 779 kata), merata di 
   |---|---|---|---|
   | `judge_highlight` | Transkrip jendela ±90 detik (dengan `S1/S2` dan timestamp detik relatif), bahasa, ringkasan Sinyal Audio/Chat (angka), Preset Layout | JSON (skema di bawah) | FR-011 |
   | `translate_lines` | Daftar baris subtitle `[{i, text}]` + 2 baris konteks sebelum/sesudah, maksimal 20 baris per permintaan | `[{i, text}]` bahasa Indonesia, gaya santai sesuai ucapan | FR-016 |
+  | `check_subtitles` | Kata subtitle bernomor (maksimal 200 per permintaan), bahasa, judul stream, nama Kanal, 150 kata konteks di tiap sisi dari 2 menit sebelum dan sesudah Klip | JSON `{corrections[{first, last, text, reason}]}`; saran yang nomornya di luar daftar, lebih dari 5 kata, tumpang tindih, atau hanya beda huruf besar dan tanda baca dibuang. Memakai model `translate_lines`. Timeout 60 detik, 2 percobaan, paralel 4 | FR-016 |
   | `write_captions` | Transkrip Klip, judul, Kanal, kategori, Bahasa Tampil, daftar platform + batas panjangnya | JSON per platform `{title?, caption, hashtags[3–8]}`, gaya sesuai platform, tanpa klaim menyesatkan | FR-027 |
   | `write_script` | Topik, arahan, bahasa, target durasi (2,5 kata per detik); saat tulis ulang juga Naskah sekarang dan catatan | JSON `{title, scenes[1–40]{narration, visual, check, suggestion}}`; `check` diisi bila ada fakta yang bisa salah. Timeout 90 detik, 2 percobaan | FR-032 |
   | `animate_scene` | Seluruh narasi, adegan yang dibuat, durasi, palet; saat memperbaiki juga versi sebelumnya, daftar masalah, dan catatan | JSON `{css, html, js}` |
@@ -335,6 +336,7 @@ Keputusan yang diambil saat implementasi karena spesifikasi belum merinci; nomor
 ## Riwayat Perubahan
 | Versi | Tanggal | Perubahan |
 |---|---|---|
+| 2.22 | 2026-12-23 | INT-05: tugas `check_subtitles` (keputusan #108, K-108) |
 | 2.21 | 2026-12-22 | INT-04 Deepgram: `language=multi` untuk semua chunk, tanda hubung kata ulang, batas durasi kata (keputusan #106, K-106) |
 | 2.20 | 2026-12-22 | INT-01: yt-dlp 30 percobaan dengan jeda 1–30 detik, saran "Coba lagi" saat koneksi putus (keputusan #103, K-103 di `02-requirements.md`) |
 | 2.19 | 2026-12-13 | INT-15 HyperFrames dan tugas `animate_scene` (keputusan #100, K-100) |

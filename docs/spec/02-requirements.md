@@ -1,5 +1,5 @@
 # Spesifikasi Kebutuhan: Klipin
-> Versi 1.26 · 2026-12-22 · Status: Draf · Dokumen terkait: 01-prd.md, 07-integrasi.md
+> Versi 1.27 · 2026-12-23 · Status: Draf · Dokumen terkait: 01-prd.md, 07-integrasi.md
 
 ## 1. Kebutuhan Fungsional
 Semua FR dijalankan oleh peran **Pengguna** (satu-satunya peran). Istilah mengikuti Kamus Istilah di 01-prd.md.
@@ -159,6 +159,7 @@ Semua FR dijalankan oleh peran **Pengguna** (satu-satunya peran). Istilah mengik
   - [ ] Given stream Indonesia, when Klip dibuat, then subtitle berbahasa Indonesia dan opsi terjemahan tidak ditampilkan.
   - [ ] Given stream Inggris dan Pengguna memilih Bahasa Tampil "Indonesia", when terjemahan selesai (≤ 30 detik untuk Klip 60 detik), then pratinjau menampilkan teks Indonesia dengan waktu baris yang sama dengan baris Inggris asli.
   - [ ] Given terjemahan gagal setelah 2 kali coba, when terjadi, then Bahasa Tampil kembali ke `source` dan tampil pesan "Terjemahan gagal, subtitle memakai bahasa asli."
+  - [ ] Given Klip dengan subtitle bahasa asli, when Pengguna menekan "Cek dengan AI", then tampil saran kata yang mungkin salah dengar beserta alasannya, dan subtitle baru berubah setelah satu saran diterima (K-108).
 
 ### FR-017 Gaya Subtitle
 - **Fitur/Story:** F-09, US-011
@@ -477,6 +478,7 @@ Keputusan yang diambil saat implementasi karena spesifikasi belum merinci; nomor
 - **K-104** (disetujui pemilik 2026-12-22) Mode transkripsi kandidat dulu menilai jendela sebanyak 3x batas BR-006 (`JUDGED_PER_CANDIDATE`), non-overlap dan diurutkan dari skor pra-seleksi. Sebelumnya jumlahnya sama dengan batas BR-006, jadi tiap jendela yang ditolak LLM (K-83) langsung mengurangi Kandidat Klip. Jumlah Kandidat Klip tetap dibatasi BR-006. Audio yang ditranskripsi ikut naik sekitar 3x: stream 2 jam mengirim sekitar 40 menit, melewati ambang `confirm_usage_over_min` bawaan (30 menit), sehingga Job `transcribe` menunggu konfirmasi FR-022. "Hitung ulang skor" memakai pilihan jendela tersimpan, jadi stream yang diproses sebelum keputusan ini tidak mendapat jendela tambahan. Mode `full` dan analisis live bertahap tidak berubah. Data uji: `docs/CATATAN-SESI.md`. _(kode: `worker/handlers/score_highlights.py` (`select_candidate_ranges`))_
 - **K-105** (disetujui pemilik 2026-12-22) Penilaian ulang ("Hitung ulang skor", coba ulang, dan blok analisis live) tidak menghapus Kandidat `auto` yang sudah diedit. Tandanya `clips.updated_at` berbeda dari `created_at`, karena semua jalur edit memperbaruinya; Region Cam otomatis (K-102) tidak. Kandidat yang pernah disetujui atau ditolak lalu dikembalikan ikut terlindungi. Rentangnya dihindari Kandidat baru (BR-005) dan, sama seperti Klip yang sudah direview, tidak dihitung dalam batas BR-006. `apply_to_stream_clips` untuk Region Cam tidak menandai Klip lain yang belum diedit. _(kode: `worker/handlers/score_highlights.py` (`REPLACEABLE`), `layouts.set_clip_regions`)_
 - **K-107** (disetujui pemilik 2026-12-22) Penilaian LLM yang gagal tampil di "Pilih klip". Job `score_highlights` tetap `succeeded` dan skor memakai Sinyal yang ada (BR-002), tetapi sebab yang paling sering disimpan di `checkpoint.llm_error` dalam Bahasa Indonesia; isi balasan penyedia hanya masuk log. `GET /streams/{id}` menghitung `llm_failures` dari jendela terpilih yang belum berhasil dinilai, hanya saat stream `ready`, dengan sebab dari Job skor penuh terakhir yang `succeeded` (blok analisis live tidak dihitung). "Nilai ulang dengan AI" memakai penilaian ulang yang sama dengan "Hitung ulang skor", jadi K-105 berlaku. Menggantikan pesan yang menebak dari Klip tanpa kategori. _(kode: `score_highlights._judge`, `streams._llm_failures`, `providers/llm/base.py` (`failure_message`), `PilihKlipView.tsx`)_
+- **K-108** (disetujui pemilik 2026-12-23) Panel "Cek salah dengar" di tab Subtitle. LLM membaca teks yang tampil (setelah diedit, tanpa kata yang disembunyikan) dan menandai kata yang mungkin salah dengar; Pengguna mendengar bagian itu lalu menerima atau menolak satu per satu. Saran tidak pernah diterapkan otomatis, karena model hanya membaca teks dan hasilnya bisa berbeda tiap kali. Endpoint sinkron `POST /clips/{id}/check-subtitles` tidak menyimpan apa pun; menerima saran memakai `subtitle_overrides` (BR-011). Saran memuat paling banyak 5 kata. Bila jumlah kata berubah, kelebihannya digabung ke kata terakhir dan kata sisa disembunyikan. Saran gugur bila katanya sudah diedit atau keluar dari rentang Klip. Tugas LLM `check_subtitles` memakai model `translate_lines` (07-integrasi.md INT-05). _(kode: `subtitles/check.py`, `providers/llm/subtitle_check.py`, `components/SubtitleCheckPanel.tsx`)_
 
 ## Asumsi & Pertanyaan Terbuka
 - [ASUMSI] Bobot skor default (30/20/50), ambang skor 40, dan rumus jumlah kandidat (BR-006) adalah titik awal; dikalibrasi setelah uji dengan 3–5 stream nyata.
@@ -491,6 +493,7 @@ Keputusan yang diambil saat implementasi karena spesifikasi belum merinci; nomor
 ## Riwayat Perubahan
 | Versi | Tanggal | Perubahan |
 |---|---|---|
+| 1.27 | 2026-12-23 | FR-016: cek kata salah dengar dengan AI (keputusan #108, K-108) |
 | 1.26 | 2026-12-22 | FR-012: penilaian LLM yang gagal tampil di "Pilih klip" (keputusan #107, K-107) |
 | 1.25 | 2026-12-22 | FR-012: "Hitung ulang skor" mempertahankan Kandidat yang sudah diedit (keputusan #105, K-105) |
 | 1.24 | 2026-12-22 | Rentang saran LLM sampai ± 15 detik di luar jendela, id stream tidak memungut folder lama (keputusan #103, K-103); BR-003: mode kandidat dulu menilai 3x batas BR-006 (keputusan #104, K-104) |

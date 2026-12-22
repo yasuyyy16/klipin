@@ -78,9 +78,13 @@ test("Faceless: naskah disetujui menjadi video yang bisa diunduh", async ({ page
 
 test("Faceless: suara gagal menyebut sebabnya dan bisa dicoba lagi", async ({ page, request }) => {
   const t = await token(page);
+  await approvedScript(request, t, "Naskah lain", ["Halo."]);
+  await page.reload();
+  await expect(page.getByText("Naskah lain")).toBeVisible();
   const id = await approvedScript(request, t, "Naskah gagal", ["Ini [gagal] dibacakan."]);
+  // naskah dibuat lewat API: daftar yang sudah termuat belum memuatnya, halaman harus menunggu yang baru
   await page.goto(`/#/video?id=${id}`);
-  await page.reload(); // naskah dibuat lewat API, jadi daftar di halaman yang sudah terbuka belum memuatnya
+  await expect(page.getByRole("heading", { name: "Naskah gagal" })).toBeVisible();
   await page.getByRole("button", { name: "Buat suara" }).click();
   await expect(page.getByRole("alert")).toContainText("HTTP 502");
   await expect(page.getByRole("button", { name: "Buat suara" })).toBeEnabled();

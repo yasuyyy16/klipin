@@ -176,3 +176,19 @@ def test_cookies_lifecycle(api, home):
     assert del_resp.status_code == 200
     assert del_resp.json() == {"present": False, "size_bytes": None, "updated_at": None}
     assert not (home / "cookies.txt").exists()
+
+
+def test_usage_sums_transcribed_audio_of_last_30_days(api, engine):
+    assert api.get("/api/v1/system/usage").json() == {"days": 30, "transcribed_ms": 0}
+    recent, old = "strftime('%Y-%m-%dT%H:%M:%SZ', 'now', '-29 days')", "strftime('%Y-%m-%dT%H:%M:%SZ', 'now', '-31 days')"
+    with engine.begin() as conn:
+        conn.execute(text("INSERT INTO source_streams (id, source_type, platform, source_url, title, status) "
+                          "VALUES (1, 'vod_url', 'youtube', 'https://youtu.be/x', 'Stream', 'ready')"))
+        for i, (start, end, status, created) in enumerate([
+            (0, 600_000, "done", recent), (600_000, 690_000, "done", recent),
+            (700_000, 800_000, "pending", recent), (900_000, 990_000, "done", old),
+        ]):
+            conn.execute(text(
+                "INSERT INTO transcription_chunks (source_stream_id, chunk_index, start_ms, end_ms, status, created_at) "
+                f"VALUES (1, :i, :a, :b, :st, {created})"), {"i": i, "a": start, "b": end, "st": status})
+    assert api.get("/api/v1/system/usage").json() == {"days": 30, "transcribed_ms": 690_000}

@@ -306,10 +306,13 @@ function VideoEditor({ id, aside }: { id: number; aside: ReactNode }) {
 /** P-12 Buat video: suara, gambar atau animasi per adegan, lalu render naskah yang sudah disetujui. */
 export default function P12BuatVideo() {
   const { query } = useLocation();
-  const { data, isLoading, isError, refetch } = useScripts();
+  const { data, isLoading, isFetching, isError, refetch } = useScripts();
   const approved = data?.items.filter((s) => s.status === "approved") ?? [];
   const wanted = Number(query.get("id"));
-  const selected = approved.find((s) => s.id === wanted) ?? approved[0];
+  const match = approved.find((s) => s.id === wanted);
+  // daftar tersimpan bisa belum memuat naskah yang diminta: tunggu yang baru sebelum memilih naskah lain
+  const waiting = isLoading || (wanted > 0 && !match && isFetching);
+  const selected = match ?? (waiting ? undefined : approved[0]);
   const pinId = selected && selected.id !== wanted ? selected.id : null;
   useEffect(() => {
     if (pinId !== null) window.location.replace(`#/video?id=${pinId}`);
@@ -324,14 +327,14 @@ export default function P12BuatVideo() {
         </div>
         <p className="text-sm text-muted-foreground">Buat suaranya, isi tiap adegan dengan gambar sendiri atau animasi AI, lalu render jadi MP4 9:16 dengan subtitle.</p>
       </header>
-      {isLoading && <p role="status" className="text-[13px] text-muted-foreground">Memuat naskah…</p>}
+      {waiting && <p role="status" className="text-[13px] text-muted-foreground">Memuat naskah…</p>}
       {isError && (
         <div role="alert" className="flex flex-wrap items-center gap-3">
           <p className="text-[13px] text-destructive">Naskah gagal dimuat.</p>
           <Button variant="outline" onClick={() => refetch()}>Coba lagi</Button>
         </div>
       )}
-      {data && !selected && (
+      {data && !selected && !waiting && (
         <Card className="flex flex-col items-start gap-3 border-dashed text-[13px] text-text-2">
           <p>Belum ada naskah yang disetujui. Setujui satu naskah dulu, lalu videonya dibuat di sini.</p>
           <Button asChild variant="outline"><a href="#/naskah">Buka Cek naskah</a></Button>

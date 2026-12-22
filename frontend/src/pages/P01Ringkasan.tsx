@@ -1,6 +1,7 @@
 import { useState, type ReactNode } from "react";
 import { JOB_TYPE_LABEL, useActiveJobs, useJobs } from "@/api/jobs";
 import { useScripts, type Script } from "@/api/scripts";
+import { useUsage } from "@/api/settings";
 import { useStreams, type Stream } from "@/api/streams";
 import { PLATFORM_FULL_LABEL, useAllUploads, type UploadListItem } from "@/api/uploads";
 import { QueuePauseButton } from "@/components/queue/QueuePauseButton";
@@ -11,6 +12,7 @@ import { Badge } from "@/components/ui/badge";
 import { Button, buttonVariants } from "@/components/ui/button";
 import { Card, CardDescription, CardTitle } from "@/components/ui/card";
 import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
+import { formatDurationWords } from "@/format";
 import { FACELESS_ENABLED } from "@/lib/flags";
 
 type Filter = "semua" | Source;
@@ -147,6 +149,7 @@ export default function P01Ringkasan() {
   const activeQuery = useActiveJobs();
   const failedQuery = useJobs("failed");
   const uploadsQuery = useAllUploads();
+  const usageQuery = useUsage();
   const shown = (uploadsQuery.data?.items ?? []).filter((u) =>
     filter === "semua" || (u.script_id !== null) === (filter === "faceless"));
   const published = shown.filter((u) => u.status === "uploaded");
@@ -259,7 +262,11 @@ export default function P01Ringkasan() {
           value={failedTotal ?? "…"}
           sub="lihat di Antrean & render"
         />
-        <Kpi label="Kuota terpakai" value={<NoData />} sub="Pemakaian token belum dicatat." />
+        <Kpi
+          label="Audio ditranskripsi"
+          value={usageQuery.isError ? <NoData /> : usageQuery.data ? formatDurationWords(usageQuery.data.transcribed_ms) : "…"}
+          sub={usageQuery.isError ? "Pemakaian gagal dimuat." : "30 hari terakhir, dari stream yang tersimpan"}
+        />
       </section>
 
       <Card aria-labelledby="pipeline-title" className="flex flex-col gap-4">

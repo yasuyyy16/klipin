@@ -27,7 +27,13 @@ function stageState(job: Job | undefined) {
   }
 }
 
-export function PipelineProgress({ streamId }: { streamId: number }) {
+interface Props {
+  streamId: number;
+  /** stream masih `processing` */
+  processing: boolean;
+}
+
+export function PipelineProgress({ streamId, processing }: Props) {
   const { data } = useStreamJobs(streamId);
   // Job terbaru per tahap (daftar dari API sudah urut terbaru dulu); abaikan Job berrentang.
   const latest = (types: string[]) =>
@@ -37,7 +43,9 @@ export function PipelineProgress({ streamId }: { streamId: number }) {
     <ol aria-label="Progres pipeline" className="flex flex-wrap items-center gap-x-2 gap-y-1 text-xs">
       {STAGES.map((stage, i) => {
         const job = latest(stage.types);
-        const s = stageState(job);
+        // mode kandidat dulu menjalankan Job skor dua kali; yang pertama baru memilih bagian untuk ditranskripsi
+        const early = processing && stage.label === "Skor" && job?.status === "succeeded";
+        const s = stageState(early ? { ...job, status: "queued" } : job);
         return (
           <li key={stage.label} className="flex items-center gap-2">
             {i > 0 && <span aria-hidden="true" className="text-muted">·</span>}
