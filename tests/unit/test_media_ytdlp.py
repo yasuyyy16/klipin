@@ -90,7 +90,9 @@ def test_inspect_youtube_vod_with_chat_replay():
     assert ydl.opts["skip_download"] is True
     assert ydl.opts["format"] == "bv*[height<=1080]+ba/b[height<=1080]"
     assert ydl.opts["noplaylist"] is True
-    assert (ydl.opts["retries"], ydl.opts["fragment_retries"]) == (10, 10)
+    assert (ydl.opts["retries"], ydl.opts["fragment_retries"]) == (30, 30)
+    sleep = ydl.opts["retry_sleep_functions"]["http"]
+    assert [sleep(n=n) for n in (0, 1, 4, 9, 29)] == [1, 2, 16, 30, 30]
 
 
 def test_inspect_youtube_live():
@@ -156,6 +158,14 @@ def test_inspect_extraction_error_suggests_update():
     (
         "ERROR: unexpected extractor failure",
         ytdlp.MSG_YTDLP_FAILED,
+    ),
+    (
+        "[download] Got error: timed out. Giving up after 30 retries",
+        ytdlp.MSG_YTDLP_NETWORK,
+    ),
+    (
+        "Unable to download webpage: [Errno 11001] getaddrinfo failed",
+        ytdlp.MSG_YTDLP_NETWORK,
     ),
 ])
 def test_inspect_error_classification(raw_error, expected_msg):

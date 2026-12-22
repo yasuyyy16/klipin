@@ -78,6 +78,13 @@ def test_tc005_local_mp4_valid_reference_and_copy(api, engine, home, tmp_path):
     assert [j["job_type"] for j in r3.json()["jobs"]] == ["detect_layout", "transcribe"]
 
 
+def test_local_import_never_adopts_leftover_folder(api, home):
+    (home / "streams" / "5").mkdir(parents=True)
+    r = api.post("/api/v1/streams/local", json={"path": str(VALID_MP4), "channel_id": None,
+                                                "copy_to_workdir": False})
+    assert r.status_code == 201 and r.json()["stream"]["id"] == 6
+
+
 def test_tc006_local_mp4_without_audio_rejected(api, engine):
     resp = api.post(
         "/api/v1/streams/local",

@@ -1,5 +1,5 @@
 # Integrasi Pihak Ketiga: Klipin
-> Versi 2.19 · 2026-12-13 · Status: Draf · Dokumen terkait: 01-prd.md, 02-requirements.md, 04-arsitektur.md, 05-database.md, 06-api.md
+> Versi 2.20 · 2026-12-22 · Status: Draf · Dokumen terkait: 01-prd.md, 02-requirements.md, 04-arsitektur.md, 05-database.md, 06-api.md
 
 Fakta tentang layanan pihak ketiga di dokumen ini dicek pada 2026-11-20 dan **bisa berubah**. Harga tidak ditulis; cek di situs penyedia. Setiap integrasi dibungkus adapter (ADR-003) agar mudah diganti.
 
@@ -32,7 +32,7 @@ INT-08 dan INT-09 tidak memakai jaringan, jadi detailnya ada di 04-arsitektur.md
   4. Setelah berhenti: `ffmpeg -f concat -safe 0 -i list.txt -c copy source.mp4`.
 - **Data yang dikirim/diterima:** URL video; menerima file video & metadata. Tidak ada kredensial.
 - **Kredensial:** tidak ada. Opsi cookies browser (`--cookies-from-browser`) **tidak** diaktifkan secara default; tidak dipakai untuk VOD khusus subscriber.
-- **Kegagalan & retry:** error jaringan → yt-dlp `retries=10`, `fragment_retries=10`. Error ekstraksi (situs berubah) → Job `failed` dengan saran "Perbarui yt-dlp". Kick diketahui pernah mengembalikan 403 pada VOD tertentu, misalnya VOD khusus subscriber. Live putus < 60 detik → ambil ulang manifest maks. 6× (tiap 10 detik); ≥ 60 detik → rekaman diakhiri.
+- **Kegagalan & retry:** error jaringan → yt-dlp `retries=30`, `fragment_retries=30` dengan jeda 1–30 detik; bila tetap putus, Job `failed` dengan saran "Coba lagi" (unduhan dilanjutkan). Error ekstraksi (situs berubah) → Job `failed` dengan saran "Perbarui yt-dlp". Kick diketahui pernah mengembalikan 403 pada VOD tertentu, misalnya VOD khusus subscriber. Live putus < 60 detik → ambil ulang manifest maks. 6× (tiap 10 detik); ≥ 60 detik → rekaman diakhiri.
 - **Idempotensi:** satu Stream Sumber per `(platform, external_video_id)` yang belum `failed` (06-api.md `POST /streams`). File unduhan parsial dilanjutkan, bukan dibuat ulang.
 - **Biaya & kuota:** gratis (open source). Risiko pembatasan dari platform jika terlalu sering; Klipin hanya menjalankan 1 unduhan sekaligus.
 - **Fallback:** impor file lokal (FR-002) jika pengguna mengunduh video dengan cara lain yang sah.
@@ -334,6 +334,7 @@ Keputusan yang diambil saat implementasi karena spesifikasi belum merinci; nomor
 ## Riwayat Perubahan
 | Versi | Tanggal | Perubahan |
 |---|---|---|
+| 2.20 | 2026-12-22 | INT-01: yt-dlp 30 percobaan dengan jeda 1–30 detik, saran "Coba lagi" saat koneksi putus (keputusan #103, K-103 di `02-requirements.md`) |
 | 2.19 | 2026-12-13 | INT-15 HyperFrames dan tugas `animate_scene` (keputusan #100, K-100) |
 | 2.18 | 2026-12-13 | INT-14 suara narasi lewat `/audio/speech` (keputusan #99, K-99) |
 | 2.17 | 2026-12-13 | INT-05: tugas `write_script`, isi balasan 429/5xx dicatat di log (keputusan #98, K-98) |

@@ -46,7 +46,9 @@ def run_until_idle(engine, timeout=15.0):
         if not busy and not worker.active:
             return
         time.sleep(0.01)
-    raise AssertionError("pipeline tidak selesai")
+    with engine.connect() as conn:
+        left = conn.execute(text("SELECT job_type, status, progress_pct, log_tail FROM jobs")).all()
+    raise AssertionError(f"pipeline tidak selesai: {left}")
 
 
 def test_download_start_sets_downloading(db):

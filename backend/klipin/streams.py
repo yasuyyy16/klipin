@@ -99,6 +99,14 @@ def _find_or_create_channel(session: Session, info: ytdlp.InspectResult) -> int 
     return channel.id
 
 
+def _next_id(session: Session) -> int:
+    """Id yang belum pernah punya folder kerja. SQLite memakai ulang id stream yang dihapus, dan
+    isi folder yang tertinggal akan dikira milik stream baru (yt-dlp melewati berkas yang ada)."""
+    root = get_config().klipin_home / "streams"
+    used = [int(d.name) for d in root.iterdir() if d.name.isdecimal()] if root.is_dir() else []
+    return max([session.scalar(select(func.max(SourceStream.id))) or 0, *used]) + 1
+
+
 def _create_url_stream(
     session: Session,
     url: str,
@@ -123,6 +131,7 @@ def _create_url_stream(
     check_disk(expected_bytes, disk_free_bytes(get_config().klipin_home))
 
     stream = SourceStream(
+        id=_next_id(session),
         channel_id=_find_or_create_channel(session, info),
         source_type=source_type,
         platform=info.platform,
@@ -237,6 +246,7 @@ def create_local(
             )
 
     stream = SourceStream(
+        id=_next_id(session),
         channel_id=channel_id,
         source_type="local_file",
         platform="local",

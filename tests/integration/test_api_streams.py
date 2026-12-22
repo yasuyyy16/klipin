@@ -163,6 +163,21 @@ def test_import_reuses_channel_and_updates_name(api, engine, ydl):
     assert count(engine, "channels") == 1
 
 
+def test_new_stream_never_adopts_leftover_folder(api, engine, ydl, home):
+    """Folder stream yang sudah dihapus bisa tertinggal (berkas terkunci); SQLite memakai ulang id,
+    jadi VOD baru dulu memungut `source.mp4` lama tanpa mengunduh apa pun."""
+    leftover = home / "streams" / "13" / "source.mp4"
+    leftover.parent.mkdir(parents=True)
+    leftover.write_bytes(b"video stream lain")
+    (home / "streams" / "catatan").mkdir()
+    with engine.begin() as conn:
+        conn.exec_driver_sql("INSERT INTO source_streams (id, source_type, platform, title, status) "
+                             "VALUES (12, 'local_file', 'local', 'Lama', 'ready')")
+    stream = api.post("/api/v1/streams", json={"url": VOD_URL, "mode": "vod"}).json()["stream"]
+    assert stream["id"] == 14
+    assert leftover.read_bytes() == b"video stream lain"
+
+
 def test_tc003_insufficient_disk(api, engine, ydl, monkeypatch):
     monkeypatch.setattr(streams, "disk_free_bytes", lambda path: 4_100_000_000)
     r = api.post("/api/v1/streams", json={"url": VOD_URL, "mode": "vod"})

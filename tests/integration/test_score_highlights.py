@@ -154,6 +154,29 @@ def test_candidates_first_prefers_llm_judged_windows(db, monkeypatch, llm_availa
     assert (clips(db) == []) is llm_available
 
 
+def test_candidates_first_replaces_loud_windows_rejected_by_llm(db, monkeypatch):
+    """#104: jendela paling ramai yang ditolak LLM diganti jendela berikutnya; BR-006 tetap berlaku."""
+    with db.begin() as conn:
+        create_job(conn, "score_highlights", 1, checkpoint=json.dumps({"phase": "preselect"}))
+    run_job(claim(db, heavy=True))
+    with db.begin() as conn:
+        conn.execute(text("UPDATE jobs SET status = 'succeeded' WHERE job_type = 'transcribe'"))
+    loudest = {r[0] for r in q(
+        db, "SELECT start_ms FROM highlight_windows WHERE preselected = 1 "
+            "ORDER BY 0.6 * audio_signal + 0.4 * chat_signal DESC, start_ms LIMIT 3")}
+
+    class RejectLoudest(FakeJudge):
+        def _respond(self, w):
+            score = 20 if w.start_ms in loudest else 90
+            return super()._respond(w).model_copy(update={"score": score})
+
+    monkeypatch.setattr(sh, "get_judge", lambda engine: RejectLoudest())
+    assert run_score(db)[0] == "succeeded"
+    result = clips(db)
+    assert len(result) == 3  # 25 menit: maks. 3 walau lebih banyak yang lolos
+    assert all(c.score_llm == 90 for c in result)
+
+
 def test_channel_default_preset_used(db, fake):
     with db.begin() as conn:
         conn.execute(text("UPDATE channels SET default_layout_preset_id = "

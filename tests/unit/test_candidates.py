@@ -66,8 +66,13 @@ def test_br004_corrections():
     assert c.correct_range(w, (0, HOUR)) == (645_000, 660_000)
     mid = c.Scored(600_000, 660_000, 80, False, 20.0, 30.0)  # 10 dtk di tengah → simetris
     assert c.correct_range(mid, (0, HOUR)) == (617_500, 632_500)
-    out = c.Scored(600_000, 660_000, 80, False, -30.0, 200.0)  # di luar jendela → dijepit
-    assert c.correct_range(out, (0, HOUR)) == (600_000, 660_000)
+    # Keputusan #103: saran LLM boleh sampai 15 dtk di luar jendela (transkrip yang dibacanya)
+    late = c.Scored(600_000, 660_000, 80, False, 48.4, 70.8)  # Klip #124: kalimat kunci di 61–67
+    assert c.correct_range(late, (0, HOUR)) == (648_400, 670_800)
+    short = c.Scored(600_000, 660_000, 80, False, 56.0, 65.0)  # 9 dtk: tambahannya dari depan
+    assert c.correct_range(short, (0, HOUR)) == (650_000, 665_000)
+    out = c.Scored(600_000, 660_000, 80, False, -30.0, 200.0)  # lebih jauh dari itu → dijepit
+    assert c.correct_range(out, (0, HOUR)) == (585_000, 675_000)
     inverted = c.Scored(600_000, 660_000, 80, False, 40.0, 10.0)
     assert c.correct_range(inverted, (0, HOUR)) == (600_000, 660_000)
     edge = c.Scored(0, 10_000, 80, True)  # jendela pendek di awal stream

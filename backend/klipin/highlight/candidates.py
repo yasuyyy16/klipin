@@ -1,7 +1,7 @@
 """Pilih Kandidat Klip `auto` dari jendela berskor (FR-012, BR-004, BR-005, BR-006). Murni, tanpa I/O.
 
 - Rentang: saran LLM (detik relatif awal jendela) bila ada, selain itu batas jendela. Dikoreksi
-  (BR-004): dijepit ke jendela, lalu diperpanjang simetris ke ≥ 15 detik atau dipendekkan ke
+  (BR-004): dijepit ke jendela ± 15 detik (transkrip yang dibaca LLM, keputusan #103), lalu diperpanjang simetris ke ≥ 15 detik atau dipendekkan ke
   ≤ 90 detik, tetap di dalam [awal, akhir] rentang stream.
 - Non-overlap (BR-005): urut skor turun; kandidat ditolak bila tumpang tindih > 5 detik dengan
   kandidat terpilih atau Klip `auto` yang dipertahankan (sudah direview).
@@ -19,6 +19,7 @@ from dataclasses import dataclass
 MIN_MS, MAX_MS = 15_000, 90_000
 MAX_OVERLAP_MS = 5_000
 HOUR_MS = 3_600_000
+CONTEXT_MS = 15_000  # transkrip jendela 60 dtk + 15 dtk di kiri-kanan ≈ "±90 detik" (INT-05)
 MAX_SILENCE_MS = 5_000  # tanpa ucapan lebih lama dari ini di ujung Klip = sepi
 FINISH_MS = 4_000  # kalimat yang terpotong diselesaikan bila sisanya paling lama segini
 NEXT_MS = 1_000  # kalimat yang mulai sedekat ini dengan ujung Klip dianggap ikut terpotong
@@ -55,7 +56,8 @@ def correct_range(s: Scored, bounds: tuple[int, int]) -> tuple[int, int]:
     if s.suggested_start_s is not None and s.suggested_end_s is not None:
         start = w0 + round(s.suggested_start_s * 1000)
         end = w0 + round(s.suggested_end_s * 1000)
-        start, end = max(w0, min(start, w1)), max(w0, min(end, w1))
+        lo, hi = w0 - CONTEXT_MS, w1 + CONTEXT_MS
+        start, end = max(lo, min(start, hi)), max(lo, min(end, hi))
         if end <= start:
             start, end = w0, w1
     else:
@@ -64,6 +66,7 @@ def correct_range(s: Scored, bounds: tuple[int, int]) -> tuple[int, int]:
         mid = (start + end) // 2
         start, end = mid - MAX_MS // 2, mid + MAX_MS // 2
     if end - start < MIN_MS:
+        w0, w1 = min(w0, start), max(w1, end)  # saran LLM di luar jendela tidak digeser hilang
         need = MIN_MS - (end - start)
         start -= need // 2
         end += need - need // 2

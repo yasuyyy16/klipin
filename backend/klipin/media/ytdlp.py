@@ -25,6 +25,9 @@ AUDIO_FORMAT = "ba[ext=m4a]/ba/b"
 REMOTE_FRAME_FORMAT = "bv*[height<=480]/b[height<=480]/bv*/b"
 MSG_URL_NOT_SUPPORTED = "URL tidak dikenali. Gunakan link VOD YouTube atau Kick."
 MSG_YTDLP_FAILED = "Gagal membaca video. Situs mungkin berubah, coba Perbarui yt-dlp di Pengaturan."
+MSG_YTDLP_NETWORK = (
+    "Koneksi internet terputus. Coba lagi, unduhan yang sudah berjalan akan dilanjutkan."
+)
 MSG_YTDLP_AGE_RESTRICTED = (
     "Video ini dibatasi usia oleh YouTube. Pasang cookies.txt di Pengaturan > Sistem lalu coba lagi."
 )
@@ -72,6 +75,9 @@ def _user_message_for_error(detail: str) -> str:
         "cookies-from-browser",
     )):
         return MSG_YTDLP_AUTH_REQUIRED
+    if any(k in lower for k in ("timed out", "getaddrinfo", "connection reset", "connection aborted",
+                                "connection refused", "network is unreachable")):
+        return MSG_YTDLP_NETWORK
     return MSG_YTDLP_FAILED
 
 
@@ -159,8 +165,10 @@ def _base_opts() -> dict[str, Any]:
         "quiet": True,
         "no_warnings": True,
         "noprogress": True,
-        "retries": 10,
-        "fragment_retries": 10,
+        # yt-dlp menghitung semua putus sepanjang unduhan, bukan yang berturut-turut
+        "retries": 30,
+        "fragment_retries": 30,
+        "retry_sleep_functions": {k: lambda n: min(30, 2**n) for k in ("http", "fragment")},
         "concurrent_fragment_downloads": 4,
         "remote_components": ["ejs:github"],
         "js_runtimes": _js_runtimes(),

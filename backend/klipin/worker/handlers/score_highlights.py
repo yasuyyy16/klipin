@@ -33,8 +33,9 @@ from klipin.worker.handlers import register
 from klipin.worker.handlers.download import stream_dir
 from klipin.worker.handlers.transcribe import resolve_live_segments, write_concat_list
 
-CONTEXT_MS = 15_000  # transkrip jendela 60 dtk + 15 dtk di kiri-kanan ≈ "±90 detik" (INT-05)
 MERGE_GAP_MS = 2_000
+# LLM menolak sebagian besar jendela teramai, jadi nilai lebih banyak dari batas BR-006 (#104).
+JUDGED_PER_CANDIDATE = 3
 MSG_NO_SOURCE = "Video sumber tidak tersedia, Sinyal Audio tidak bisa dihitung."
 MSG_NO_SEGMENTS = "Segmen live tidak tersedia, Sinyal Audio blok tidak bisa dihitung."
 REVIEWED = ("approved", "rejected", "rendering", "rendered", "render_failed")
@@ -50,7 +51,7 @@ def select_candidate_ranges(
         w.preselected = False
     if not windows:
         return [], []
-    limit = candidates.max_candidates(max(1, duration_ms))
+    limit = JUDGED_PER_CANDIDATE * candidates.max_candidates(max(1, duration_ms))
     chosen: list[preselect.Window] = []
     for w in sorted(windows, key=lambda item: (-item.pre_score, item.start_ms)):
         if len(chosen) >= limit:
@@ -65,7 +66,7 @@ def select_candidate_ranges(
 
     lo_b, hi_b = bounds
     intervals = sorted(
-        (max(lo_b, w.start_ms - CONTEXT_MS), min(hi_b, w.end_ms + CONTEXT_MS))
+        (max(lo_b, w.start_ms - candidates.CONTEXT_MS), min(hi_b, w.end_ms + candidates.CONTEXT_MS))
         for w in chosen
     )
     merged: list[list[int]] = []
@@ -107,7 +108,7 @@ def _transcript(conn: Connection, stream_id: int, w: preselect.Window) -> list[s
     rows = conn.execute(text(
         "SELECT start_ms, speaker, text FROM transcript_segments WHERE source_stream_id = :s "
         "AND end_ms >= :a AND start_ms <= :b ORDER BY start_ms"),
-        {"s": stream_id, "a": w.start_ms - CONTEXT_MS, "b": w.end_ms + CONTEXT_MS}).all()
+        {"s": stream_id, "a": w.start_ms - candidates.CONTEXT_MS, "b": w.end_ms + candidates.CONTEXT_MS}).all()
     return [f"[{(t - w.start_ms) / 1000:.1f}] {sp or '?'}: {tx}" for t, sp, tx in rows]
 
 

@@ -1,5 +1,5 @@
 # UI/UX & Daftar Halaman: Klipin
-> Versi 1.19 · 2026-12-13 · Status: Draf · Dokumen terkait: 01-prd.md, 02-requirements.md, 03-user-flow.md, 06-api.md, 07-integrasi.md
+> Versi 1.20 · 2026-12-22 · Status: Draf · Dokumen terkait: 01-prd.md, 02-requirements.md, 03-user-flow.md, 06-api.md, 07-integrasi.md
 
 ## 1. Prinsip Desain
 1. **Review cepat adalah inti.** Pengguna menilai puluhan Kandidat Klip per stream. Setujui/Tolak/putar harus bisa dikerjakan dengan keyboard tanpa membuka halaman lain (target: ≤ 10 detik keputusan per klip).
@@ -306,6 +306,7 @@ Warna platform hanya dipakai pada ikon platform (logo resmi tidak diubah). Font 
 | Token kedaluwarsa | "Koneksi {Platform} kedaluwarsa. Hubungkan ulang di Pengaturan." |
 | Sukses unggah otomatis | "Terposting di {Platform}. Lihat postingan" |
 | yt-dlp gagal | "Gagal membaca video. Situs mungkin berubah, coba Perbarui yt-dlp di Pengaturan." |
+| Koneksi putus saat membaca atau mengunduh | "Koneksi internet terputus. Coba lagi, unduhan yang sudah berjalan akan dilanjutkan." |
 | Layout: nama ganda | "Nama layout sudah dipakai." |
 | File dipakai layout | "File masih dipakai di {n} klip dan {m} layout tersimpan. Lepas dari klip itu serta hapus atau timpa layout itu dulu." |
 | Pengingat izin konten | "Pastikan kamu punya izin untuk mengklip dan memposting ulang stream ini." |
@@ -341,6 +342,7 @@ Keputusan yang diambil saat implementasi karena spesifikasi belum merinci; nomor
 ## Riwayat Perubahan
 | Versi | Tanggal | Perubahan |
 |---|---|---|
+| 1.20 | 2026-12-22 | §7: pesan koneksi internet terputus saat membaca atau mengunduh (keputusan #103) |
 | 1.19 | 2026-12-13 | P-13 Alur otomatis (keputusan #101, K-101) |
 | 1.18 | 2026-12-13 | Animasi adegan di P-12 dan model `animate_scene` di P-07 (keputusan #100, K-100) |
 | 1.17 | 2026-12-13 | P-12 Buat video dan suara narasi di P-07 (keputusan #99, K-99) |

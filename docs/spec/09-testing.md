@@ -1,5 +1,5 @@
 # Rencana Pengujian: Klipin
-> Versi 1.15 · 2026-12-13 · Status: Draf · Dokumen terkait: 02-requirements.md, 03-user-flow.md, 04-arsitektur.md, 05-database.md, 06-api.md, 07-integrasi.md, 08-ui-ux.md
+> Versi 1.16 · 2026-12-22 · Status: Draf · Dokumen terkait: 02-requirements.md, 03-user-flow.md, 04-arsitektur.md, 05-database.md, 06-api.md, 07-integrasi.md, 08-ui-ux.md
 
 ## 1. Strategi
 | Level | Yang diuji | Alat | Alasan |
@@ -114,6 +114,8 @@ Minimal satu kasus sukses + satu kasus gagal per FR prioritas Must; FR Should/Co
 | TC-100 | FR-006 | Region Cam per Klip | Facecam pindah di tengah stream; poster game yang diam; region default Kanal; sumber audio saja | Klip mendapat region sendiri hanya bila facecam pindah (`tests/unit/test_layout_suggest.py`, `tests/integration/test_score_highlights.py`) |
 | TC-101 | FR-012 | Ujung Kandidat | Ujung sepi, kalimat terpotong, kalimat panjang baru mulai, tanpa ucapan | Ujung di batas ucapan, 15–90 detik, BR-005 terpenuhi (`tests/unit/test_candidates.py`) |
 | TC-102 | FR-018 | Volume render | Sumber keras, sumber pelan, volume 50% | -14 LUFS ± 1,5; pilihan volume tetap berlaku (`tests/integration/test_render_handler.py`) |
+| TC-103 | FR-001, FR-002 | Folder stream lama tertinggal | Folder `streams/{id}` ada tanpa baris di database, lalu impor VOD atau file lokal | Stream baru memakai id lain; berkas lama tidak dipakai atau diubah (`tests/integration/test_api_streams.py`, `tests/integration/test_api_local_import.py`) |
+| TC-104 | FR-011, FR-012 | Pengganti jendela yang ditolak LLM | Mode kandidat dulu, 3 jendela teramai diberi Skor LLM 20 | Kandidat diisi jendela berikutnya, jumlahnya tetap ≤ BR-006 (`tests/integration/test_score_highlights.py`) |
 
 ## 3. Uji Hak Akses & Keamanan Lokal
 Klipin hanya punya satu peran (Pengguna), jadi uji antar-peran tidak berlaku. Pengujian difokuskan pada perlindungan API lokal (ADR-009) dan penanganan rahasia.
@@ -220,6 +222,7 @@ Keputusan yang diambil saat implementasi karena spesifikasi belum merinci; nomor
 ## Riwayat Perubahan
 | Versi | Tanggal | Perubahan |
 |---|---|---|
+| 1.16 | 2026-12-22 | TC-103 dan TC-104 (keputusan #103 dan #104, K-103 dan K-104) |
 | 1.15 | 2026-12-13 | TC-100 sampai TC-102 untuk Mutu Klip (keputusan #102, K-102) |
 | 1.14 | 2026-12-13 | TC-098 dan TC-099 untuk Alur otomatis (keputusan #101, K-101) |
 | 1.13 | 2026-12-13 | TC-095 sampai TC-097 untuk Animasi adegan (keputusan #100, K-100) |
