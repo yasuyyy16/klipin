@@ -1,5 +1,5 @@
 # Rencana Pengujian: Klipin
-> Versi 1.16 · 2026-12-22 · Status: Draf · Dokumen terkait: 02-requirements.md, 03-user-flow.md, 04-arsitektur.md, 05-database.md, 06-api.md, 07-integrasi.md, 08-ui-ux.md
+> Versi 1.17 · 2026-12-22 · Status: Draf · Dokumen terkait: 02-requirements.md, 03-user-flow.md, 04-arsitektur.md, 05-database.md, 06-api.md, 07-integrasi.md, 08-ui-ux.md
 
 ## 1. Strategi
 | Level | Yang diuji | Alat | Alasan |
@@ -44,7 +44,7 @@ Minimal satu kasus sukses + satu kasus gagal per FR prioritas Must; FR Should/Co
 | TC-023 | FR-011 | JSON LLM tidak valid | `FakeJudge` mengembalikan teks bebas 2× | Coba ulang 1×, lalu `llm_status=invalid`, Sinyal LLM null, Klip ditandai `score_partial` |
 | TC-024 | FR-011, BR-003 | Batas pra-seleksi | Stream 1 jam dengan lonjakan di mana-mana | Panggilan `FakeJudge` ≤ 120 (NFR-012) |
 | TC-025 | FR-012 | Kandidat valid | Stream 3 jam fixture sinyal sintetis | 1–20 Kandidat Klip, durasi 15–90 detik, overlap ≤ 5 detik, urut skor turun, semua skor ≥ 40 |
-| TC-026 | FR-012 | Hitung ulang skor | Ubah bobot → `POST /streams/{id}/rescore` | Klip `auto`/`candidate` diganti; Klip `approved`/`rendered`/`live_marker` tidak berubah; `FakeJudge` tidak dipanggil untuk jendela `done` |
+| TC-026 | FR-012 | Hitung ulang skor | Ubah bobot → `POST /streams/{id}/rescore` | Klip `auto`/`candidate` yang belum diedit diganti; Klip `approved`/`rendered`/`live_marker` tidak berubah; `FakeJudge` tidak dipanggil untuk jendela `done` |
 | TC-027 | FR-014 | Setujui & tolak | `approve` lalu `reject` lalu `restore` | Status `approved` → `rejected` → `candidate` |
 | TC-028 | FR-014, BR-004 | Setujui durasi di atas batas | Klip `live_marker` 190 detik → `approve` | 400 `VALIDATION_ERROR` (`duration_ms`); CHECK DB juga menolak update langsung |
 | TC-029 | FR-014 | Klip manual dari timeline | `POST /streams/{id}/clips` rentang 40 detik | Klip `manual`/`candidate` dengan subtitle dari kata yang ada |
@@ -116,6 +116,7 @@ Minimal satu kasus sukses + satu kasus gagal per FR prioritas Must; FR Should/Co
 | TC-102 | FR-018 | Volume render | Sumber keras, sumber pelan, volume 50% | -14 LUFS ± 1,5; pilihan volume tetap berlaku (`tests/integration/test_render_handler.py`) |
 | TC-103 | FR-001, FR-002 | Folder stream lama tertinggal | Folder `streams/{id}` ada tanpa baris di database, lalu impor VOD atau file lokal | Stream baru memakai id lain; berkas lama tidak dipakai atau diubah (`tests/integration/test_api_streams.py`, `tests/integration/test_api_local_import.py`) |
 | TC-104 | FR-011, FR-012 | Pengganti jendela yang ditolak LLM | Mode kandidat dulu, 3 jendela teramai diberi Skor LLM 20 | Kandidat diisi jendela berikutnya, jumlahnya tetap ≤ BR-006 (`tests/integration/test_score_highlights.py`) |
+| TC-105 | FR-012 | Kandidat yang sudah diedit | Ubah judul, isi editor, atau Region Cam satu Kandidat lalu hitung ulang skor; terapkan Region Cam ke semua Klip stream | Klip yang diedit sama persis, yang belum diedit diganti, overlap ≤ 5 detik; Klip lain tidak ikut ditandai (`tests/integration/test_score_highlights.py`, `tests/integration/test_api_layouts.py`) |
 
 ## 3. Uji Hak Akses & Keamanan Lokal
 Klipin hanya punya satu peran (Pengguna), jadi uji antar-peran tidak berlaku. Pengujian difokuskan pada perlindungan API lokal (ADR-009) dan penanganan rahasia.
@@ -222,6 +223,7 @@ Keputusan yang diambil saat implementasi karena spesifikasi belum merinci; nomor
 ## Riwayat Perubahan
 | Versi | Tanggal | Perubahan |
 |---|---|---|
+| 1.17 | 2026-12-22 | TC-105 dan penyesuaian TC-026 (keputusan #105, K-105) |
 | 1.16 | 2026-12-22 | TC-103 dan TC-104 (keputusan #103 dan #104, K-103 dan K-104) |
 | 1.15 | 2026-12-13 | TC-100 sampai TC-102 untuk Mutu Klip (keputusan #102, K-102) |
 | 1.14 | 2026-12-13 | TC-098 dan TC-099 untuk Alur otomatis (keputusan #101, K-101) |

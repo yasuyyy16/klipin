@@ -1,5 +1,5 @@
 # Spesifikasi Kebutuhan: Klipin
-> Versi 1.24 · 2026-12-22 · Status: Draf · Dokumen terkait: 01-prd.md, 07-integrasi.md
+> Versi 1.25 · 2026-12-22 · Status: Draf · Dokumen terkait: 01-prd.md, 07-integrasi.md
 
 ## 1. Kebutuhan Fungsional
 Semua FR dijalankan oleh peran **Pengguna** (satu-satunya peran). Istilah mengikuti Kamus Istilah di 01-prd.md.
@@ -120,7 +120,7 @@ Semua FR dijalankan oleh peran **Pengguna** (satu-satunya peran). Istilah mengik
 - **Kriteria penerimaan:**
   - [ ] Given Stream Sumber 3 jam selesai diproses, when Job `score_highlights` selesai, then terbentuk 1–20 Kandidat Klip, masing-masing berdurasi 15–90 detik, tidak saling tumpang tindih > 5 detik, diurutkan dari Skor Highlight tertinggi.
   - [ ] Given Kandidat Klip ditampilkan, when Pengguna membuka rinciannya, then terlihat nilai tiap Sinyal (atau "tidak tersedia"), kategori, dan alasan.
-  - [ ] Given Pengguna menekan "Hitung ulang skor" setelah mengubah bobot, when selesai, then Kandidat Klip `origin = auto` yang masih `candidate` diganti; Klip `approved`/`rendered` dan Klip dari Penanda Live tidak berubah.
+  - [ ] Given Pengguna menekan "Hitung ulang skor" setelah mengubah bobot, when selesai, then Kandidat Klip `origin = auto` yang masih `candidate` dan belum diedit diganti; Kandidat yang sudah diedit (K-105), Klip `approved`/`rendered`, dan Klip dari Penanda Live tidak berubah.
 
 ### FR-013 Analisis live bertahap
 - **Fitur/Story:** F-07
@@ -474,6 +474,7 @@ Keputusan yang diambil saat implementasi karena spesifikasi belum merinci; nomor
 - **K-102** (disetujui pemilik 2026-12-13) Mutu Klip. (1) Saran `gaming` (FR-006): kestabilan wajah utama diukur per 30 sampel (5 menit, lebih lama pada stream di atas 100 menit), karena facecam bisa pindah di tengah stream. Kandidat `auto` dan Klip manual ber-preset `gaming` mendapat Region Cam sendiri bila region stream berisi wajah di < 50% sampel ±1 menit dari Klip; Region Cam Klip dan default Kanal tidak diubah. (2) Facecam tanpa bingkai (chroma key): region = tinggi wajah × 2 dengan rasio panel cam 35%; garis yang < 2× lebar atau < 1,5× tinggi wajah bukan bingkai. Area `content` diambil sedekat mungkin ke tengah frame, lebar ≥ 50%. (3) Ujung Kandidat `auto` mengikuti Segmen Transkrip: bagian tanpa ucapan > 5 detik di ujung dibuang, kalimat yang terpotong diselesaikan bila sisanya ≤ 4 detik; BR-004 dan BR-005 tetap berlaku. (4) Volume video sumber disamakan ke -14 LUFS di render final dan pratinjau 5 detik (naik maks. 12 dB, puncak dibatasi -1,5 dBFS, audio di bawah -50 LUFS dibiarkan); `source_volume_pct` berlaku di atasnya. Pemutar Editor memakai volume asli _(kode: `layout/regions.py`, `layouts.follow_cam`, `highlight/candidates.py` (`tidy`), `media/loudness.py`)_
 - **K-103** (disetujui pemilik 2026-12-22) Hasil uji stream baru. (1) Saran rentang LLM dijepit ke jendela ± 15 detik, yaitu transkrip yang dibacanya, bukan ke jendela 60 detik, karena kalimat kunci di luar jendela dulu terpotong; BR-004 tetap berlaku. (2) Id Stream Sumber baru tidak memakai nomor yang folder kerjanya (`{KLIPIN_HOME}/streams/{id}`) masih ada: SQLite memakai ulang id stream yang dihapus, dan yt-dlp melewati `source.mp4` yang sudah ada, jadi stream baru bisa memungut video stream lama. (3) Percobaan ulang unduhan dan pesan koneksi putus: `07-integrasi.md` INT-01, `08-ui-ux.md` §7. _(kode: `highlight/candidates.py` (`correct_range`), `streams.py` (`_next_id`), `media/ytdlp.py`)_
 - **K-104** (disetujui pemilik 2026-12-22) Mode transkripsi kandidat dulu menilai jendela sebanyak 3x batas BR-006 (`JUDGED_PER_CANDIDATE`), non-overlap dan diurutkan dari skor pra-seleksi. Sebelumnya jumlahnya sama dengan batas BR-006, jadi tiap jendela yang ditolak LLM (K-83) langsung mengurangi Kandidat Klip. Jumlah Kandidat Klip tetap dibatasi BR-006. Audio yang ditranskripsi ikut naik sekitar 3x: stream 2 jam mengirim sekitar 40 menit, melewati ambang `confirm_usage_over_min` bawaan (30 menit), sehingga Job `transcribe` menunggu konfirmasi FR-022. "Hitung ulang skor" memakai pilihan jendela tersimpan, jadi stream yang diproses sebelum keputusan ini tidak mendapat jendela tambahan. Mode `full` dan analisis live bertahap tidak berubah. Data uji: `docs/CATATAN-SESI.md`. _(kode: `worker/handlers/score_highlights.py` (`select_candidate_ranges`))_
+- **K-105** (disetujui pemilik 2026-12-22) Penilaian ulang ("Hitung ulang skor", coba ulang, dan blok analisis live) tidak menghapus Kandidat `auto` yang sudah diedit. Tandanya `clips.updated_at` berbeda dari `created_at`, karena semua jalur edit memperbaruinya; Region Cam otomatis (K-102) tidak. Kandidat yang pernah disetujui atau ditolak lalu dikembalikan ikut terlindungi. Rentangnya dihindari Kandidat baru (BR-005) dan, sama seperti Klip yang sudah direview, tidak dihitung dalam batas BR-006. `apply_to_stream_clips` untuk Region Cam tidak menandai Klip lain yang belum diedit. _(kode: `worker/handlers/score_highlights.py` (`REPLACEABLE`), `layouts.set_clip_regions`)_
 
 ## Asumsi & Pertanyaan Terbuka
 - [ASUMSI] Bobot skor default (30/20/50), ambang skor 40, dan rumus jumlah kandidat (BR-006) adalah titik awal; dikalibrasi setelah uji dengan 3–5 stream nyata.
@@ -488,6 +489,7 @@ Keputusan yang diambil saat implementasi karena spesifikasi belum merinci; nomor
 ## Riwayat Perubahan
 | Versi | Tanggal | Perubahan |
 |---|---|---|
+| 1.25 | 2026-12-22 | FR-012: "Hitung ulang skor" mempertahankan Kandidat yang sudah diedit (keputusan #105, K-105) |
 | 1.24 | 2026-12-22 | Rentang saran LLM sampai ± 15 detik di luar jendela, id stream tidak memungut folder lama (keputusan #103, K-103); BR-003: mode kandidat dulu menilai 3x batas BR-006 (keputusan #104, K-104) |
 | 1.23 | 2026-12-13 | Mutu Klip: Region Cam per Klip, ujung Kandidat mengikuti ucapan, volume disamakan (keputusan #102, K-102) |
 | 1.22 | 2026-12-13 | Tambah FR-035 Alur otomatis faceless (keputusan #101, K-101) |

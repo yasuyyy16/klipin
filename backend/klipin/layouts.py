@@ -260,7 +260,8 @@ def set_clip_regions(session: Session, clip_id: int, regions: list[dict[str, Any
             session.execute(text(
                 "DELETE FROM cam_regions WHERE clip_id IN (" + ",".join(map(str, affected)) + ")"))
             session.execute(text(
-                "UPDATE clips SET updated_at = :now WHERE id IN ("
+                # Klip yang belum diedit tetap terbaca belum diedit (score_highlights.REPLACEABLE).
+                "UPDATE clips SET updated_at = :now WHERE updated_at <> created_at AND id IN ("
                 + ",".join(map(str, affected)) + ")"), {"now": utcnow()})
     session.commit()
     return {"clip_id": clip.id, "regions_source": "clip", "affected_clip_ids": affected}

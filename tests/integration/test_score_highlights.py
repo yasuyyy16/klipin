@@ -1,5 +1,6 @@
 """T-039: handler `score_highlights` (audio & chat fixture asli + FakeJudge) dan rescore. TC-026."""
 
+import itertools
 import json
 from pathlib import Path
 
@@ -243,6 +244,48 @@ def test_tc026_rescore_replaces_candidates_only(api, db, monkeypatch):
     # bobot baru dipakai: audio 0,6 → skor teratas naik
     assert new[0].score == round(100 * (0.6 * new[0].score_audio + 0.2 * new[0].score_chat
                                         + 0.2 * new[0].score_llm / 100))
+
+
+@pytest.mark.parametrize(("method", "path", "body"), [
+    ("PATCH", "", {"title": "Judul saya"}),
+    ("PUT", "/edit", {"layers": [], "source_volume_pct": 40,
+                      "texts": [{"text": "Halo", "duration_ms": 2_000}]}),
+    ("PUT", "/regions", {"save_as_channel_default": False, "apply_to_stream_clips": False,
+                         "regions": [{"role": "cam", "x": 0.6, "y": 0.1, "w": 0.3, "h": 0.3},
+                                     {"role": "content", "x": 0.0, "y": 0.0, "w": 0.5, "h": 1.0}]}),
+])
+def test_rescore_keeps_edited_candidates(api, db, fake, method, path, body):
+    """#105: Kandidat `auto` yang sudah diedit tidak dihapus, ditimpa, atau diberi region cam baru."""
+    setup_gaming(db, face_y=0.78)
+    with db.begin() as conn:
+        conn.execute(text("DELETE FROM transcript_segments"))
+    run_score(db)
+    edited, *others = [c.id for c in clips(db)]
+    assert others
+    with db.begin() as conn:
+        conn.execute(text("UPDATE source_streams SET status = 'ready'"))
+        conn.execute(text("DELETE FROM cam_regions WHERE clip_id = :i"), {"i": edited})
+        # waktu tersimpan per detik: mundurkan supaya edit di bawah terlihat sebagai perubahan
+        conn.execute(text("UPDATE clips SET title = 'lama', created_at = '2026-01-01T00:00:00Z', "
+                          "updated_at = '2026-01-01T00:00:00Z'"))
+    assert api.get(f"/api/v1/clips/{others[0]}").status_code == 200  # membuka Klip bukan edit
+    r = api.request(method, f"/api/v1/clips/{edited}{path}", json=body)
+    assert r.status_code == 200, r.text
+
+    def saved():
+        return [q(db, f"SELECT * FROM {table} WHERE {key} = :i", i=edited)
+                for table, key in (("clips", "id"), ("cam_regions", "clip_id"), ("clip_texts", "clip_id"))]
+
+    before = saved()
+
+    assert api.post("/api/v1/streams/1/rescore").status_code == 202
+    run_job(claim(db, heavy=True))
+
+    assert saved() == before
+    after = clips(db)
+    assert len(after) > 1 and all(c.title != "lama" for c in after if c.id != edited)
+    ranges = sorted((c.start_ms, c.end_ms) for c in after)
+    assert all(b[0] >= a[1] - 5_000 for a, b in itertools.pairwise(ranges))
 
 
 def test_rescore_requires_ready(api, db):

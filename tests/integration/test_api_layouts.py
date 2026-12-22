@@ -106,6 +106,17 @@ def test_stream_regions_no_face_message(api, db):
     assert body["message"] == "Wajah tidak terdeteksi. Tandai area kamera manual jika ada."
 
 
+def test_apply_to_stream_does_not_mark_untouched_clips_as_edited(api, db):
+    """#105: Klip lain yang belum diedit tetap bisa diganti saat skor dihitung ulang."""
+    with db.begin() as conn:
+        conn.execute(text("UPDATE clips SET created_at = '2026-01-01T00:00:00Z', "
+                          "updated_at = '2026-01-01T00:00:00Z'"))
+    r = api.put("/api/v1/clips/10/regions", json={
+        "regions": [CAM, CONTENT], "save_as_channel_default": True, "apply_to_stream_clips": True})
+    assert r.json()["affected_clip_ids"] == [11]
+    assert q(db, "SELECT id FROM clips WHERE updated_at <> created_at") == [(10,)]
+
+
 def test_tc017_channel_default_used_by_next_stream(api, db):
     r = api.put("/api/v1/clips/10/regions", json={
         "regions": [CAM, CONTENT], "save_as_channel_default": True, "apply_to_stream_clips": True})

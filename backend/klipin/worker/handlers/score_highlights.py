@@ -6,8 +6,8 @@
    LLM tidak tersedia → skor parsial dari Audio + Chat (log Job), bukan gagal.
 3. Skor tiap jendela dengan bobot Pengaturan (BR-001/BR-002), kandidat dipilih (BR-004–006).
    Mode kandidat dulu: hanya jendela yang dinilai LLM yang jadi kandidat, bila ada.
-4. Klip `auto` berstatus `candidate` diganti; Klip yang sudah direview, `live_marker`, dan
-   `manual` tidak disentuh dan rentangnya dihindari (BR-005).
+4. Klip `auto` berstatus `candidate` diganti; Klip yang sudah direview atau diedit, `live_marker`,
+   dan `manual` tidak disentuh. Rentang Klip `auto` yang dipertahankan dihindari (BR-005).
 
 Fase `live_block` (FR-013): satu blok rekaman live (`scope_*`). Sinyal Audio dari segmen `.ts`
 (baseline 60 dtk sebelum blok), tanpa Sinyal Chat; hanya Kandidat `auto` di rentang blok yang
@@ -38,7 +38,8 @@ MERGE_GAP_MS = 2_000
 JUDGED_PER_CANDIDATE = 3
 MSG_NO_SOURCE = "Video sumber tidak tersedia, Sinyal Audio tidak bisa dihitung."
 MSG_NO_SEGMENTS = "Segmen live tidak tersedia, Sinyal Audio blok tidak bisa dihitung."
-REVIEWED = ("approved", "rejected", "rendering", "rendered", "render_failed")
+# Semua jalur edit memperbarui `updated_at`, jadi Kandidat yang sudah diedit tidak ikut (#105).
+REPLACEABLE = "origin = 'auto' AND status = 'candidate' AND updated_at = created_at"
 
 
 def select_candidate_ranges(
@@ -165,16 +166,16 @@ def _replace_clips(ctx: JobContext, chosen: list[candidates.Candidate], preset: 
                    style: int, name: str, within: tuple[int, int] | None = None) -> bool:
     with ctx.engine.begin() as conn:
         if within is None:
-            conn.execute(text("DELETE FROM clips WHERE source_stream_id = :s AND origin = 'auto' "
-                              "AND status = 'candidate'"), {"s": ctx.source_stream_id})
+            conn.execute(text(f"DELETE FROM clips WHERE source_stream_id = :s AND {REPLACEABLE}"),
+                         {"s": ctx.source_stream_id})
         else:
             # Blok yang selesai setelah rekaman berhenti tidak boleh menimpa hasil pipeline penuh.
             status = conn.execute(text("SELECT status FROM source_streams WHERE id = :s"),
                                   {"s": ctx.source_stream_id}).scalar()
             if status != "recording":
                 return False
-            conn.execute(text("DELETE FROM clips WHERE source_stream_id = :s AND origin = 'auto' "
-                              "AND status = 'candidate' AND start_ms >= :a AND start_ms < :b"),
+            conn.execute(text(f"DELETE FROM clips WHERE source_stream_id = :s AND {REPLACEABLE} "
+                              "AND start_ms >= :a AND start_ms < :b"),
                          {"s": ctx.source_stream_id, "a": within[0], "b": within[1]})
         for c in chosen:
             row = c.source.payload
@@ -257,7 +258,7 @@ def _finish_candidates(ctx: JobContext, bounds: tuple[int, int], weights: Weight
             {"s": sid, "lo": lo, "hi": hi}).all()
         occupied = [tuple(r) for r in conn.execute(text(
             "SELECT start_ms, end_ms FROM clips WHERE source_stream_id = :s AND origin = 'auto' "
-            "AND status IN (" + ",".join(f"'{st}'" for st in REVIEWED) + ")"), {"s": sid})]
+            f"AND NOT ({REPLACEABLE})"), {"s": sid})]
         speech = [tuple(r) for r in conn.execute(text(
             "SELECT start_ms, end_ms FROM transcript_segments WHERE source_stream_id = :s "
             "ORDER BY start_ms, id"), {"s": sid})]
@@ -288,8 +289,7 @@ def _finish_candidates(ctx: JobContext, bounds: tuple[int, int], weights: Weight
         return 0
     with ctx.engine.connect() as conn:
         ids = list(conn.execute(text("SELECT id FROM clips WHERE source_stream_id = :s "
-                                     "AND origin = 'auto' AND status = 'candidate'"),
-                                {"s": sid}).scalars())
+                                     f"AND {REPLACEABLE}"), {"s": sid}).scalars())
     if moved := layouts.follow_cam(ctx.engine, ids):
         ctx.log(f"posisi kamera disesuaikan untuk {len(moved)} Klip")
     ctx.log(f"{len(chosen)} Kandidat Klip (ambang skor {threshold}"
