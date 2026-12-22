@@ -5,6 +5,7 @@ tidak menemukan wajah (mis. wajah kecil di facecam pada frame besar) atau MediaP
 tersedia, YuNet dijalankan pada resolusi frame penuh. Koordinat keluaran ternormalisasi 0–1.
 """
 
+import weakref
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any, Protocol
@@ -73,6 +74,8 @@ class MediaPipeDetector:
         self._det = vision.FaceDetector.create_from_options(vision.FaceDetectorOptions(
             base_options=BaseOptions(model_asset_path=str(BLAZEFACE)),
             min_detection_confidence=MIN_SCORE))
+        # tanpa ini MediaPipe baru ditutup saat Python sudah setengah berhenti, lalu error
+        weakref.finalize(self, self._det.close)
 
     def detect(self, frame_bgr: np.ndarray) -> list[Face]:
         h, w = frame_bgr.shape[:2]

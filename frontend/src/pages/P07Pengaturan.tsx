@@ -22,6 +22,9 @@ import { formatBytes } from "../format";
 import { FACELESS_ENABLED } from "@/lib/flags";
 import { cn } from "@/lib/utils";
 import { useLocation } from "../router";
+import { PageTitle } from "@/components/ui/page-title";
+import { Check, X } from "lucide-react";
+import { RemovableTag } from "@/components/ui/removable-tag";
 
 const SECTIONS = [
   { id: "umum", label: "Umum" },
@@ -233,13 +236,13 @@ function SecretCard({ name, state }: { name: SecretName; state: Settings["secret
         >
           {busy ? "Memproses…" : "Tes koneksi"}
         </Button>
-        <Button variant="danger" disabled={busy || !state.set} onClick={() => setConfirmDelete(true)}>Hapus</Button>
+        <Button variant="danger-outline" disabled={busy || !state.set} onClick={() => setConfirmDelete(true)}>Hapus</Button>
       </form>
       {result && (
         <p role="status" className={result.ok ? "text-success" : "text-danger"}>
           {result.ok
-            ? `✓ Terhubung ke ${result.provider}${result.latency_ms !== null ? ` (${result.latency_ms} ms)` : ""}.`
-            : `✕ Gagal: ${result.error}`}
+            ? `Terhubung ke ${result.provider}${result.latency_ms !== null ? ` (${result.latency_ms} ms)` : ""}.`
+            : `Gagal: ${result.error}`}
         </p>
       )}
       <ConfirmDialog
@@ -583,13 +586,9 @@ function TabKlip({ s }: { s: Settings }) {
         <legend className="text-[13px] font-semibold">Kata reaksi chat</legend>
         <ul className="flex flex-wrap gap-2" aria-label="Kata reaksi">
           {form.words.map((w) => (
-            <li key={w} className="flex items-center gap-1 rounded-full bg-secondary py-0.5 pr-1 pl-3 text-[13px]">
+            <RemovableTag key={w} removeLabel={`Hapus kata ${w}`} onRemove={() => set("words", form.words.filter((x) => x !== w))}>
               {w}
-              <button type="button" aria-label={`Hapus kata ${w}`} onClick={() => set("words", form.words.filter((x) => x !== w))}
-                className="flex size-7 items-center justify-center rounded-full text-text-2 hover:bg-border hover:text-foreground">
-                <span aria-hidden="true">✕</span>
-              </button>
-            </li>
+            </RemovableTag>
           ))}
         </ul>
         <div className="flex max-w-sm gap-2">
@@ -775,7 +774,7 @@ function CookiesCard() {
         {data && (
           <span className={data.present ? "text-success" : "text-muted"}>
             {data.present
-              ? `✓ Terpasang (${formatBytes(data.size_bytes ?? 0)})`
+              ? `Terpasang (${formatBytes(data.size_bytes ?? 0)})`
               : "Belum dipasang"}
           </span>
         )}
@@ -804,7 +803,7 @@ function CookiesCard() {
         </Button>
         {data?.present && (
           <Button
-            variant="danger"
+            variant="danger-outline"
             disabled={busy}
             onClick={() => setConfirmDelete(true)}
           >
@@ -897,9 +896,12 @@ function TabSistem() {
                 <tr key={c.name} className="border-t border-border">
                   <td className="py-2 pr-3">{c.name}</td>
                   <td className={`py-2 pr-3 whitespace-nowrap ${c.ok ? "text-success" : "text-danger"}`}>
-                    <span aria-hidden="true">{c.ok ? "✓ " : "✕ "}</span>{c.ok ? "OK" : "Bermasalah"}
+                    <span className="inline-flex items-center gap-1.5">
+                      {c.ok ? <Check aria-hidden className="size-4" /> : <X aria-hidden className="size-4" />}
+                      {c.ok ? "OK" : "Bermasalah"}
+                    </span>
                   </td>
-                  <td className="py-2 text-muted">{c.detail}</td>
+                  <td className="py-2 text-muted wrap-anywhere">{c.detail}</td>
                 </tr>
               ))}
             </tbody>
@@ -923,7 +925,7 @@ export default function P07Pengaturan() {
   return (
     <div className="flex flex-col gap-6 px-8 pt-6 pb-10 max-sm:px-4">
       <header className="flex flex-col gap-1">
-        <h1 className="text-[24px] font-semibold tracking-tight max-sm:text-xl">Pengaturan</h1>
+        <PageTitle>Pengaturan</PageTitle>
         <p className="text-sm text-muted-foreground">Berlaku untuk semua stream. Titik warna menandai bagian khusus satu sumber.</p>
       </header>
       <div className="flex flex-wrap items-start gap-6">

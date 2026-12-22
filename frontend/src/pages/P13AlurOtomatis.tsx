@@ -18,6 +18,7 @@ import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import { formatClock } from "@/format";
 import { cn } from "@/lib/utils";
+import { PageTitle } from "@/components/ui/page-title";
 
 const PLATFORM_LABEL: Record<AutoPlatform, string> = { youtube: "YouTube", tiktok: "TikTok" };
 const VISIBILITY = { private: "Private, hanya kamu", unlisted: "Unlisted, yang punya tautan", public: "Publik" } as const;
@@ -297,7 +298,7 @@ export default function P13AlurOtomatis() {
       <header className="flex flex-wrap items-start justify-between gap-4">
         <div className="flex flex-col gap-1">
           <div className="flex flex-wrap items-center gap-2">
-            <h1 className="text-[24px] font-semibold tracking-tight max-sm:text-xl">Alur otomatis</h1>
+            <PageTitle>Alur otomatis</PageTitle>
             <SourceBadge source="faceless" />
           </div>
           <p className="text-sm text-muted-foreground">

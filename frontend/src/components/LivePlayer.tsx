@@ -3,6 +3,7 @@ import Hls from "hls.js";
 import { streamLivePlaylistUrl } from "../api/streams";
 import { Button } from "./Button";
 import { buttonVariants } from "@/components/ui/button";
+import { Kbd } from "@/components/ui/kbd";
 
 interface LivePlayerProps {
   streamId: number;
@@ -178,8 +179,8 @@ export function LivePlayer({
 
       {hasSegments && (
         <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-muted">
-          <span>Tekan <kbd className="rounded-input bg-surface-2 px-1.5 py-0.5 font-mono text-text">Spasi</kbd> untuk putar/jeda, <kbd className="rounded-input bg-surface-2 px-1.5 py-0.5 font-mono text-text">M</kbd> untuk klip cepat.</span>
-          <Button className="text-xs" onClick={jumpToLive}>
+          <span>Tekan <Kbd>Spasi</Kbd> untuk putar/jeda, <Kbd>M</Kbd> untuk klip cepat.</span>
+          <Button size="sm" onClick={jumpToLive}>
             Ke ujung live
           </Button>
         </div>

@@ -2,6 +2,7 @@ import { ImportCard } from "@/components/stream/ImportCard";
 import { StreamList, useStreamStorageTotal } from "@/components/stream/StreamList";
 import { Badge } from "@/components/ui/badge";
 import { formatBytes } from "@/format";
+import { PageTitle } from "@/components/ui/page-title";
 
 /** P-02 Stream: impor link/file dan daftar semua Stream Sumber (menggantikan Beranda + Daftar Stream). */
 export default function P02Stream() {
@@ -11,7 +12,7 @@ export default function P02Stream() {
       <header className="flex flex-wrap items-center justify-between gap-4">
         <div className="flex flex-col gap-1">
           <div className="flex items-center gap-2.5">
-            <h1 className="text-[24px] font-semibold tracking-tight max-sm:text-xl">Stream</h1>
+            <PageTitle>Stream</PageTitle>
             <Badge tone="klip">Klip</Badge>
           </div>
           <p className="text-sm text-muted-foreground">

@@ -1030,7 +1030,7 @@ export const Player9x16 = forwardRef<Player9x16Handle, Player9x16Props>(function
           <div className="flex items-center gap-2">
             <Button
               variant="primary"
-              className="min-h-8 px-3 text-xs"
+              size="sm"
               disabled={!readyForVideo || videoError}
               onClick={togglePlay}
               aria-label={playing ? "Jeda pratinjau (Spasi)" : "Putar pratinjau (Spasi)"}
@@ -1046,7 +1046,7 @@ export const Player9x16 = forwardRef<Player9x16Handle, Player9x16Props>(function
           </div>
           <div className="flex items-center gap-1.5">
             <Button
-              className="min-h-8 px-2 text-xs"
+              size="sm"
               disabled={!readyForVideo || videoError}
               onClick={() => step(-1000)}
               aria-label="Mundur 1 detik (panah kiri)"
@@ -1054,7 +1054,7 @@ export const Player9x16 = forwardRef<Player9x16Handle, Player9x16Props>(function
               -1 dtk
             </Button>
             <Button
-              className="min-h-8 px-2 text-xs"
+              size="sm"
               disabled={!readyForVideo || videoError}
               onClick={() => step(1000)}
               aria-label="Maju 1 detik (panah kanan)"

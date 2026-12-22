@@ -31,7 +31,10 @@ def test_platform_needs_credentials_even_in_fake_mode(home, creds):
     assert registry.is_platform_configured(cfg, "youtube")
     assert registry.is_platform_configured(cfg, "facebook")
     assert not registry.is_platform_configured(cfg, "tiktok")
-    assert registry.setup_hint(cfg, "tiktok") == "Isi TIKTOK_CLIENT_KEY & TIKTOK_CLIENT_SECRET (lihat panduan)"
+    assert registry.setup_hint(cfg, "tiktok") == (
+        "Isi TIKTOK_CLIENT_KEY dan TIKTOK_CLIENT_SECRET di file .env, daftarkan "
+        "http://localhost:8765/oauth/callback/tiktok sebagai alamat callback di aplikasi developer kamu, "
+        "lalu jalankan ulang Klipin.")
     assert registry.setup_hint(cfg, "youtube") is None
 
 

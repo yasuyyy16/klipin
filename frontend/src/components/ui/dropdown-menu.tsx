@@ -14,7 +14,7 @@ export function DropdownMenuContent({ className, sideOffset = 6, align = "end", 
         sideOffset={sideOffset}
         align={align}
         className={cn(
-          "z-50 min-w-56 rounded-[10px] border border-border bg-popover p-1 text-popover-foreground shadow-[0_10px_30px_rgb(0_0_0/0.12)]",
+          "z-50 min-w-56 rounded-card border border-border bg-popover p-1 text-popover-foreground shadow-overlay",
           className,
         )}
         {...props}
@@ -28,7 +28,7 @@ export function DropdownMenuItem({ className, destructive, ...props }:
   return (
     <Primitive.Item
       className={cn(
-        "flex min-h-9 cursor-pointer items-center gap-2 rounded-md px-2.5 text-[13px] outline-none select-none data-[disabled]:cursor-not-allowed data-[disabled]:opacity-50 data-[highlighted]:bg-secondary",
+        "flex min-h-9 cursor-pointer items-center gap-2 rounded-input px-2.5 text-[13px] outline-none select-none data-[disabled]:cursor-not-allowed data-[disabled]:opacity-50 data-[highlighted]:bg-secondary",
         destructive && "text-destructive data-[highlighted]:bg-danger-bg",
         className,
       )}

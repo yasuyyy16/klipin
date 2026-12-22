@@ -30,10 +30,15 @@ import {
 import { buttonVariants } from "@/components/ui/button";
 import { Button } from "../components/Button";
 import { LivePlayer } from "../components/LivePlayer";
-import { Modal } from "../components/Modal";
 import { isTyping } from "../components/Shortcuts";
 import { useToast } from "../components/Toast";
 import { formatClock } from "../format";
+import { LoaderCircle, Play, Square, TriangleAlert } from "lucide-react";
+import { Badge } from "@/components/ui/badge";
+import { Kbd } from "@/components/ui/kbd";
+import { PageTitle } from "@/components/ui/page-title";
+import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
+import { ConfirmDialog } from "../components/ConfirmDialog";
 
 const LAST_N_OPTIONS = [15, 30, 60, 90, 180] as const;
 const LAST_N_STORAGE_KEY = "klipin.live-last-n-s";
@@ -123,25 +128,16 @@ function LiveClipCard({
             <span>({formatClock(clip.duration_ms)})</span>
           </p>
         </div>
-        <span className={`whitespace-nowrap text-xs font-medium ${statusMeta.className}`}>
-          <span aria-hidden="true">{statusMeta.symbol} </span>
-          {statusMeta.label}
-        </span>
+        <Badge tone={statusMeta.tone}>{statusMeta.label}</Badge>
       </div>
 
       <div className="flex flex-wrap items-center gap-1.5 text-xs">
-        <span className="rounded-chip border border-border px-2 py-0.5 text-muted">
-          {CLIP_ORIGIN_LABEL[clip.origin]}
-        </span>
+        <Badge>{CLIP_ORIGIN_LABEL[clip.origin]}</Badge>
         {transcribing && (
-          <span className="rounded-full bg-secondary px-2 py-0.5 text-neutral-fg">
-            ◐ Mentranskripsi…
-          </span>
+          <Badge tone="info"><LoaderCircle aria-hidden className="size-3 animate-spin" /> Mentranskripsi…</Badge>
         )}
         {!validDuration && (
-          <span className="rounded-full bg-warning-bg px-2 py-0.5 text-warning-fg">
-            ⚠ Perlu di-trim
-          </span>
+          <Badge tone="warning"><TriangleAlert aria-hidden className="size-3" /> Perlu di-trim</Badge>
         )}
       </div>
 
@@ -152,16 +148,16 @@ function LiveClipCard({
             disabled={busy || !validDuration}
             title={validDuration ? undefined : `Trim dulu (durasi ${formatClock(clip.duration_ms)})`}
             onClick={onApprove}
-            className="text-xs"
+            size="sm"
           >
             {busy ? "Menyetujui…" : "Setujui"}
           </Button>
         )}
         <a
           href={`#/clips/${clip.id}/edit`}
-          className="inline-flex min-h-8 items-center justify-center rounded-input border border-border bg-surface-2 px-3 py-1 text-xs font-medium text-text hover:border-muted"
+          className={buttonVariants({ variant: "outline", size: "sm" })}
         >
-          Edit di P-05
+          Buka di editor
         </a>
       </div>
     </article>
@@ -178,15 +174,12 @@ function MarkerRow({ marker }: { marker: LiveMarker }) {
     <article className="space-y-1.5 rounded-card border border-border bg-bg p-3">
       <div className="flex items-center justify-between gap-2">
         <span className="text-xs font-medium text-text">
-          {marker.kind === "last_n_seconds" ? "Klip N detik terakhir" : "Tandai Mulai / Selesai"}
+          {marker.kind === "last_n_seconds" ? "Klip N detik terakhir" : "Tandai mulai / selesai"}
         </span>
         {isOpen ? (
-          <span className="text-xs font-medium text-live">● Sedang berjalan</span>
+          <Badge tone="danger">Sedang berjalan</Badge>
         ) : clipStatus ? (
-          <span className={`text-xs ${clipStatus.className}`}>
-            <span aria-hidden="true">{clipStatus.symbol} </span>
-            {clipStatus.label}
-          </span>
+          <Badge tone={clipStatus.tone}>{clipStatus.label}</Badge>
         ) : null}
       </div>
 
@@ -197,7 +190,7 @@ function MarkerRow({ marker }: { marker: LiveMarker }) {
 
       <div className="flex flex-wrap items-center justify-between gap-2 pt-0.5">
         {overLimit ? (
-          <span className="text-xs text-warning">⚠ Durasi melebihi 3 menit</span>
+          <span className="flex items-center gap-1 text-xs text-warning"><TriangleAlert aria-hidden className="size-3.5" /> Durasi melebihi 3 menit</span>
         ) : (
           <span />
         )}
@@ -425,7 +418,7 @@ export default function P03MonitorLive({ params }: { params: Record<string, stri
   if (!Number.isFinite(streamId) || streamId <= 0) {
     return (
       <section className="mx-auto max-w-4xl px-6 py-8">
-        <h1 className="text-2xl font-semibold">Monitor Live</h1>
+        <PageTitle>Monitor Live</PageTitle>
         <p className="mt-2 text-danger">ID stream tidak valid.</p>
         <p className="mt-4"><a href="#/streams" className="underline">Kembali ke Stream</a></p>
       </section>
@@ -443,7 +436,7 @@ export default function P03MonitorLive({ params }: { params: Record<string, stri
   if (isError || !stream) {
     return (
       <section className="mx-auto max-w-4xl space-y-4 px-6 py-8">
-        <h1 className="text-2xl font-semibold">Monitor Live</h1>
+        <PageTitle>Monitor Live</PageTitle>
         <p role="alert" className="text-danger">Data stream live tidak bisa dimuat.</p>
         <div className="flex gap-3">
           <Button onClick={() => refetch()}>Coba lagi</Button>
@@ -479,22 +472,19 @@ export default function P03MonitorLive({ params }: { params: Record<string, stri
               </>
             )}
           </div>
-          <h1 id="live-page-title" className="truncate text-[24px] font-semibold tracking-tight">
-            {stream.title}
-          </h1>
+          <PageTitle id="live-page-title" className="truncate" title={stream.title}>{stream.title}</PageTitle>
           <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-sm">
             {isRecording ? (
               <p className="flex flex-wrap items-center gap-2 font-mono text-sm tabular-nums">
-                <span className="font-sans font-semibold text-live">● LIVE</span>
+                <Badge tone="danger">LIVE</Badge>
                 <span aria-hidden="true" className="text-muted">·</span>
                 <span>terekam {formatLiveClock(recordedMs)}</span>
                 <span aria-hidden="true" className="text-muted">·</span>
                 <span className="text-muted">delay ±{delaySeconds} dtk</span>
               </p>
             ) : (
-              <p className={`font-medium ${statusMeta.className}`}>
-                <span aria-hidden="true">{statusMeta.symbol} </span>
-                {statusMeta.label}
+              <p>
+                <Badge tone={statusMeta.tone}>{statusMeta.label}</Badge>
                 {stream.duration_ms != null && (
                   <span className="ml-2 font-mono text-xs text-muted tabular-nums">
                     ({formatLiveClock(stream.duration_ms)})
@@ -564,7 +554,7 @@ export default function P03MonitorLive({ params }: { params: Record<string, stri
           role="status"
           className="flex items-center gap-2 rounded-card border border-warning-border bg-warning-box px-4 py-2.5 text-sm text-warning-fg"
         >
-          <span aria-hidden="true">⚠</span>
+          <TriangleAlert aria-hidden className="size-4 shrink-0" />
           <span className="font-mono tabular-nums">
             Terputus {formatMinSec(silentGapMs)}, menyambung ulang…
           </span>
@@ -576,7 +566,7 @@ export default function P03MonitorLive({ params }: { params: Record<string, stri
           role="status"
           className="flex items-center gap-2 rounded-card border border-warning-border bg-warning-box px-4 py-2 text-xs text-warning-fg"
         >
-          <span aria-hidden="true">⚠</span>
+          <TriangleAlert aria-hidden className="size-4 shrink-0" />
           <span>Celah koneksi sempat terjadi; rekaman dilanjutkan.</span>
         </div>
       )}
@@ -596,73 +586,56 @@ export default function P03MonitorLive({ params }: { params: Record<string, stri
           {/* Panel kontrol Penanda Live */}
           <div className="space-y-4 rounded-card border border-border bg-surface p-4">
             <div className="flex flex-wrap items-center gap-3">
-              <button
-                type="button"
+              <Button
+                variant="primary"
                 disabled={!isRecording || recordedMs <= 0 || markerBusy || stopRequested}
                 onClick={() => void handleLastN()}
-                className="inline-flex min-h-12 flex-1 items-center justify-center gap-2.5 rounded-input bg-live px-5 py-2.5 text-base font-semibold text-bg transition hover:brightness-110 active:brightness-95 disabled:opacity-50"
+                className="min-h-12 flex-1 text-base font-semibold"
               >
-                <span aria-hidden="true">●</span>
                 <span>
                   {markerBusy ? "Menyimpan penanda…" : `Klip ${lastNSeconds} detik terakhir`}
                 </span>
-                <kbd className="rounded-input bg-bg/20 px-1.5 py-0.5 font-mono text-xs text-bg">M</kbd>
-              </button>
+                <Kbd>M</Kbd>
+              </Button>
 
-              <fieldset className="flex items-center gap-1" aria-label="Durasi klip cepat">
-                {LAST_N_OPTIONS.map((sec) => {
-                  const active = lastNSeconds === sec;
-                  return (
-                    <button
-                      key={sec}
-                      type="button"
-                      disabled={!isRecording || stopRequested}
-                      aria-pressed={active}
-                      onClick={() => {
-                        setSelectedLastN(sec);
-                        saveLastN(sec);
-                      }}
-                      className={`min-h-10 min-w-10 rounded-input border px-2.5 font-mono text-xs tabular-nums transition disabled:opacity-50 ${
-                        active
-                          ? "border-primary bg-surface-2 font-semibold text-text"
-                          : "border-border text-muted hover:border-muted hover:text-text"
-                      }`}
-                    >
-                      {sec}d
-                    </button>
-                  );
-                })}
-              </fieldset>
+              <ToggleGroup
+                type="single"
+                value={String(lastNSeconds)}
+                disabled={!isRecording || stopRequested}
+                onValueChange={(v) => {
+                  if (!v) return;
+                  setSelectedLastN(Number(v));
+                  saveLastN(Number(v));
+                }}
+                aria-label="Durasi klip cepat"
+              >
+                {LAST_N_OPTIONS.map((sec) => (
+                  <ToggleGroupItem key={sec} value={String(sec)} className="num text-xs">{sec} dtk</ToggleGroupItem>
+                ))}
+              </ToggleGroup>
             </div>
 
             <div className="flex flex-wrap items-center justify-between gap-3 border-t border-border pt-3">
               <div className="flex flex-wrap items-center gap-2">
                 {openMarker ? (
-                  <button
-                    type="button"
+                  <Button
                     disabled={!isRecording || startEndBusy || stopRequested}
                     onClick={() => void handleToggleStartEnd()}
-                    className={`inline-flex min-h-10 items-center gap-2 rounded-input border px-4 py-2 text-sm font-medium transition disabled:opacity-50 ${
-                      openElapsedMs > MAX_CLIP_MS
-                        ? "border-warning bg-warning/15 text-warning hover:bg-warning/20"
-                        : "border-live bg-live/15 text-text hover:bg-live/25"
-                    }`}
                   >
-                    <span aria-hidden="true">■</span>
+                    <Square aria-hidden className="size-3.5 fill-current" />
                     <span className="font-mono tabular-nums">
                       {startEndBusy
                         ? "Menyimpan…"
-                        : `Tandai Selesai (${formatMinSec(openElapsedMs)})`}
+                        : `Tandai selesai (${formatMinSec(openElapsedMs)})`}
                     </span>
-                  </button>
+                  </Button>
                 ) : (
                   <Button
                     disabled={!isRecording || startEndBusy || stopRequested}
                     onClick={() => void handleToggleStartEnd()}
-                    className="min-h-10 px-4"
                   >
-                    <span aria-hidden="true">▸</span>
-                    {startEndBusy ? "Menandai…" : "Tandai Mulai"}
+                    <Play aria-hidden />
+                    {startEndBusy ? "Menandai…" : "Tandai mulai"}
                   </Button>
                 )}
                 {openMarker && openElapsedMs > MAX_CLIP_MS && (
@@ -676,9 +649,8 @@ export default function P03MonitorLive({ params }: { params: Record<string, stri
                 variant="danger"
                 disabled={!isRecording || stopRequested || stopBusy}
                 onClick={() => setStopModalOpen(true)}
-                className="min-h-10 px-4"
               >
-                {isRecording && stopRequested ? "Menghentikan rekaman…" : "Berhenti Rekam"}
+                {isRecording && stopRequested ? "Menghentikan rekaman…" : "Berhenti rekam"}
               </Button>
             </div>
           </div>
@@ -728,7 +700,7 @@ export default function P03MonitorLive({ params }: { params: Record<string, stri
             >
               {clipsList.length === 0 ? (
                 <p className="py-6 text-center text-sm text-muted">
-                  Belum ada Kandidat Klip. Tekan <kbd className="rounded-input bg-surface-2 px-1.5 py-0.5 font-mono text-xs text-text">M</kbd> atau tombol Klip {lastNSeconds} detik terakhir saat ada momen seru.
+                  Belum ada Kandidat Klip. Tekan <Kbd>M</Kbd> atau tombol Klip {lastNSeconds} detik terakhir saat ada momen seru.
                 </p>
               ) : (
                 clipsList.map((clip) => (
@@ -760,24 +732,16 @@ export default function P03MonitorLive({ params }: { params: Record<string, stri
         </aside>
       </div>
 
-      {/* Modal konfirmasi Berhenti Rekam */}
-      <Modal
+      <ConfirmDialog
         open={stopModalOpen}
-        onClose={() => !stopBusy && setStopModalOpen(false)}
         title="Berhenti rekam live?"
-      >
-        <p className="text-sm text-muted">
-          Rekaman akan dihentikan, semua segmen yang sudah tersimpan akan digabung menjadi video penuh, lalu pipeline deteksi layout dan transkripsi berjalan otomatis.
-        </p>
-        <div className="mt-5 flex justify-end gap-2">
-          <Button disabled={stopBusy} onClick={() => setStopModalOpen(false)}>
-            Batal
-          </Button>
-          <Button variant="danger" disabled={stopBusy} onClick={() => void handleConfirmStop()}>
-            {stopBusy ? "Menghentikan…" : "Ya, berhenti rekam"}
-          </Button>
-        </div>
-      </Modal>
+        message="Rekaman dihentikan, segmen yang sudah tersimpan digabung menjadi video penuh, lalu deteksi layout dan transkripsi berjalan otomatis."
+        confirmLabel="Ya, berhenti rekam"
+        danger
+        busy={stopBusy}
+        onConfirm={() => void handleConfirmStop()}
+        onCancel={() => setStopModalOpen(false)}
+      />
     </section>
   );
 }

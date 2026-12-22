@@ -14,6 +14,7 @@ import { Card, CardDescription, CardTitle } from "@/components/ui/card";
 import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
 import { formatDurationWords } from "@/format";
 import { FACELESS_ENABLED } from "@/lib/flags";
+import { PageTitle } from "@/components/ui/page-title";
 
 type Filter = "semua" | Source;
 const PROCESSING = ["queued", "downloading", "recording", "processing"];
@@ -83,7 +84,7 @@ function Column({ name, hint, cards, empty, total }: {
               <a
                 href={c.href}
                 {...(c.external ? { target: "_blank", rel: "noopener noreferrer" } : {})}
-                className={buttonVariants({ variant: "outline", className: "text-xs" })}
+                className={buttonVariants({ variant: "outline", size: "sm" })}
               >
                 {c.cta}
               </a>
@@ -184,7 +185,7 @@ export default function P01Ringkasan() {
     <div className="flex flex-col gap-6 px-8 pt-6 pb-10 max-sm:px-4">
       <header className="flex flex-wrap items-center justify-between gap-4">
         <div className="flex flex-col gap-1">
-          <h1 className="text-[24px] font-semibold tracking-tight max-sm:text-xl">Ringkasan</h1>
+          <PageTitle>Ringkasan</PageTitle>
           <p className="text-sm text-muted-foreground">{today}</p>
         </div>
         <div className="flex flex-wrap items-center gap-2">
@@ -342,7 +343,7 @@ export default function P01Ringkasan() {
           <a href="#/settings?tab=api" className="font-medium text-foreground underline">Pengaturan › AI</a>.
         </EmptyPanel>
         <EmptyPanel title="Performa video" description="Views dan retensi video yang sudah terbit.">
-          Statistik views dan retensi belum diambil dari platform. Unggah masih lewat Paket Unggah manual.
+          Klipin belum mengambil views dan retensi dari platform. Buka videonya di platform itu untuk melihat angkanya.
         </EmptyPanel>
       </div>
       <p className="sr-only">Filter sumber aktif: {filter === "semua" ? "Semua" : SOURCE_LABEL[filter]}</p>

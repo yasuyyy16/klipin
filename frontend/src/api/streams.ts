@@ -1,6 +1,7 @@
 import { useQuery } from "@tanstack/react-query";
 import { api, del, patch, post, TOKEN } from "./client";
 import type { Job, JobList } from "./jobs";
+import type { BadgeTone } from "@/components/ui/badge";
 
 export type StreamStatus = "queued" | "downloading" | "recording" | "processing" | "ready" | "failed";
 
@@ -75,13 +76,13 @@ export interface StreamList {
   total: number;
 }
 
-export const STREAM_STATUS: Record<StreamStatus, { label: string; symbol: string; className: string }> = {
-  queued: { label: "Menunggu", symbol: "○", className: "text-muted" },
-  downloading: { label: "Mengunduh", symbol: "◐", className: "text-primary-ink" },
-  recording: { label: "Merekam", symbol: "●", className: "text-live" },
-  processing: { label: "Diproses", symbol: "◐", className: "text-primary-ink" },
-  ready: { label: "Siap direview", symbol: "✓", className: "text-success" },
-  failed: { label: "Gagal", symbol: "✕", className: "text-danger" },
+export const STREAM_STATUS: Record<StreamStatus, { label: string; tone: BadgeTone }> = {
+  queued: { label: "Antre", tone: "neutral" },
+  downloading: { label: "Mengunduh", tone: "info" },
+  recording: { label: "Merekam live", tone: "danger" },
+  processing: { label: "Diproses", tone: "info" },
+  ready: { label: "Siap dipilih", tone: "success" },
+  failed: { label: "Gagal", tone: "danger" },
 };
 
 export const PLATFORM_LABEL: Record<string, string> = { youtube: "YouTube", kick: "Kick", local: "File lokal" };

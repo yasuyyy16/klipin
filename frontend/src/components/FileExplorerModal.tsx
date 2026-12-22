@@ -9,6 +9,7 @@ import { Button } from "./Button";
 import { inputClass } from "./Field";
 import { Modal } from "./Modal";
 import { useToast } from "./Toast";
+import { ArrowUp, Film, Folder } from "lucide-react";
 
 interface BreadcrumbPart {
   label: string;
@@ -131,11 +132,11 @@ export function FileExplorerModal({
         {/* Breadcrumb & tombol Naik */}
         <div className="flex flex-wrap items-center gap-2 rounded-input border border-border bg-bg px-3 py-2 text-xs">
           <Button
-            className="min-h-7 px-2 text-xs"
+            size="sm"
             disabled={data?.parent == null}
             onClick={() => data?.parent != null && enterDirectory(data.parent)}
           >
-            ↑ Naik
+            <ArrowUp aria-hidden /> Naik
           </Button>
           <nav aria-label="Lokasi folder" className="flex min-w-0 flex-1 flex-wrap items-center gap-1 font-mono">
             <button
@@ -221,9 +222,9 @@ export function FileExplorerModal({
                       <td className="max-w-96 py-2 pr-3 pl-3">
                         <div className="flex items-center justify-between gap-2">
                           <span className="flex min-w-0 items-center gap-2">
-                            <span aria-hidden="true" className="shrink-0">
-                              {isDir ? "📁" : "🎬"}
-                            </span>
+                            {isDir
+                              ? <Folder aria-hidden className="size-4 shrink-0 text-muted-foreground" />
+                              : <Film aria-hidden className="size-4 shrink-0 text-muted-foreground" />}
                             <span className="truncate font-medium" title={entry.name}>
                               {entry.name}
                             </span>

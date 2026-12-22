@@ -62,7 +62,7 @@ test("Alur otomatis: gagal menyebut sebab, lalu dilanjutkan setelah diperbaiki",
   await expect(page.getByText("Semua perubahan tersimpan")).toBeVisible();
   await page.getByRole("button", { name: "Lanjutkan dari langkah ini" }).click();
   await page.getByRole("button", { name: "Hentikan" }).click();
-  await page.getByRole("dialog").getByRole("button", { name: "Hentikan" }).click();
+  await page.getByRole("alertdialog").getByRole("button", { name: "Hentikan" }).click();
   await expect(page.getByRole("heading", { level: 2 }).filter({ hasText: /./ }).first()).toBeVisible();
   await expect.poll(async () =>
     (await (await request.get("/api/v1/automation", { headers })).json()).runs[0].status).toBe("cancelled");
@@ -80,8 +80,8 @@ test("Alur otomatis: jadwal tersimpan, tampil di kalender, dan aturan publik dik
   await page.getByLabel("Yang bisa menonton di YouTube").selectOption("public");
   await page.getByLabel("Tunggu persetujuanku sebelum mengunggah").uncheck();
   await page.getByRole("button", { name: "Simpan", exact: true }).click();
-  await expect(page.getByRole("dialog")).toContainText("Unggah ke publik tanpa ditonton dulu?");
-  await page.getByRole("dialog").getByRole("button", { name: "Kembali" }).click();
+  await expect(page.getByRole("alertdialog")).toContainText("Unggah ke publik tanpa ditonton dulu?");
+  await page.getByRole("alertdialog").getByRole("button", { name: "Batal" }).click();
   await page.getByLabel("Tunggu persetujuanku sebelum mengunggah").check();
   await page.getByRole("button", { name: "Simpan", exact: true }).click();
   await expect(page.getByText(/Berikutnya Selasa/)).toBeVisible();

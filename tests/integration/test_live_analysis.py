@@ -27,7 +27,7 @@ def q(engine, sql, **params):
 def live_segments(tmp_path_factory) -> Path:
     """Segmen .ts 60 dtk untuk menit 0–15, seperti hasil record_live."""
     out = tmp_path_factory.mktemp("segments")
-    subprocess.run([ffmpeg_bin(), "-hide_banner", "-loglevel", "error", "-t", "900", "-i", str(AUDIO),
+    subprocess.run([ffmpeg_bin(), "-hide_banner", "-nostdin", "-loglevel", "error", "-t", "900", "-i", str(AUDIO),
                     "-c:a", "aac", "-f", "segment", "-segment_time", "60",
                     "-segment_format", "mpegts", str(out / "%06d.ts")], check=True)
     return out

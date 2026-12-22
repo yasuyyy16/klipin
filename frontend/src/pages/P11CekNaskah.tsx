@@ -12,6 +12,7 @@ import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import { cn } from "@/lib/utils";
 import { useLocation } from "@/router";
+import { PageTitle } from "@/components/ui/page-title";
 
 type Draft = Pick<Script, "title" | "scenes">;
 const NEW_SCENE: Scene = { narration: "", visual: "", check: "", suggestion: "", resolved: false, asset_id: null, animation_id: null };
@@ -237,7 +238,7 @@ export default function P11CekNaskah() {
     <div className="flex flex-col gap-6 px-8 pt-6 pb-10 max-sm:px-4">
       <header className="flex flex-col gap-1">
         <div className="flex flex-wrap items-center gap-2">
-          <h1 className="text-[24px] font-semibold tracking-tight max-sm:text-xl">Cek naskah</h1>
+          <PageTitle>Cek naskah</PageTitle>
           <SourceBadge source="faceless" />
         </div>
         <p className="text-sm text-muted-foreground">Perbaiki narasi per adegan, selesaikan tanda cek fakta, lalu setujui.</p>

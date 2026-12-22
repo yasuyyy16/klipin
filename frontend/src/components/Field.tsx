@@ -13,7 +13,7 @@ export function Field({ label, hint, error, children }: {
   const describedBy = [hintId, errorId].filter(Boolean).join(" ") || undefined;
   return (
     <div className="space-y-1">
-      <label htmlFor={id} className="block font-medium">{label}</label>
+      <label htmlFor={id} className="block text-[13px] font-medium">{label}</label>
       {children({ id, "aria-describedby": describedBy, "aria-invalid": error ? true : undefined })}
       {hint && <p id={hintId} className="text-xs text-muted">{hint}</p>}
       {error && <p id={errorId} className="text-xs text-danger">{error}</p>}
@@ -21,5 +21,4 @@ export function Field({ label, hint, error, children }: {
   );
 }
 
-export const inputClass =
-  "min-h-9 w-full rounded-input border border-input bg-card px-3 py-1.5 aria-[invalid=true]:border-danger";
+export { inputClass } from "./ui/input";

@@ -26,11 +26,11 @@ test("UF-01 -> UF-03 -> UF-04 (manual) end-to-end dengan KLIPIN_PROVIDERS=fake",
   await importBtn.click();
 
   await expect(page).toHaveURL(/#\/streams\/\d+$/);
-  await expect(page.getByText("Skor ✓")).toBeVisible({ timeout: 45_000 });
-  await expect(page.getByText("Unduh ✓")).toBeVisible();
-  await expect(page.getByText("Layout ✓")).toBeVisible();
-  await expect(page.getByText("Transkripsi ✓")).toBeVisible();
-  await expect(page.getByText("Skor ✓")).toBeVisible();
+  await expect(page.getByText("Skor (selesai)")).toBeVisible({ timeout: 45_000 });
+  await expect(page.getByText("Unduh (selesai)")).toBeVisible();
+  await expect(page.getByText("Layout (selesai)")).toBeVisible();
+  await expect(page.getByText("Transkripsi (selesai)")).toBeVisible();
+  await expect(page.getByText("Skor (selesai)")).toBeVisible();
 
   // ── UF-03: editor (posisi subtitle) -> kembali ke Pilih klip -> judul -> Setujui ──
   const pilihUrl = page.url();
@@ -58,7 +58,7 @@ test("UF-01 -> UF-03 -> UF-04 (manual) end-to-end dengan KLIPIN_PROVIDERS=fake",
   await firstClip.getByRole("button").click();
 
   // ── UF-04 (manual): Render MP4 9:16 -> Dialog Unggah P-08 -> Paket -> Tandai diposting ──
-  const renderBtn = page.getByRole("button", { name: /^Render/ });
+  const renderBtn = page.getByRole("button", { name: "Render R", exact: true });
   await expect(renderBtn).toBeVisible();
   await renderBtn.click();
 

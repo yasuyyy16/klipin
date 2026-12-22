@@ -1,5 +1,5 @@
 # Spesifikasi API: Klipin
-> Versi 1.27 · 2026-12-23 · Status: Draf · Dokumen terkait: 02-requirements.md, 03-user-flow.md, 04-arsitektur.md, 05-database.md, 07-integrasi.md
+> Versi 1.28 · 2026-12-23 · Status: Draf · Dokumen terkait: 02-requirements.md, 03-user-flow.md, 04-arsitektur.md, 05-database.md, 07-integrasi.md
 
 API ini hanya dipakai oleh Web UI Klipin sendiri (React SPA) di komputer yang sama. API tidak dirancang untuk publik.
 
@@ -373,13 +373,14 @@ Untuk `language = id` (`mode = sentence`), `words` kosong dan setiap baris punya
 - **Response 202:** `{ "jobs": [{ "clip_id": 55, "job_id": 301 }], "skipped": [{ "clip_id": 60, "reason": "SOURCE_DELETED" }] }`
 
 ### `GET /api/v1/jobs?status=queued,running&source_stream_id=12&limit=50`
-- **Response 200:** `{ "items": [{ "id": 101, "job_type": "transcribe", "status": "running", "progress_pct": 35, "stage": "Mengirim audio 7/20", "source_stream_id": 12, "clip_id": null, "awaiting_confirmation": false, "error_message": null, "started_at": "…" }], "total": 3 }`
+- **Response 200:** `{ "items": [{ "id": 101, "job_type": "transcribe", "status": "running", "progress_pct": 35, "stage": "Mengirim audio 7/20", "source_stream_id": 12, "clip_id": null, "awaiting_confirmation": false, "error_message": null, "clip_title": null, "superseded": false, "started_at": "…" }], "total": 3 }`
+- `superseded` = sudah ada Job lebih baru untuk sasaran yang sama (K-110). Query `superseded=false` membuang Job seperti itu dari `items` dan `total`.
 
 ### `POST /api/v1/jobs/{id}/cancel`
 - Status `queued`/`running` → `cancelled` (Worker menghentikan subprocess ≤ 10 detik). Pada `record_live`, cancel = sama dengan `stop`. · **Response 200:** objek Job · **Error:** 409 jika sudah selesai.
 
 ### `POST /api/v1/jobs/{id}/retry`
-- Hanya Job `failed`/`cancelled`. Membuat Job baru (`retry_of_job_id = id`) dengan `checkpoint` disalin. · **Response 202:** `{ "job": { "id": 145, "retry_of_job_id": 101, "status": "queued" } }` · **Error:** 409 `INVALID_STATE`, `SOURCE_DELETED`.
+- Hanya Job `failed`/`cancelled`. Membuat Job baru (`retry_of_job_id = id`) dengan `checkpoint` disalin. · **Response 202:** `{ "job": { "id": 145, "retry_of_job_id": 101, "status": "queued" } }` · **Error:** 409 `INVALID_STATE` (termasuk Job yang `superseded`), `SOURCE_DELETED`.
 
 ### `POST /api/v1/jobs/{id}/confirm`
 - **FR:** FR-022 · Untuk Job `transcribe` dengan `awaiting_confirmation = true`.
@@ -442,8 +443,8 @@ Untuk `language = id` (`mode = sentence`), `words` kosong dan setiap baris punya
     { "id": 1, "display_name": "NamaKanal", "account_status": "connected", "is_default": true, "token_expires_at": null,
       "limits": { "max_duration_s": 180, "caption_max": 5000, "title_max": 100, "visibility_options": ["private", "unlisted", "public"], "draft": false } } ] },
   { "platform": "tiktok",    "configured": true,  "accounts": [] },
-  { "platform": "instagram", "configured": false, "accounts": [], "setup_hint": "Isi META_APP_ID & META_APP_SECRET (lihat panduan)" },
-  { "platform": "facebook",  "configured": false, "accounts": [], "setup_hint": "Isi META_APP_ID & META_APP_SECRET (lihat panduan)" } ] }
+  { "platform": "instagram", "configured": false, "accounts": [], "setup_hint": "Isi META_APP_ID dan META_APP_SECRET di file .env, daftarkan http://localhost:8765/oauth/callback/instagram sebagai alamat callback di aplikasi developer kamu, lalu jalankan ulang Klipin." },
+  { "platform": "facebook",  "configured": false, "accounts": [], "setup_hint": "Isi META_APP_ID dan META_APP_SECRET di file .env, daftarkan http://localhost:8765/oauth/callback/facebook sebagai alamat callback di aplikasi developer kamu, lalu jalankan ulang Klipin." } ] }
 ```
 `accounts` memuat akun `connected` dan `needs_reauth`, akun bawaan paling depan (K-96). `limits` per akun (`null` bila `needs_reauth`) berasal dari `Publisher.limits()` (07-integrasi.md); untuk TikTok, nilai `visibility_options` & `max_duration_s` diambil dari API info kreator dan di-cache 1 jam.
 
@@ -651,6 +652,7 @@ Keputusan yang diambil saat implementasi karena spesifikasi belum merinci; nomor
 ## Riwayat Perubahan
 | Versi | Tanggal | Perubahan |
 |---|---|---|
+| 1.28 | 2026-12-23 | `superseded` dan `clip_title` di respons Job, query `superseded`, isi `setup_hint` (keputusan #110, K-110) |
 | 1.27 | 2026-12-23 | `GET /system/usage` (keputusan #109, K-109) |
 | 1.26 | 2026-12-23 | `POST /clips/{id}/check-subtitles` (keputusan #108, K-108) |
 | 1.25 | 2026-12-22 | `GET /streams/{id}` menambah `llm_failures` (keputusan #107, K-107) |

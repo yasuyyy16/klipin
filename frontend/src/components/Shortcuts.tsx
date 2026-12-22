@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
 import { Modal } from "./Modal";
+import { Kbd } from "@/components/ui/kbd";
 
 /** Daftar pintasan 08-ui-ux.md §6; `?` membukanya dari halaman mana pun. */
 const SHORTCUTS: [string, string, string][] = [
@@ -52,7 +53,7 @@ export function ShortcutsDialog() {
           {SHORTCUTS.map(([key, action, page]) => (
             <tr key={key} className="border-t border-border">
               <td className="py-2 pr-3">
-                <kbd className="rounded-input bg-surface-2 px-1.5 py-0.5 font-mono text-xs">{key}</kbd>
+                <Kbd>{key}</Kbd>
               </td>
               <td className="py-2 pr-3">{action}</td>
               <td className="py-2 text-muted">{page}</td>

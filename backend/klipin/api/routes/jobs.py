@@ -15,34 +15,40 @@ from klipin.api.schemas.jobs import (
     JobRetryResponse,
     UsageEstimate,
 )
-from klipin.db.models import Job, Script, SourceStream
+from klipin.db.models import Clip, Job, Script, SourceStream
 
 router = APIRouter(prefix="/api/v1/jobs", tags=["jobs"])
 JOB_STATUSES = {"queued", "running", "succeeded", "failed", "cancelled"}
 
 
 def _with_titles(db: Session, jobs_: list[Job], model: type[JobResponse]) -> list:
-    """Tambahkan judul Stream Sumber atau Naskah agar P-06 bisa menampilkan objek tiap Job."""
+    """Tambahkan judul Stream Sumber, Naskah, atau Klip dan tanda sudah digantikan Job lebih baru (P-06)."""
     ids = {j.source_stream_id for j in jobs_ if j.source_stream_id}
     titles = dict(db.execute(select(SourceStream.id, SourceStream.title)
                              .where(SourceStream.id.in_(ids))).all()) if ids else {}
     script_ids = {j.script_id for j in jobs_ if j.script_id}
     names = {s.id: s.title or s.topic for s in db.scalars(
         select(Script).where(Script.id.in_(script_ids)))} if script_ids else {}
+    clip_ids = {j.clip_id for j in jobs_ if j.clip_id}
+    clip_titles = dict(db.execute(select(Clip.id, Clip.title)
+                                  .where(Clip.id.in_(clip_ids))).all()) if clip_ids else {}
+    superseded = jobs.superseded_ids(db, [j.id for j in jobs_])
     return [model.model_validate(j).model_copy(update={
         "stream_title": titles.get(j.source_stream_id), "script_title": names.get(j.script_id),
+        "clip_title": clip_titles.get(j.clip_id), "superseded": j.id in superseded,
     }) for j in jobs_]
 
 
 @router.get("")
 def list_jobs(db: DbSession, status: str | None = None, source_stream_id: int | None = None,
+              superseded: bool | None = None,
               limit: Annotated[int, Query(ge=1, le=200)] = 50,
               offset: Annotated[int, Query(ge=0)] = 0) -> JobListResponse:
     statuses = [s.strip() for s in status.split(",") if s.strip()] if status else None
     if statuses and not set(statuses) <= JOB_STATUSES:
         raise ApiError(400, "VALIDATION_ERROR", "Input tidak valid.",
                        {"status": "Nilai tidak valid."})
-    items, total = jobs.list_jobs(db, statuses, source_stream_id, limit, offset)
+    items, total = jobs.list_jobs(db, statuses, source_stream_id, limit, offset, superseded)
     return JobListResponse(items=_with_titles(db, items, JobResponse), total=total)
 
 

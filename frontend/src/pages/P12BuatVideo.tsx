@@ -18,6 +18,7 @@ import { Card } from "@/components/ui/card";
 import { formatClock } from "@/format";
 import { cn } from "@/lib/utils";
 import { useLocation } from "@/router";
+import { PageTitle } from "@/components/ui/page-title";
 
 const SHORTS_MAX_MS = 180_000;
 
@@ -36,7 +37,7 @@ function SceneRow({ scriptId, scene, index, locked, canAnimate, onPick, onAnimat
             src={animationUrl(scriptId, scene.animation.id)}
             className="aspect-[9/16] w-full shrink-0 rounded bg-black max-sm:w-20" />
         ) : (
-          <span className="flex aspect-[9/16] w-full shrink-0 items-center justify-center rounded-input border border-dashed border-input p-2 text-center text-xs text-muted-foreground max-sm:w-20">
+          <span className="flex aspect-[9/16] w-full shrink-0 items-center justify-center rounded-input border border-dashed border-border p-2 text-center text-xs text-muted-foreground max-sm:w-20">
             Belum ada visual
           </span>
         )}
@@ -322,7 +323,7 @@ export default function P12BuatVideo() {
     <div className="flex flex-col gap-6 px-8 pt-6 pb-10 max-sm:px-4">
       <header className="flex flex-col gap-1">
         <div className="flex flex-wrap items-center gap-2">
-          <h1 className="text-[24px] font-semibold tracking-tight max-sm:text-xl">Buat video</h1>
+          <PageTitle>Buat video</PageTitle>
           <SourceBadge source="faceless" />
         </div>
         <p className="text-sm text-muted-foreground">Buat suaranya, isi tiap adegan dengan gambar sendiri atau animasi AI, lalu render jadi MP4 9:16 dengan subtitle.</p>

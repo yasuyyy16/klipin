@@ -5,6 +5,9 @@ import { QueuePauseButton } from "@/components/queue/QueuePauseButton";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
+import { PageTitle } from "@/components/ui/page-title";
+import { inputClass } from "@/components/ui/input";
+import { cn } from "@/lib/utils";
 
 const FILTERS = [
   { value: "queued,running", label: "Aktif" },
@@ -25,7 +28,7 @@ export default function P06AntreanJob() {
     <div className="flex flex-col gap-6 px-8 pt-6 pb-10 max-sm:px-4">
       <header className="flex flex-wrap items-center justify-between gap-4">
         <div className="flex flex-col gap-1">
-          <h1 className="text-[24px] font-semibold tracking-tight max-sm:text-xl">Antrean &amp; render</h1>
+          <PageTitle>Antrean &amp; render</PageTitle>
           <p className="text-sm text-muted-foreground">
             Progres unduh, transkripsi, deteksi layout, skor, render, dan unggah. Semua berjalan di PC ini.
           </p>
@@ -48,7 +51,7 @@ export default function P06AntreanJob() {
             <select
               value={type}
               onChange={(e) => setType(e.target.value)}
-              className="min-h-9 rounded-input border border-input bg-card px-2.5 text-[13px] text-foreground"
+              className={cn(inputClass, "w-auto px-2.5")}
             >
               <option value="">Semua jenis</option>
               {Object.entries(JOB_TYPE_LABEL).map(([value, label]) => (

@@ -4,7 +4,6 @@ import { MAX_TEXTS, newText, type ClipText } from "../api/assets";
 import { Button } from "./Button";
 import { inputClass } from "./Field";
 
-const SMALL = "min-h-7 px-2 text-xs";
 
 function seconds(ms: number): string {
   return (ms / 1000).toFixed(1).replace(".", ",");
@@ -47,7 +46,7 @@ export function TextPanel({
         <h3 id="text-panel-title" className="text-xs font-semibold text-text">
           Teks di video ({texts.length})
         </h3>
-        <Button className={SMALL} disabled={disabled || texts.length >= MAX_TEXTS} onClick={add}>
+        <Button size="sm" disabled={disabled || texts.length >= MAX_TEXTS} onClick={add}>
           + Teks
         </Button>
       </div>
@@ -86,7 +85,7 @@ export function TextPanel({
                   {seconds(item.start_ms)}–{seconds(item.start_ms + item.duration_ms)} dtk
                 </button>
                 <Button
-                  className={SMALL}
+                  size="sm"
                   disabled={disabled}
                   aria-label={`Hapus teks "${item.text}"`}
                   onClick={() => onChange(texts.filter((_, i) => i !== index), false)}

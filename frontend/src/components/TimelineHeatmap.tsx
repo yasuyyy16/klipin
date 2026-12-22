@@ -159,7 +159,7 @@ export function TimelineHeatmap({
             </li>
           </ul>
           <Button
-            className="min-h-7 px-2.5 text-xs"
+            size="sm"
             aria-expanded={isManualOpen}
             onClick={() => setManualOpen(!isManualOpen)}
           >
@@ -318,7 +318,7 @@ export function TimelineHeatmap({
             />
           </div>
           <Button
-            className="text-xs"
+            size="sm"
             disabled={!canInteract}
             onClick={() => {
               const s = Math.max(0, Math.min(playheadMs, Math.max(0, totalMs - 30_000)));
@@ -329,12 +329,12 @@ export function TimelineHeatmap({
           >
             Ambil 30 dtk di playhead
           </Button>
-          <Button variant="primary" className="text-xs" disabled={!canCreate} onClick={handleSubmitRange}>
+          <Button variant="primary" size="sm" disabled={!canCreate} onClick={handleSubmitRange}>
             {creating ? "Membuat klip…" : "Buat Klip dari sini"}
           </Button>
           {(startText || endText) && (
             <Button
-              className="text-xs"
+              size="sm"
               onClick={() => {
                 setStartText("");
                 setEndText("");

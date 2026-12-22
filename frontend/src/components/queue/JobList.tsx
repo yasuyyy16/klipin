@@ -67,7 +67,7 @@ function JobRow({ job, now, compact, busy, onCancel, onRetry, onConfirm }: {
 }) {
   const [open, setOpen] = useState(false);
   const type = JOB_TYPE_LABEL[job.job_type] ?? job.job_type;
-  const target = job.stream_title ?? job.script_title ?? (job.clip_id ? `Klip #${job.clip_id}` : "Klipin");
+  const target = job.script_title ?? job.clip_title ?? job.stream_title ?? (job.clip_id ? `Klip #${job.clip_id}` : "Klipin");
   const started = ms(job.started_at);
   const finished = ms(job.finished_at);
   const waiting = job.awaiting_confirmation && job.status === "queued";
@@ -76,8 +76,9 @@ function JobRow({ job, now, compact, busy, onCancel, onRetry, onConfirm }: {
     job.status === "running" ? `${job.progress_pct}%${job.stage ? ` · ${job.stage}` : ""}` : null,
     started ? `${new Date(started).toLocaleString("id-ID", { dateStyle: "short", timeStyle: "short" })}` : null,
     started ? formatDuration((finished ?? now) - started) : null,
-    job.status === "failed" && compact ? job.error_message : null,
+    job.superseded ? "sudah diulang" : null,
   ].filter(Boolean).join(" · ");
+  const canRetry = (job.status === "failed" || job.status === "cancelled") && !job.superseded;
 
   return (
     <li className="border-t border-border py-3">
@@ -88,6 +89,9 @@ function JobRow({ job, now, compact, busy, onCancel, onRetry, onConfirm }: {
             <span className="truncate">{type} · {target}</span>
           </span>
           {sub && <span className="truncate text-xs text-muted-foreground" title={sub}>{sub}</span>}
+          {job.status === "failed" && !open && job.error_message && (
+            <span className="text-xs text-danger-fg">{job.error_message}</span>
+          )}
           {job.status === "running" && (
             <span
               role="progressbar"
@@ -104,8 +108,12 @@ function JobRow({ job, now, compact, busy, onCancel, onRetry, onConfirm }: {
         <div className="flex flex-wrap items-center gap-1.5">
           {waiting ? <Badge tone="warning">Menunggu konfirmasi</Badge> : <JobStatusBadge status={job.status} />}
           {waiting && <Button onClick={() => onConfirm(job)} disabled={busy}>Konfirmasi pemakaian</Button>}
-          {(job.status === "failed" || job.status === "cancelled") && (
-            <Button variant="outline" onClick={() => onRetry(job)} disabled={busy}>Ulang</Button>
+          {canRetry && job.job_type !== "upload" && (
+            <Button variant="outline" onClick={() => onRetry(job)} disabled={busy}>Coba lagi</Button>
+          )}
+          {canRetry && job.job_type === "upload" && job.clip_id && (
+            // unggahan diulang dari dialog Unggah, supaya caption dan akunnya bisa dicek dulu
+            <Button asChild variant="outline"><a href={`#/clips/${job.clip_id}/edit`}>Buka klip</a></Button>
           )}
           {active && !compact && (
             <Button variant="outline" onClick={() => onCancel(job)} disabled={busy}>Batalkan</Button>

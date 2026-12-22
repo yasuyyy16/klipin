@@ -20,7 +20,7 @@ test("Editor, Pilih klip, dan Ringkasan setelah satu stream selesai", async ({ p
   await page.getByLabel("Impor stream baru").fill("https://www.youtube.com/watch?v=e2ePerapian");
   await page.getByRole("button", { name: "Impor VOD" }).click();
   await expect(page).toHaveURL(/#\/streams\/\d+$/);
-  await expect(page.getByText("Skor ✓")).toBeVisible({ timeout: 45_000 });
+  await expect(page.getByText("Skor (selesai)")).toBeVisible({ timeout: 45_000 });
   const streamId = Number(/#\/streams\/(\d+)/.exec(page.url())![1]);
 
   await test.step("tanda Skor menunggu sampai stream siap", async () => {
@@ -29,12 +29,12 @@ test("Editor, Pilih klip, dan Ringkasan setelah satu stream selesai", async ({ p
       await route.fulfill({ response, json: { ...(await response.json()), status: "processing" } });
     });
     await page.reload();
-    await expect(page.getByText("Skor ○")).toBeVisible();
-    await expect(page.getByText("Transkripsi ✓")).toBeVisible();
-    await expect(page.getByText("Skor ✓")).toHaveCount(0);
+    await expect(page.getByText("Skor (menunggu)")).toBeVisible();
+    await expect(page.getByText("Transkripsi (selesai)")).toBeVisible();
+    await expect(page.getByText("Skor (selesai)")).toHaveCount(0);
     await page.unroute(/\/api\/v1\/streams\/\d+$/);
     await page.reload();
-    await expect(page.getByText("Skor ✓")).toBeVisible();
+    await expect(page.getByText("Skor (selesai)")).toBeVisible();
   });
 
   await test.step("Pilih klip membuka kandidat yang belum diputuskan", async () => {
@@ -53,14 +53,14 @@ test("Editor, Pilih klip, dan Ringkasan setelah satu stream selesai", async ({ p
     const words = page.getByRole("list", { name: "Baris subtitle" }).getByRole("button");
     await words.last().scrollIntoViewIfNeeded();
     await expect(words.last()).toBeInViewport();
-    await expect(page.getByRole("radio", { name: "Hasil ekspor" })).toBeInViewport();
+    await expect(page.getByRole("radio", { name: "Hasil render" })).toBeInViewport();
     await expect(page.getByRole("radio", { name: "Timeline klip" })).toBeInViewport();
     await expect(page.getByRole("radio", { name: "Caption" })).toBeInViewport();
 
     // form edit muncul di dekat katanya, bukan di atas daftar yang sudah tergulung
     await words.last().click();
     await expect(page.getByLabel("Teks kata pengganti")).toBeInViewport();
-    await page.getByRole("button", { name: "Tutup ✕" }).click();
+    await page.getByRole("button", { name: "Tutup", exact: true }).click();
 
     // video besar secara bawaan; pilihan kecil diingat setelah halaman dimuat ulang
     const video = page.getByLabel("Pratinjau vertikal 9:16");

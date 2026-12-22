@@ -15,6 +15,9 @@ import {
 import { LayerFill } from "./AssetPreview";
 import { Button } from "./Button";
 import { isTyping } from "./Shortcuts";
+import { Scissors } from "lucide-react";
+import { inputClass } from "@/components/ui/input";
+import { cn } from "@/lib/utils";
 
 export interface TimelineSubtitle {
   start_ms: number;
@@ -76,7 +79,6 @@ const LANE_H = 30;
 const VIDEO_H = 58;
 const WAVE_GRID_MS = 10_000;
 const WAVE_MAX_MS = 600_000;
-const SMALL = "min-h-7 px-2 text-xs";
 
 const clamp = (v: number, lo: number, hi: number) => Math.min(hi, Math.max(lo, v));
 
@@ -592,28 +594,28 @@ export function ClipEditorTimeline({
         title="Klik balok untuk memilih, tarik ujung putih untuk melebarkan atau memendekkan"
         className="flex flex-wrap items-center gap-1.5"
       >
-        <Button className={SMALL} onClick={onTogglePlay} title="Putar atau jeda (Spasi)">Putar / Jeda</Button>
+        <Button size="sm" onClick={onTogglePlay} title="Putar atau jeda (Spasi)">Putar / Jeda</Button>
         <span className="min-w-28 px-1 font-mono text-xs text-text tabular-nums">
           {timecode(playOut)} <span className="text-muted">/ {timecode(total)}</span>
         </span>
         <span aria-hidden="true" className="h-5 w-px bg-border" />
-        <Button className={SMALL} disabled={disabled || !canUndo} onClick={onUndo} title="Urungkan (Ctrl+Z)">
+        <Button size="sm" disabled={disabled || !canUndo} onClick={onUndo} title="Urungkan (Ctrl+Z)">
           Urungkan
         </Button>
-        <Button className={SMALL} disabled={disabled || !canRedo} onClick={onRedo} title="Ulangi (Ctrl+Y)">
+        <Button size="sm" disabled={disabled || !canRedo} onClick={onRedo} title="Ulangi (Ctrl+Y)">
           Ulangi
         </Button>
         <span aria-hidden="true" className="h-5 w-px bg-border" />
-        <Button className={SMALL} disabled={disabled} onClick={doSplit} title="Potong di garis waktu (S)">
-          ✂ Potong
+        <Button size="sm" disabled={disabled} onClick={doSplit} title="Potong di garis waktu (S)">
+          <Scissors aria-hidden /> Potong
         </Button>
-        <Button className={SMALL} disabled={disabled || !selection} onClick={doRemove} title="Hapus balok terpilih (Delete)">
+        <Button size="sm" disabled={disabled || !selection} onClick={doRemove} title="Hapus balok terpilih (Delete)">
           Hapus
         </Button>
-        <Button className={SMALL} disabled={disabled || !selection} onClick={doDuplicate} title="Gandakan balok terpilih">
+        <Button size="sm" disabled={disabled || !selection} onClick={doDuplicate} title="Gandakan balok terpilih">
           Duplikat
         </Button>
-        <Button className={SMALL} disabled={disabled} onClick={addText} title="Tambah teks di garis waktu (T)">
+        <Button size="sm" disabled={disabled} onClick={addText} title="Tambah teks di garis waktu (T)">
           + Teks
         </Button>
         {selection?.kind === "main" && segments[selection.index] && (
@@ -625,7 +627,7 @@ export function ClipEditorTimeline({
                 value={segments[selection.index].speed ?? 1}
                 disabled={disabled}
                 onChange={(e) => run(setSpeed(state, selection.index, Number(e.target.value)))}
-                className="min-h-7 rounded-input border border-border bg-bg px-1 text-xs text-text"
+                className={cn(inputClass, "min-h-8 w-auto px-2 py-1 text-xs")}
               >
                 {SPEEDS.map((s) => <option key={s} value={s}>{formatSpeed(s)}</option>)}
               </select>
@@ -637,7 +639,7 @@ export function ClipEditorTimeline({
                 disabled={disabled || selection.index >= segments.length - 1}
                 title={selection.index >= segments.length - 1 ? "Potongan terakhir tidak punya sambungan" : "Transisi ke potongan berikutnya"}
                 onChange={(e) => run(setTransition(state, selection.index, e.target.value as Transition))}
-                className="min-h-7 rounded-input border border-border bg-bg px-1 text-xs text-text"
+                className={cn(inputClass, "min-h-8 w-auto px-2 py-1 text-xs")}
               >
                 {(Object.keys(TRANSITION_LABEL) as Transition[]).map((k) => (
                   <option key={k} value={k}>{TRANSITION_LABEL[k]}</option>
@@ -660,7 +662,7 @@ export function ClipEditorTimeline({
           <span className="flex items-center gap-1.5 text-xs text-warning">
             {Math.ceil(untranscribedMs / 1000)} dtk tanpa subtitle
             <Button
-              className={SMALL}
+              size="sm"
               disabled={disabled || transcribing}
               onClick={onTranscribe}
               title="Bagian ini belum ditranskripsi. Audionya akan dikirim ke layanan transkripsi."
@@ -681,7 +683,7 @@ export function ClipEditorTimeline({
             onChange={(e) => setZoom(Number(e.target.value))}
             className="w-28 accent-text"
           />
-          <Button className={SMALL} onClick={() => setZoom(null)}>Pas</Button>
+          <Button size="sm" onClick={() => setZoom(null)}>Pas</Button>
         </div>
       </div>
 

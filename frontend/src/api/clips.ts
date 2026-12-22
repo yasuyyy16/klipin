@@ -3,6 +3,7 @@ import { useQuery } from "@tanstack/react-query";
 import { api, patch, post, put, TOKEN } from "./client";
 import type { CamRegion, LayoutPresetInfo } from "./streams";
 import type { CaptionDraftEntry } from "./uploads";
+import type { BadgeTone } from "@/components/ui/badge";
 
 export type ClipStatus = "candidate" | "approved" | "rejected" | "rendering" | "rendered" | "render_failed";
 export type ClipOrigin = "auto" | "live_marker" | "manual";
@@ -162,13 +163,13 @@ export interface TranscriptData {
   segments: TranscriptSegment[];
 }
 
-export const CLIP_STATUS_META: Record<ClipStatus, { symbol: string; label: string; className: string }> = {
-  candidate: { symbol: "○", label: "Kandidat", className: "text-muted" },
-  approved: { symbol: "✓", label: "Disetujui", className: "text-success" },
-  rejected: { symbol: "✕", label: "Ditolak", className: "text-danger" },
-  rendering: { symbol: "◐", label: "Dirender…", className: "text-primary-ink" },
-  rendered: { symbol: "✓", label: "Dirender", className: "text-success" },
-  render_failed: { symbol: "✕", label: "Render gagal", className: "text-danger" },
+export const CLIP_STATUS_META: Record<ClipStatus, { label: string; tone: BadgeTone }> = {
+  candidate: { label: "Kandidat", tone: "neutral" },
+  approved: { label: "Disetujui", tone: "success" },
+  rejected: { label: "Ditolak", tone: "danger" },
+  rendering: { label: "Dirender…", tone: "info" },
+  rendered: { label: "Sudah dirender", tone: "success" },
+  render_failed: { label: "Render gagal", tone: "danger" },
 };
 
 export const CLIP_ORIGIN_LABEL: Record<ClipOrigin, string> = {
@@ -208,11 +209,11 @@ export const UPLOAD_PLATFORM_LABEL: Record<UploadPlatform, string> = {
   facebook: "FB",
 };
 
-export const UPLOAD_STATUS_META: Record<UploadBadgeStatus, { symbol: string; label: string; className: string }> = {
-  uploaded: { symbol: "✓", label: "Terposting", className: "border-success/50 text-success" },
-  pending: { symbol: "◔", label: "Menunggu ditandai", className: "border-warning/50 text-warning" },
-  uploading: { symbol: "◐", label: "Mengunggah", className: "border-primary/50 text-primary-ink" },
-  failed: { symbol: "!", label: "Gagal", className: "border-danger/50 text-danger" },
+export const UPLOAD_STATUS_LABEL: Record<UploadBadgeStatus, string> = {
+  uploaded: "Terposting",
+  pending: "Menunggu ditandai",
+  uploading: "Mengunggah",
+  failed: "Gagal",
 };
 
 export const streamSourceUrl = (streamId: number) =>

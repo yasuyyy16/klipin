@@ -1,5 +1,5 @@
 # UI/UX & Daftar Halaman: Klipin
-> Versi 1.23 · 2026-12-23 · Status: Draf · Dokumen terkait: 01-prd.md, 02-requirements.md, 03-user-flow.md, 06-api.md, 07-integrasi.md
+> Versi 1.25 · 2026-12-23 · Status: Draf · Dokumen terkait: 01-prd.md, 02-requirements.md, 03-user-flow.md, 06-api.md, 07-integrasi.md
 
 ## 1. Prinsip Desain
 1. **Review cepat adalah inti.** Pengguna menilai puluhan Kandidat Klip per stream. Setujui/Tolak/putar harus bisa dikerjakan dengan keyboard tanpa membuka halaman lain (target: ≤ 10 detik keputusan per klip).
@@ -72,9 +72,9 @@ Setiap FR di 02-requirements.md punya minimal satu halaman. FR-005, FR-006, FR-0
 - **Tujuan:** melihat posisi semua konten dan apa yang perlu dikerjakan sekarang.
 - **Elemen:**
   - Header: filter sumber **Semua / Faceless / Klip** (mengubah semua panel), **Jeda antrean** (`settings.queue_paused`), **+ Buat konten** (Dari stream → P-02; Dari ide → P-10).
-  - 4 angka: Terbit minggu ini (Unggahan `uploaded` sejak Senin, dari `GET /uploads`), Menunggu review (Kandidat Klip + Naskah `review`), Job gagal, Audio ditranskripsi (30 hari terakhir, dari `GET /system/usage`).
+  - 4 angka: Terbit minggu ini (Unggahan `uploaded` sejak Senin, dari `GET /uploads`), Menunggu review (Kandidat Klip + Naskah `review`), Job gagal (tanpa yang sudah digantikan Job lebih baru, K-110), Audio ditranskripsi (30 hari terakhir, dari `GET /system/usage`).
   - Papan tahap per kolom (`<section>` berlabel): Bahan (stream diproses), Review (stream dengan kandidat), Render, Terjadwal (Unggahan `pending`/`uploading`), Terbit (Unggahan `uploaded` + tautan postingan). Klip dikelompokkan per stream.
-  - Panel antrean ringkas (sama dengan baris P-06) dan Kalender publish.
+  - Panel antrean ringkas (sama dengan baris P-06) dan Kalender publish: video yang sudah terbit di hari terbitnya (tautan ke postingan bila ada), jam Alur otomatis, dan tombol minggu sebelumnya / ini / berikutnya (K-110).
   - Token & kuota serta Performa: kondisi kosong jujur, tanpa angka contoh.
 
 ### P-02 Stream
@@ -85,8 +85,8 @@ Kartu impor memuat isi P-01 Beranda lama (inspect dengan debounce, kartu hasil, 
 - **Tata letak:** kiri 65% player (16:9) dengan label "LIVE · terekam 01:23:45 · delay ±15 dtk"; kanan 35% panel tab "Penanda" dan "Kandidat Klip".
 - **Elemen:**
   - Tombol besar **"Klip 60 detik terakhir"** (angka bisa diganti: 15/30/60/90, ingat pilihan terakhir).
-  - Tombol "Tandai Mulai" → berubah menjadi "Tandai Selesai (00:42)" dengan penghitung berjalan.
-  - Tombol "Berhenti Rekam" (konfirmasi).
+  - Tombol "Tandai mulai" → berubah menjadi "Tandai selesai (00:42)" dengan penghitung berjalan.
+  - Tombol "Berhenti rekam" (konfirmasi).
   - Indikator celah koneksi ("Terputus 00:12, menyambung ulang…").
   - Kartu Kandidat Klip baru muncul di panel kanan (event `clip.created`), bisa langsung "Setujui" atau dibuka di P-05.
 - **State:**
@@ -99,9 +99,9 @@ Kartu impor memuat isi P-01 Beranda lama (inspect dengan debounce, kartu hasil, 
 ### P-04 Pilih klip
 - **Tujuan:** memutuskan Klip mana yang layak secepat mungkin.
 - **Tata letak (tiga kolom, mode `pilih`):**
-  - Header: pemilih stream, progres keputusan, Hitung ulang skor, Ekspor n klip disetujui, progres pipeline.
+  - Header: pemilih stream, progres keputusan, Hitung ulang skor, Render n klip disetujui, progres pipeline.
   - Kiri: daftar kandidat dengan centang untuk aksi massal.
-  - Tengah: pratinjau 9:16 (Pratinjau / Hasil ekspor) + sebelumnya/putar/berikutnya.
+  - Tengah: pratinjau 9:16 (Pratinjau / Hasil render) + sebelumnya/putar/berikutnya.
   - Kanan: kartu keputusan (judul + penghitung, chip skor/kategori/durasi/rentang, peringatan durasi, **Tolak [X] / Setujui [A]**, Render [R], Unggah [U], Buka di editor, Pratinjau render 5 dtk, unduhan, alasan AI, bar sinyal Audio/Chat/LLM, pilihan layout cepat).
   - Footer: jumlah disetujui/ditolak/belum + pintasan.
   - Setelah Setujui/Tolak, kandidat berikutnya yang belum diputuskan otomatis terpilih.
@@ -204,6 +204,7 @@ Sub-navigasi kiri; bagian khusus satu sumber diberi titik warna + teks. Setiap f
 | Akun Unggah (`accounts`) | Status per platform (Belum dikonfigurasi / Belum terhubung / Terhubung / Bermasalah: hubungkan ulang), Hubungkan / Tambah akun, lalu per akun Hubungkan ulang / Jadikan bawaan / Putuskan, pilih Halaman Facebook atau akun Instagram, catatan bila Klip dikirim sebagai draf | FR-019 |
 
 ### P-06 Antrean & render (ringkas)
+- Baris Job yang gagal menampilkan sebabnya langsung. Tab Gagal hanya memuat Job yang belum digantikan; di tab lain Job seperti itu diberi keterangan "sudah diulang" tanpa tombol Coba lagi. Job unggah yang gagal memakai tombol "Buka klip" (K-110).
 - Filter status (segmented) dan jenis Job; tombol Jeda/Lanjutkan antrean di header.
 - Tabel: jenis (ikon), objek (judul stream/klip), status, progres bar + tahap, mulai, durasi.
 - Baris bisa dibuka → `log_tail` monospace + pesan error.
@@ -255,9 +256,10 @@ Sumber: `frontend/src/styles/index.css` (`@theme`, Tailwind v4), mengikuti READM
 | `live` | `#b91c1c` | Indikator LIVE |
 | `font-sans` / `font-mono` | Inter Variable / JetBrains Mono Variable | Antarmuka / angka, log, timestamp (utilitas `num`) |
 | `radius-input` / `radius-card` / `radius-chip` | 8 / 12 / 999 px | Sudut |
+| `shadow-card` / `shadow-overlay` | tipis / 0 10px 30px 12% | Kartu / menu, dialog, toast |
 | `motion` | 150 ms ease-out | Transisi; hormati `prefers-reduced-motion` |
 
-Komponen dasar (`components/ui/`): Button, Card, Badge, Kbd, ToggleGroup (segmented), DropdownMenu, AlertDialog (`ConfirmAlert`), Input; dibangun di atas `radix-ui`, `class-variance-authority`, `lucide-react`.
+Komponen dasar (`components/ui/`): Button, Card, Badge, Kbd, ToggleGroup (segmented), DropdownMenu, AlertDialog (`ConfirmAlert`), Input (`inputClass`), PageTitle, RemovableTag; dibangun di atas `radix-ui`, `class-variance-authority`, `lucide-react`.
 
 Warna platform hanya dipakai pada ikon platform (logo resmi tidak diubah). Font subtitle di hasil render diatur Gaya Subtitle, bukan token UI.
 
@@ -280,7 +282,7 @@ Warna platform hanya dipakai pada ikon platform (logo resmi tidak diubah). Font 
 - Pintasan tidak aktif saat fokus di input teks.
 - Fokus terlihat (outline 2 px `color.primary`), urutan tab logis, semua tombol ikon punya `aria-label`, toast memakai `role="status"`, modal mengunci fokus dan bisa ditutup `Esc`.
 - Kontras teks ≥ WCAG AA (4,5:1); status tidak hanya dibedakan warna (selalu ada ikon/teks).
-- Target klik ≥ 36 px (`Button` default `min-h-9`, ikon `size-9`); tombol utama besar 44 px.
+- Target klik ≥ 36 px (`Button` default `min-h-9`, ikon `size-9`); `Button` ukuran `sm` di toolbar, kartu, dan panel sempit 32 px; tombol utama besar 44 px.
 
 ## 7. Teks Penting
 | Situasi | Teks |
@@ -336,6 +338,7 @@ Keputusan yang diambil saat implementasi karena spesifikasi belum merinci; nomor
 - **K-97** (disetujui pemilik 2026-12-13) Draf TikTok di UI. P-08 mode Otomatis menampilkan penjelasan draf, tanpa pilihan visibilitas. Setelah terkirim, kartu "Menunggu ditandai" menyebut akunnya dan memuat caption siap salin serta "Tandai sudah diposting", tanpa tombol unduh dan halaman upload karena videonya sudah ada di TikTok. P-07 memberi catatan draf di tiap akun TikTok _(kode: `UploadDialog.tsx`, `TabAkunUnggah.tsx`)_
 - **K-98** (disetujui pemilik 2026-12-13) P-10 dan P-11 menggantikan kerangka "Segera hadir" dari keputusan #85. Rincian di 02-requirements.md K-98.
 - **K-109** (disetujui pemilik 2026-12-23) Perapian web. (1) Editor mulai 1024 px: tinggi baris kolom mengikuti pratinjau (minimal 520 px), panel Aset dan Properti scroll sendiri, dan tab yang baru dibuka mulai dari atas. Sebelumnya tab Subtitle memanjangkan halaman sampai pratinjau dan timeline keluar dari layar. (2) Video pratinjau editor besar secara bawaan (tinggi layar dikurangi 230 px, maksimal 900 px). Tombol "Kecilkan video" / "Perbesar video" mengembalikan ukuran lama supaya timeline ikut terlihat; pilihannya diingat di browser (`klipin.editor-video-kecil`) dan tidak berlaku untuk 16:9. Tombol "Putar atau jeda" ada di bawah video. (3) Form edit kata tampil di bawah baris katanya dan digulung sampai terlihat; kata yang disembunyikan memakai form di atas daftar. Kartu preset dan Gaya Subtitle dua kolom. (4) Pilih klip dan Editor membuka Kandidat teratas yang belum diputuskan, dan pilihan itu tidak berganti sendiri saat statusnya berubah. (5) Mode kandidat dulu menjalankan Job skor dua kali, jadi ✓ ditahan selama stream `processing`. (6) P-12 menunggu daftar Naskah terbaru sebelum pindah ke Naskah lain. (7) `upload_default_mode` bisa dipilih di P-07; platform yang akunnya belum terhubung tetap manual. (8) Kartu "Kuota" diganti "Audio ditranskripsi". _(kode: `P04ReviewKlip.tsx`, `SubtitleEditor.tsx`, `PipelineProgress.tsx`, `P12BuatVideo.tsx`, `P07Pengaturan.tsx`, `P01Ringkasan.tsx`, `usage.transcribed_ms`)_
+- **K-111** (disetujui pemilik 2026-12-23) Satu tampilan untuk satu peran di semua halaman. (1) Tombol punya dua ukuran: bawaan 36 px dan `sm` 32 px untuk toolbar, kartu, dan panel sempit; ukuran lain tidak dibuat lewat kelas. (2) Tombol yang menghapus atau memutuskan bergaris merah (`danger-outline`); merah penuh hanya di dialog konfirmasi dan "Berhenti rekam". "Klip N detik terakhir" di P-03 memakai warna tombol utama supaya tidak tertukar dengan tombol berhenti. (3) Input, select, dan textarea memakai `inputClass`; pilihan yang saling menggantikan memakai `ToggleGroup`; hashtag dan kata reaksi memakai `RemovableTag`; status memakai `Badge` dengan satu peta label dan warna (`CLIP_STATUS_META`, `STREAM_STATUS`). (4) Judul halaman memakai `PageTitle` (24 px, 20 px di ponsel). (5) Semua dialog isi memakai `Modal`, semua konfirmasi memakai `ConfirmAlert` dengan tombol "Batal". (6) Tanda di antarmuka memakai ikon lucide, bukan emoji atau simbol teks; panah di daftar pintasan tetap karena itu nama tombolnya. (7) Toast berupa kartu dengan ikon dan tombol tutup; pesan gagal tampil 10 detik, yang lain 5 detik. (8) Teks terkecil 11 px; bayangan menu, dialog, dan toast memakai `shadow-overlay`. (9) Istilah: "Render" dan "Hasil render" (sebelumnya campur "Ekspor"), "Coba lagi" (sebelumnya campur "Ulang"), judul panel memakai huruf besar di awal kalimat saja. Kode halaman (P-xx) tidak tampil di layar. Aturan 1, 3 sampai 6, 8, dan 9 dijaga tes yang memindai `frontend/src` _(kode: `components/ui/`, `Modal.tsx`, `ConfirmDialog.tsx`, `Toast.tsx`; tes: `frontend/tests/uiConsistency.test.mjs`)_
 
 ## Asumsi & Pertanyaan Terbuka
 - Tema terang saja sejak versi 1.10 (keputusan #85); tema gelap tidak dipertahankan.
@@ -348,6 +351,8 @@ Keputusan yang diambil saat implementasi karena spesifikasi belum merinci; nomor
 ## Riwayat Perubahan
 | Versi | Tanggal | Perubahan |
 |---|---|---|
+| 1.25 | 2026-12-23 | Tampilan dan istilah yang sama di semua halaman, §5 dan §6 (keputusan #111, K-111) |
+| 1.24 | 2026-12-23 | P-01, P-06, dan Kalender publish (keputusan #110, K-110) |
 | 1.23 | 2026-12-23 | Perapian Editor, Pilih klip, P-01, P-07, dan P-12 (keputusan #109, K-109) |
 | 1.22 | 2026-12-23 | Tab Subtitle dan §7: panel "Cek salah dengar"; label model di P-07 menjadi "Menerjemahkan dan mengecek subtitle" (keputusan #108, K-108) |
 | 1.21 | 2026-12-22 | P-04 dan §7: pemberitahuan penilaian LLM gagal (keputusan #107, K-107) |

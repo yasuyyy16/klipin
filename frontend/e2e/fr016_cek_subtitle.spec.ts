@@ -7,7 +7,7 @@ test("FR-016: cek subtitle dengan AI, tolak, terima, dan edit manual", async ({ 
   await page.getByLabel("Impor stream baru").fill("https://www.youtube.com/watch?v=e2eCekSubtl1");
   await page.getByRole("button", { name: "Impor VOD" }).click();
   await expect(page).toHaveURL(/#\/streams\/\d+$/);
-  await expect(page.getByText("Skor ✓")).toBeVisible({ timeout: 45_000 });
+  await expect(page.getByText("Skor (selesai)")).toBeVisible({ timeout: 45_000 });
   await page.getByRole("link", { name: "Buka di editor" }).click();
   await page.getByRole("radio", { name: "Subtitle" }).click();
 

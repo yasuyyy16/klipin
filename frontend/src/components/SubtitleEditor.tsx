@@ -12,6 +12,8 @@ import { formatClock } from "../format";
 import { Button } from "./Button";
 import { inputClass } from "./Field";
 import { SubtitleCheckPanel } from "./SubtitleCheckPanel";
+import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
+import { CornerDownLeft } from "lucide-react";
 
 interface SubtitleEditorProps {
   clip: ClipDetail;
@@ -240,17 +242,11 @@ export function SubtitleEditor({
           Kata asli: <code className="rounded bg-surface px-1.5 py-0.5 font-mono text-text">{selectedRawWord?.word ?? selectedWordId}</code>
           {selectedRawWord?.confidence !== null && selectedRawWord?.confidence !== undefined && (
             <span className="ml-2 text-muted">
-              (confidence {Math.round(selectedRawWord.confidence * 100)}%)
+              (mesin yakin {Math.round(selectedRawWord.confidence * 100)}%)
             </span>
           )}
         </span>
-        <button
-          type="button"
-          onClick={() => setSelectedWordId(null)}
-          className="text-muted hover:text-text"
-        >
-          Tutup ✕
-        </button>
+        <Button size="sm" onClick={() => setSelectedWordId(null)}>Tutup</Button>
       </div>
       <div className="flex flex-wrap items-center gap-2">
         <label htmlFor="edit-word-input" className="sr-only">
@@ -265,21 +261,21 @@ export function SubtitleEditor({
           onChange={(e) => setWordDraftText(e.target.value)}
           className={`${inputClass} min-w-40 flex-1`}
         />
-        <Button type="submit" variant="primary" className="px-2.5" disabled={controlsDisabled}>
+        <Button type="submit" variant="primary" size="sm" disabled={controlsDisabled}>
           Simpan kata
         </Button>
-        <Button className="px-2.5" disabled={controlsDisabled} onClick={() => toggleHideWord(selectedWordId)}>
+        <Button size="sm" disabled={controlsDisabled} onClick={() => toggleHideWord(selectedWordId)}>
           {selectedIsHidden ? "Tampilkan kembali" : "Sembunyikan"}
         </Button>
         <Button
-          className="px-2.5"
+          size="sm"
           aria-pressed={selectedHasBreak}
           disabled={controlsDisabled}
           onClick={() => toggleLineBreak(selectedWordId)}
         >
-          {selectedHasBreak ? "Hapus pemisah ↵" : "Pemisah baris ↵"}
+          {selectedHasBreak ? "Hapus pemisah" : "Pemisah baris"}
         </Button>
-        <Button className="px-2.5" disabled={controlsDisabled} onClick={() => resetSingleWord(selectedWordId)}>
+        <Button size="sm" disabled={controlsDisabled} onClick={() => resetSingleWord(selectedWordId)}>
           Reset kata
         </Button>
       </div>
@@ -309,34 +305,16 @@ export function SubtitleEditor({
               : "Tanpa subtitle: pratinjau dan hasil render bersih tanpa teks subtitle."}
           </p>
         </div>
-        <div
-          className="inline-flex rounded-input border border-border bg-surface p-0.5"
-          role="group"
+        <ToggleGroup
+          type="single"
+          value={subtitlesEnabled ? "on" : "off"}
+          disabled={disabled || !onToggleEnabled}
+          onValueChange={(v) => v && onToggleEnabled?.(v === "on")}
           aria-label="Status subtitle di video"
         >
-          <button
-            type="button"
-            disabled={disabled || !onToggleEnabled}
-            aria-pressed={subtitlesEnabled}
-            onClick={() => onToggleEnabled?.(true)}
-            className={`min-h-8 rounded px-2.5 text-xs font-medium transition ${
-              subtitlesEnabled ? "bg-text text-bg" : "text-muted hover:text-text"
-            }`}
-          >
-            Aktif
-          </button>
-          <button
-            type="button"
-            disabled={disabled || !onToggleEnabled}
-            aria-pressed={!subtitlesEnabled}
-            onClick={() => onToggleEnabled?.(false)}
-            className={`min-h-8 rounded px-2.5 text-xs font-medium transition ${
-              !subtitlesEnabled ? "bg-text text-bg" : "text-muted hover:text-text"
-            }`}
-          >
-            Tanpa subtitle
-          </button>
-        </div>
+          <ToggleGroupItem value="on" className="text-xs">Aktif</ToggleGroupItem>
+          <ToggleGroupItem value="off" className="text-xs">Tanpa subtitle</ToggleGroupItem>
+        </ToggleGroup>
       </section>
 
       <div className={subtitlesEnabled ? "space-y-5" : "space-y-5 opacity-60"}>
@@ -344,7 +322,7 @@ export function SubtitleEditor({
         <div className="flex flex-wrap items-center justify-between gap-2">
           <div>
             <h2 id="sub-pos-heading" className="text-xs font-medium text-text">
-              Posisi Subtitle (Klip ini)
+              Posisi subtitle (klip ini)
             </h2>
             <p className="text-xs text-muted">
               {hasCustomPosition
@@ -354,7 +332,7 @@ export function SubtitleEditor({
             </p>
           </div>
           <Button
-            className="min-h-8 text-xs"
+            size="sm"
             disabled={controlsDisabled || !hasCustomPosition}
             onClick={() => {
               if (onResetPosition) {
@@ -440,7 +418,7 @@ export function SubtitleEditor({
       <section className="space-y-2" aria-labelledby="sub-style-heading">
         <div className="flex items-center justify-between gap-2">
           <h2 id="sub-style-heading" className="font-medium">
-            Gaya Subtitle
+            Gaya subtitle
           </h2>
           <a href="#/settings?tab=gaya-subtitle" className="text-xs text-muted hover:text-text hover:underline">
             Kelola gaya di Pengaturan
@@ -480,39 +458,21 @@ export function SubtitleEditor({
           <div className="flex flex-wrap items-center justify-between gap-2">
             <div>
               <h2 id="sub-lang-heading" className="text-xs font-medium text-text">
-                Bahasa Tampil
+                Bahasa tampil
               </h2>
               <p className="text-xs text-muted">Terjemahan memakai mode kalimat.</p>
             </div>
             <div className="flex flex-wrap items-center gap-2">
-              <div className="inline-flex rounded-input border border-border bg-surface p-0.5" role="group" aria-label="Bahasa Tampil">
-                <button
-                  type="button"
-                  disabled={controlsDisabled || translating}
-                  aria-pressed={clip.subtitle_language === "source"}
-                  onClick={() => onSelectLanguage("source")}
-                  className={`min-h-8 rounded px-2.5 text-xs font-medium ${
-                    clip.subtitle_language === "source"
-                      ? "border border-primary bg-surface-2 text-text"
-                      : "border border-transparent text-muted hover:text-text"
-                  }`}
-                >
-                  Asli ({clip.detected_language ?? "en"})
-                </button>
-                <button
-                  type="button"
-                  disabled={controlsDisabled || translating}
-                  aria-pressed={clip.subtitle_language === "id"}
-                  onClick={() => onSelectLanguage("id")}
-                  className={`min-h-8 rounded px-2.5 text-xs font-medium ${
-                    clip.subtitle_language === "id"
-                      ? "border border-primary bg-surface-2 text-text"
-                      : "border border-transparent text-muted hover:text-text"
-                  }`}
-                >
-                  {translating ? "Menerjemahkan…" : "Indonesia"}
-                </button>
-              </div>
+              <ToggleGroup
+                type="single"
+                value={clip.subtitle_language}
+                disabled={controlsDisabled || translating}
+                onValueChange={(v) => v && onSelectLanguage(v as "source" | "id")}
+                aria-label="Bahasa tampil"
+              >
+                <ToggleGroupItem value="source" className="text-xs">Asli ({clip.detected_language ?? "en"})</ToggleGroupItem>
+                <ToggleGroupItem value="id" className="text-xs">{translating ? "Menerjemahkan…" : "Indonesia"}</ToggleGroupItem>
+              </ToggleGroup>
               {clip.subtitle_language === "id" && (
                 <Button disabled={controlsDisabled || translating} onClick={onRetranslate}>
                   Terjemahkan ulang
@@ -526,7 +486,7 @@ export function SubtitleEditor({
       {clip.subtitle_language === "id" ? (
         <section className="space-y-2" aria-labelledby="translated-lines-heading">
           <h2 id="translated-lines-heading" className="font-medium">
-            Baris Subtitle (Indonesia)
+            Baris subtitle (Indonesia)
           </h2>
           {translating ? (
             <p className="text-sm text-muted">Menyiapkan terjemahan subtitle…</p>
@@ -578,10 +538,10 @@ export function SubtitleEditor({
           <div className="flex flex-wrap items-center justify-between gap-2">
             <div>
               <h2 id="source-lines-heading" className="font-medium">
-                Baris Subtitle
+                Baris subtitle
               </h2>
               <p className="text-xs text-muted">
-                Klik kata untuk mengedit, menyembunyikan, atau menambah pemisah baris. Garis bawah kuning: confidence rendah (&lt; 0,6).
+                Klik kata untuk mengedit, menyembunyikan, atau menambah pemisah baris. Garis bawah kuning: mesin kurang yakin.
               </p>
             </div>
             <div className="flex flex-wrap items-center gap-2">
@@ -667,7 +627,7 @@ export function SubtitleEditor({
                             openWordEditor(w.word_id, w.text);
                             onSeek(w.start_ms);
                           }}
-                          title={lowConf ? "Confidence rendah (< 0,6)" : "Klik untuk mengedit kata"}
+                          title={lowConf ? "Mesin kurang yakin pada kata ini" : "Klik untuk mengedit kata"}
                           className={`rounded-input border px-2 py-1 text-xs transition ${
                             isSelected
                               ? "border-primary bg-surface-2 text-text"
@@ -678,7 +638,7 @@ export function SubtitleEditor({
                         >
                           <span>{w.text}</span>
                           {edited && <span className="ml-1 text-warning" aria-label="diedit">*</span>}
-                          {hasBreak && <span className="ml-1 text-muted" aria-label="pemisah baris">↵</span>}
+                          {hasBreak && <CornerDownLeft role="img" aria-label="pemisah baris" className="ml-1 inline size-3 text-muted" />}
                         </button>
                       );
                     })}

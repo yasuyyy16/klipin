@@ -1,11 +1,14 @@
-import type { ButtonHTMLAttributes } from "react";
-import { Button as UiButton } from "./ui/button";
+import { Button as UiButton, type ButtonProps } from "./ui/button";
 
 // Pembungkus varian lama (primary/secondary/danger) untuk komponen yang belum memakai ui/button langsung.
-type Variant = "primary" | "secondary" | "danger";
-const VARIANT = { primary: "default", secondary: "outline", danger: "destructive" } as const;
+const VARIANT = {
+  primary: "default",
+  secondary: "outline",
+  danger: "destructive",
+  "danger-outline": "destructive-outline",
+} as const;
 
 export function Button({ variant = "secondary", ...props }:
-  ButtonHTMLAttributes<HTMLButtonElement> & { variant?: Variant }) {
+  Omit<ButtonProps, "variant"> & { variant?: keyof typeof VARIANT }) {
   return <UiButton variant={VARIANT[variant]} {...props} />;
 }

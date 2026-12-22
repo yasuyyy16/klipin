@@ -23,13 +23,29 @@ def _get(session: Session, job_id: int) -> Job:
     return job
 
 
+# Ada Job lebih baru untuk sasaran yang sama. Unggahan dicocokkan per platform karena percobaan ulangnya baris baru.
+SUPERSEDED = """(EXISTS (SELECT 1 FROM jobs n WHERE n.id > jobs.id AND n.status <> 'cancelled'
+  AND n.job_type = jobs.job_type AND n.job_type <> 'upload' AND n.purpose = jobs.purpose
+  AND n.source_stream_id IS jobs.source_stream_id AND n.clip_id IS jobs.clip_id
+  AND n.script_id IS jobs.script_id AND n.scope_start_ms IS jobs.scope_start_ms
+  AND n.scope_end_ms IS jobs.scope_end_ms)
+OR EXISTS (SELECT 1 FROM uploads u JOIN uploads n ON n.id > u.id AND n.platform = u.platform
+  AND n.clip_id IS u.clip_id AND n.script_id IS u.script_id WHERE u.id = jobs.upload_id))"""
+
+
+def superseded_ids(session: Session, ids: list[int]) -> set[int]:
+    return set(session.scalars(select(Job.id).where(Job.id.in_(ids), text(SUPERSEDED))))
+
+
 def list_jobs(session: Session, statuses: list[str] | None, stream_id: int | None,
-              limit: int, offset: int) -> tuple[list[Job], int]:
+              limit: int, offset: int, superseded: bool | None = None) -> tuple[list[Job], int]:
     query = select(Job)
     if statuses:
         query = query.where(Job.status.in_(statuses))
     if stream_id is not None:
         query = query.where(Job.source_stream_id == stream_id)
+    if superseded is not None:
+        query = query.where(text(SUPERSEDED if superseded else f"NOT {SUPERSEDED}"))
     total = session.scalar(select(func.count()).select_from(query.subquery()))
     items = session.scalars(query.order_by(Job.created_at.desc(), Job.id.desc())
                             .limit(limit).offset(offset)).all()
@@ -83,6 +99,8 @@ def retry_job(session: Session, job_id: int) -> Job:
         Job.retry_of_job_id == job_id, Job.status.in_(("queued", "running"))))
     if pending_retry is not None:
         raise ApiError(409, "INVALID_STATE", "Job ini sudah sedang dicoba lagi.")
+    if superseded_ids(session, [job_id]):  # mengulang unduhan lama akan memproses ulang stream yang sudah siap
+        raise ApiError(409, "INVALID_STATE", "Job ini sudah digantikan Job yang lebih baru.")
     stream = session.get(SourceStream, job.source_stream_id) if job.source_stream_id else None
     if stream and stream.source_deleted_at and job.job_type in NEEDS_SOURCE_VIDEO:
         raise ApiError(409, "SOURCE_DELETED", "Video sumber sudah dihapus.")

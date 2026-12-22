@@ -119,6 +119,50 @@ def test_retry_copies_checkpoint(api, db):
     assert api.post(f"/api/v1/jobs/{old}/retry").status_code == 409  # sudah dicoba ulang
 
 
+def test_superseded_failures_are_not_counted_or_retried(api, db):
+    with db.begin() as conn:
+        conn.exec_driver_sql("UPDATE source_streams SET status = 'ready' WHERE id = 1")
+    first = add_job(db, "download", status="failed")
+    second = add_job(db, "download", status="failed")
+    add_job(db, "download", status="cancelled")
+    scoped = add_job(db, "transcribe", status="failed", clip_id=1, scope_start_ms=0, scope_end_ms=30_000)
+    add_job(db, "transcribe", status="succeeded")  # seluruh stream, bukan rentang Klip tadi
+
+    def failed():
+        body = api.get("/api/v1/jobs", params={"status": "failed", "superseded": "false"}).json()
+        assert body["total"] == len(body["items"])
+        return [j["id"] for j in body["items"]]
+
+    assert failed() == [scoped, second]
+    add_job(db, "download", status="succeeded")
+    assert failed() == [scoped]
+    items = {j["id"]: j["superseded"] for j in api.get("/api/v1/jobs", params={"status": "failed"}).json()["items"]}
+    assert items == {first: True, second: True, scoped: False}
+
+    resp = api.post(f"/api/v1/jobs/{second}/retry")
+    assert resp.status_code == 409 and resp.json()["error"]["code"] == "INVALID_STATE"
+    assert one(db, "SELECT status FROM source_streams WHERE id = 1") == ("ready",)
+    assert api.get(f"/api/v1/jobs/{second}").json()["superseded"] is True
+
+
+def test_failed_upload_is_superseded_by_newer_upload_of_same_platform(api, db):
+    with db.begin() as conn:
+        conn.exec_driver_sql("UPDATE clips SET title = 'Momen pecah' WHERE id = 1")
+        for aid, platform in [(1, "tiktok"), (2, "youtube")]:
+            conn.execute(text("INSERT INTO upload_accounts (id, platform, external_account_id, display_name, "
+                              "keyring_ref, scopes) VALUES (:i, :p, 'x', 'Akun', :p, 's')"), {"i": aid, "p": platform})
+        for uid, account, platform, status in [(1, 1, "tiktok", "failed"), (2, 2, "youtube", "failed"),
+                                               (3, 1, "tiktok", "uploading")]:
+            conn.execute(text("INSERT INTO uploads (id, clip_id, platform, mode, upload_account_id, status, title) "
+                              "VALUES (:i, 1, :p, 'auto', :a, :s, 'Judul')"),
+                         {"i": uid, "a": account, "p": platform, "s": status})
+    tiktok = add_job(db, "upload", status="failed", source_stream_id=None, clip_id=1, upload_id=1)
+    youtube = add_job(db, "upload", status="failed", source_stream_id=None, clip_id=1, upload_id=2)
+    items = {j["id"]: j for j in api.get("/api/v1/jobs", params={"status": "failed"}).json()["items"]}
+    assert items[tiktok]["superseded"] is True and items[youtube]["superseded"] is False
+    assert items[youtube]["clip_title"] == "Momen pecah"
+
+
 def test_retry_download_requeues_stream(api, db):
     with db.begin() as conn:
         conn.exec_driver_sql("UPDATE source_streams SET status = 'failed' WHERE id = 1")

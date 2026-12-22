@@ -66,10 +66,6 @@ def reset() -> None:
         _targets.clear()
 
 
-def redirect_uri(cfg: Config, platform: str) -> str:
-    return f"{cfg.klipin_oauth_redirect_base.rstrip('/')}/oauth/callback/{platform}"
-
-
 def _publisher(cfg: Config, platform: str):
     publisher = registry.get_publisher(platform, cfg)
     if publisher is None or not registry.is_platform_configured(cfg, platform):
@@ -86,7 +82,7 @@ def start(cfg: Config, platform: str) -> str:
     with _lock:
         _purge(time.monotonic())
         _states[state] = _Pending(platform, verifier, time.monotonic() + TTL_S)
-    return publisher.authorize_url(state, challenge.decode(), redirect_uri(cfg, platform))
+    return publisher.authorize_url(state, challenge.decode(), registry.redirect_uri(cfg, platform))
 
 
 def _take_state(platform: str, state: str | None) -> _Pending:
@@ -106,7 +102,7 @@ def callback(session: Session, cfg: Config, platform: str, *, code: str | None,
         return f"{SETTINGS_URL}&error={'cancelled' if error == 'access_denied' else 'failed'}"
     try:
         publisher = _publisher(cfg, platform)
-        result = publisher.finish_oauth(code, pending.verifier, redirect_uri(cfg, platform))
+        result = publisher.finish_oauth(code, pending.verifier, registry.redirect_uri(cfg, platform))
     except (ApiError, PublisherError) as exc:
         log.warning("oauth gagal", platform=platform, error=str(exc))
         reason = exc.code if isinstance(exc, PublisherSetupError) else "failed"

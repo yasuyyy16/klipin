@@ -12,6 +12,9 @@ import {
 import { Button } from "./Button";
 import { inputClass } from "./Field";
 import { useToast } from "./Toast";
+import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
+import { LoaderCircle } from "lucide-react";
+import { RemovableTag } from "@/components/ui/removable-tag";
 
 const HASHTAG_RE = /^#[^\s#]{1,49}$/;
 const MAX_HASHTAGS = 30;
@@ -177,29 +180,21 @@ export function ClipCaptionPanel({ clip, disabled, onOpenUploadDialog }: ClipCap
   return (
     <div className="space-y-4">
       <div className="flex flex-wrap items-center justify-between gap-2">
-        <div role="group" aria-label="Pilih platform caption" className="flex flex-wrap gap-1.5">
-          {UPLOAD_PLATFORMS.map((p) => {
-            const active = p === activePlatform;
-            return (
-              <button
-                key={p}
-                type="button"
-                aria-pressed={active}
-                onClick={() => {
-                  setActivePlatform(p);
-                  setTagError(null);
-                }}
-                className={`min-h-8 rounded-input border px-3 text-xs font-medium transition ${
-                  active
-                    ? "border-primary bg-surface-2 text-text"
-                    : "border-border bg-bg text-muted hover:border-muted hover:text-text"
-                }`}
-              >
-                {PLATFORM_FULL_LABEL[p]}
-              </button>
-            );
-          })}
-        </div>
+        <ToggleGroup
+          type="single"
+          value={activePlatform}
+          onValueChange={(v) => {
+            if (!v) return;
+            setActivePlatform(v as UploadPlatform);
+            setTagError(null);
+          }}
+          aria-label="Pilih platform caption"
+          className="grid grid-cols-2"
+        >
+          {UPLOAD_PLATFORMS.map((p) => (
+            <ToggleGroupItem key={p} value={p} className="text-xs">{PLATFORM_FULL_LABEL[p]}</ToggleGroupItem>
+          ))}
+        </ToggleGroup>
         <span className="text-xs text-muted">
           {saveNote === "saving" ? "Menyimpan draf…" : saveNote === "saved" ? "Draf tersimpan" : ""}
         </span>
@@ -209,8 +204,8 @@ export function ClipCaptionPanel({ clip, disabled, onOpenUploadDialog }: ClipCap
         <div className="flex flex-wrap items-center justify-between gap-2">
           <div className="min-h-5 text-xs">
             {generating[activePlatform] && (
-              <span role="status" className="text-primary-ink">
-                ◐ Menyiapkan draf {label}…
+              <span role="status" className="flex items-center gap-1.5">
+                <LoaderCircle aria-hidden className="size-3.5 animate-spin" /> Menyiapkan draf {label}…
               </span>
             )}
             {!generating[activePlatform] && warnings[activePlatform] && (
@@ -220,7 +215,7 @@ export function ClipCaptionPanel({ clip, disabled, onOpenUploadDialog }: ClipCap
             )}
           </div>
           <Button
-            className="min-h-8 text-xs"
+            size="sm"
             disabled={disabled || Boolean(generating[activePlatform])}
             onClick={() => void handleGenerate(true)}
           >
@@ -289,23 +284,14 @@ export function ClipCaptionPanel({ clip, disabled, onOpenUploadDialog }: ClipCap
           {draft.hashtags.length > 0 && (
             <ul className="flex flex-wrap gap-1.5" aria-label={`Hashtag ${label}`}>
               {draft.hashtags.map((tag) => (
-                <li
+                <RemovableTag
                   key={tag}
-                  className="inline-flex items-center gap-1 rounded-full border border-border bg-surface-2 py-0.5 pr-1 pl-2.5 text-xs text-text"
+                  disabled={disabled}
+                  removeLabel={`Hapus hashtag ${tag}`}
+                  onRemove={() => updateDraft({ ...draft, hashtags: draft.hashtags.filter((h) => h !== tag) })}
                 >
-                  <span>{tag}</span>
-                  <button
-                    type="button"
-                    disabled={disabled}
-                    aria-label={`Hapus hashtag ${tag}`}
-                    onClick={() =>
-                      updateDraft({ ...draft, hashtags: draft.hashtags.filter((h) => h !== tag) })
-                    }
-                    className="flex h-5 w-5 items-center justify-center rounded-full text-muted hover:bg-border hover:text-text"
-                  >
-                    <span aria-hidden="true">✕</span>
-                  </button>
-                </li>
+                  {tag}
+                </RemovableTag>
               ))}
             </ul>
           )}
@@ -328,7 +314,7 @@ export function ClipCaptionPanel({ clip, disabled, onOpenUploadDialog }: ClipCap
               }}
               className={inputClass}
             />
-            <Button className="min-h-10 shrink-0" disabled={disabled || !newTag.trim()} onClick={addHashtag}>
+            <Button className="shrink-0" disabled={disabled || !newTag.trim()} onClick={addHashtag}>
               Tambah
             </Button>
           </div>
@@ -344,7 +330,7 @@ export function ClipCaptionPanel({ clip, disabled, onOpenUploadDialog }: ClipCap
       </div>
 
       {clip.status === "rendered" && onOpenUploadDialog && (
-        <Button variant="primary" className="min-h-10 w-full" onClick={onOpenUploadDialog}>
+        <Button variant="primary" className="w-full" onClick={onOpenUploadDialog}>
           Buka Dialog Unggah (U)
         </Button>
       )}

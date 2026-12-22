@@ -26,7 +26,7 @@ test("FR-030: simpan layout dari satu klip lalu terapkan ke klip lain", async ({
   await page.getByLabel("Impor stream baru").fill("https://www.youtube.com/watch?v=e2eLayout01");
   await page.getByRole("button", { name: "Impor VOD" }).click();
   await expect(page).toHaveURL(/#\/streams\/\d+$/);
-  await expect(page.getByText("Skor ✓")).toBeVisible({ timeout: 45_000 });
+  await expect(page.getByText("Skor (selesai)")).toBeVisible({ timeout: 45_000 });
   const streamId = Number(/#\/streams\/(\d+)/.exec(page.url())![1]);
 
   // Klip A: preset Gaming + teks bebas; Klip B: klip manual baru tanpa susunan.
@@ -78,9 +78,9 @@ test("FR-030: simpan layout dari satu klip lalu terapkan ke klip lain", async ({
 
   // Klip B kini punya teks: menerapkan lagi meminta konfirmasi.
   await page.getByRole("button", { name: "Terapkan", exact: true }).click();
-  const confirm = page.getByRole("dialog", { name: "Terapkan layout" });
+  const confirm = page.getByRole("alertdialog", { name: "Terapkan layout" });
   await expect(confirm.getByText(/akan diganti dengan layout "Gaming E2E"/)).toBeVisible();
-  await confirm.getByRole("button", { name: "Kembali" }).click();
+  await confirm.getByRole("button", { name: "Batal" }).click();
 
   // Pratinjau dua panel: panel konten ikut ke awal klip walau selesai dimuat lebih dulu dari cam.
   const clipC = await apiCall<{ id: number }>(page, `/streams/${streamId}/clips`, "POST", {

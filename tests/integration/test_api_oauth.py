@@ -55,7 +55,10 @@ def test_upload_accounts_lists_all_platforms_with_setup_hint(api, creds):
     assert list(by_p) == ["youtube", "tiktok", "instagram", "facebook"]
     assert by_p["youtube"] == {"platform": "youtube", "configured": True, "accounts": [], "setup_hint": None}
     assert by_p["tiktok"]["configured"] is False
-    assert by_p["tiktok"]["setup_hint"] == "Isi TIKTOK_CLIENT_KEY & TIKTOK_CLIENT_SECRET (lihat panduan)"
+    assert by_p["tiktok"]["setup_hint"] == (
+        "Isi TIKTOK_CLIENT_KEY dan TIKTOK_CLIENT_SECRET di file .env, daftarkan "
+        "http://localhost:8765/oauth/callback/tiktok sebagai alamat callback di aplikasi developer kamu, "
+        "lalu jalankan ulang Klipin.")
 
 
 def test_start_unconfigured_platform_rejected(api, creds):

@@ -4,8 +4,13 @@ on:
   push:
   pull_request:
 
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
 jobs:
   test:
+    timeout-minutes: 60
     strategy:
       fail-fast: false
       matrix:
@@ -29,7 +34,17 @@ jobs:
       - name: Lint backend
         run: uv run ruff check .
       - name: Tes backend
-        run: uv run pytest
+        timeout-minutes: 30
+        shell: bash
+        run: |
+          set -o pipefail
+          uv run pytest 2>&1 | tee pytest.log
+      - name: Tampilkan tes yang gagal atau macet di ringkasan
+        if: failure()
+        shell: bash
+        run: |
+          grep -aE '^(FAILED|ERROR) |^Timeout |File ".*(tests|klipin).*line' pytest.log | head -25 | sed 's/^/::error::/' || true
+          tail -n 3 pytest.log | sed 's/^/::notice::/'
 
       - uses: pnpm/action-setup@v6
         with:

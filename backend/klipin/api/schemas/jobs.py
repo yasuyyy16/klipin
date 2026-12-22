@@ -30,6 +30,8 @@ class JobResponse(BaseModel):
     updated_at: str
     stream_title: str | None = None
     script_title: str | None = None
+    clip_title: str | None = None
+    superseded: bool = False
 
 
 class PricingLinks(BaseModel):

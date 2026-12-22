@@ -4,12 +4,12 @@ import { MoreHorizontal } from "lucide-react";
 import { openFolder } from "@/api/clips";
 import { JOB_TYPE_LABEL, retryLatestFailedJob, useActiveJobs, type Job } from "@/api/jobs";
 import {
-  deleteSourceVideo, deleteStream, PLATFORM_LABEL, previewDeleteSourceVideo, rescoreStream, streamFrameUrl,
+  deleteSourceVideo, deleteStream, PLATFORM_LABEL, previewDeleteSourceVideo, rescoreStream, STREAM_STATUS, streamFrameUrl,
   useStreams, type DeleteSourcePreview, type Stream, type StreamStatus,
 } from "@/api/streams";
 import { useToast } from "@/components/Toast";
 import { ConfirmAlert } from "@/components/ui/alert-dialog";
-import { Badge, type BadgeTone } from "@/components/ui/badge";
+import { Badge } from "@/components/ui/badge";
 import { Button, buttonVariants } from "@/components/ui/button";
 import { Card, CardHeader, CardTitle } from "@/components/ui/card";
 import {
@@ -31,15 +31,6 @@ const FILTERS: { id: Filter; label: string; match: (s: StreamStatus) => boolean 
   { id: "ready", label: "Siap dipilih", match: (s) => s === "ready" },
   { id: "failed", label: "Gagal", match: (s) => s === "failed" },
 ];
-
-const STATUS: Record<StreamStatus, { label: string; tone: BadgeTone }> = {
-  queued: { label: "Antre", tone: "neutral" },
-  downloading: { label: "Mengunduh", tone: "info" },
-  recording: { label: "Merekam live", tone: "danger" },
-  processing: { label: "Diproses", tone: "info" },
-  ready: { label: "Siap dipilih", tone: "success" },
-  failed: { label: "Gagal", tone: "danger" },
-};
 
 /** Disetujui = semua klip yang sudah lolos review, termasuk yang sedang/sudah dirender. */
 function reviewProgress(c: Record<string, number>) {
@@ -71,7 +62,7 @@ function Thumb({ stream }: { stream: Stream }) {
         </span>
       )}
       {stream.duration_ms != null && (
-        <span className="num absolute right-1 bottom-1 rounded-[3px] bg-foreground px-1 text-[10px] text-white">
+        <span className="num absolute right-1 bottom-1 rounded-[3px] bg-foreground px-1 text-[11px] text-white">
           {formatClock(stream.duration_ms)}
         </span>
       )}
@@ -92,7 +83,7 @@ function StreamRow({ stream, job, onDialog }: {
   const toast = useToast();
   const qc = useQueryClient();
   const [retrying, setRetrying] = useState(false);
-  const status = STATUS[stream.status];
+  const status = STREAM_STATUS[stream.status];
   const p = reviewProgress(stream.clip_counts);
   const live = stream.status === "recording";
   const busy = Boolean(job) || live;
@@ -143,7 +134,7 @@ function StreamRow({ stream, job, onDialog }: {
               className="flex h-1.5 overflow-hidden rounded-full bg-secondary"
             >
               <span className="bg-success-bar" style={{ width: `${(p.approved / p.total) * 100}%` }} />
-              <span className="bg-[#a1a1aa]" style={{ width: `${(p.rejected / p.total) * 100}%` }} />
+              <span className="bg-text-2/50" style={{ width: `${(p.rejected / p.total) * 100}%` }} />
             </div>
             <span className="text-xs text-text-2">
               {p.approved + p.rejected === 0

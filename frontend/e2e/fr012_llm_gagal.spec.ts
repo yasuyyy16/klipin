@@ -7,7 +7,7 @@ test("FR-012: penilaian LLM gagal tampil sampai dinilai ulang", async ({ page })
   await page.getByLabel("Impor stream baru").fill("https://www.youtube.com/watch?v=e2eLlmGagal1");
   await page.getByRole("button", { name: "Impor VOD" }).click();
   await expect(page).toHaveURL(/#\/streams\/\d+$/);
-  await expect(page.getByText("Skor ✓")).toBeVisible({ timeout: 45_000 });
+  await expect(page.getByText("Skor (selesai)")).toBeVisible({ timeout: 45_000 });
   const notice = page.getByRole("status").filter({ hasText: "AI gagal menilai" });
   await expect(notice).toHaveCount(0);
 

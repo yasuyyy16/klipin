@@ -1,5 +1,6 @@
 import type { Job } from "../api/jobs";
 import { useStreamJobs } from "../api/streams";
+import { Check, Circle, Minus, TriangleAlert, X } from "lucide-react";
 
 /** Tahap pipeline Stream Sumber (08-ui-ux.md P-04): Unduh · Layout · Transkripsi · Skor. */
 const STAGES = [
@@ -10,20 +11,20 @@ const STAGES = [
 ];
 
 function stageState(job: Job | undefined) {
-  if (!job) return { text: "", symbol: "○", className: "text-muted", sr: "belum mulai" };
+  if (!job) return { icon: Circle, className: "text-muted-foreground", label: "belum mulai" };
   if (job.status === "queued" && job.awaiting_confirmation)
-    return { text: "", symbol: "!", className: "text-warning", sr: "menunggu konfirmasi" };
+    return { icon: TriangleAlert, className: "text-warning", label: "menunggu konfirmasi" };
   switch (job.status) {
     case "succeeded":
-      return { text: "", symbol: "✓", className: "text-success", sr: "selesai" };
+      return { icon: Check, className: "text-success", label: "selesai" };
     case "running":
-      return { text: `${job.progress_pct}%`, symbol: "◐", className: "text-primary-ink", sr: "berjalan" };
+      return { icon: null, className: "text-foreground", label: `berjalan ${job.progress_pct}%` };
     case "failed":
-      return { text: "", symbol: "✕", className: "text-danger", sr: "gagal" };
+      return { icon: X, className: "text-destructive", label: "gagal" };
     case "cancelled":
-      return { text: "", symbol: "–", className: "text-muted", sr: "dibatalkan" };
+      return { icon: Minus, className: "text-muted-foreground", label: "dibatalkan" };
     default:
-      return { text: "", symbol: "○", className: "text-muted", sr: "menunggu" };
+      return { icon: Circle, className: "text-muted-foreground", label: "menunggu" };
   }
 }
 
@@ -49,9 +50,10 @@ export function PipelineProgress({ streamId, processing }: Props) {
         return (
           <li key={stage.label} className="flex items-center gap-2">
             {i > 0 && <span aria-hidden="true" className="text-muted">·</span>}
-            <span className={`font-medium ${s.className}`}>
-              {stage.label} {s.text || <span aria-hidden="true">{s.symbol}</span>}
-              <span className="sr-only"> ({s.sr})</span>
+            <span className={`inline-flex items-center gap-1 font-medium ${s.className}`}>
+              {stage.label}
+              {s.icon ? <s.icon aria-hidden className="size-3.5" /> : <span className="num" aria-hidden="true">{job?.progress_pct}%</span>}
+              <span className="sr-only"> ({s.label})</span>
             </span>
           </li>
         );

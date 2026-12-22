@@ -91,6 +91,8 @@
   --radius-chip: 999px;
 
   --shadow-card: 0 1px 2px rgb(0 0 0 / 0.04);
+  /* yang melayang di atas halaman: menu, dialog, toast */
+  --shadow-overlay: 0 10px 30px rgb(0 0 0 / 0.12);
 
   --default-transition-duration: 150ms;
   --default-transition-timing-function: ease-out;

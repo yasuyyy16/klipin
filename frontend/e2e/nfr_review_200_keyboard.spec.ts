@@ -173,7 +173,7 @@ test("NFR-003 (200 Klip <= 2 dtk) & NFR-009 (keyboard + WCAG AA audit)", async (
   // kandidat berikutnya yang belum diputuskan terbuka otomatis
   await expect(page.getByRole("button", { name: /^Setujui/ })).toBeEnabled();
   await page.keyboard.press("k");
-  await expect(page.getByRole("button", { name: /^Render/ })).toBeEnabled();
+  await expect(page.getByRole("button", { name: "Render R", exact: true })).toBeEnabled();
   await page.keyboard.press("x");
   await expect(page.getByText(/Klip ditolak/i).first()).toBeVisible();
 

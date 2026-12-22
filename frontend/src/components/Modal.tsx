@@ -1,40 +1,40 @@
-import { useEffect, useId, useRef, type ReactNode } from "react";
+import { useEffect, useId, useRef, type ReactNode, type RefObject } from "react";
+import { X } from "lucide-react";
+import { Button } from "./ui/button";
 
 /** Modal berbasis <dialog>: fokus terkunci & Esc menutup secara native (08-ui-ux.md §6). */
-export function Modal({ open, onClose, title, maxWidthClass = "max-w-lg", children }: {
+export function Modal({ open, onClose, title, maxWidthClass = "max-w-lg", dialogRef, children }: {
   open: boolean;
   onClose: () => void;
   title: string;
   maxWidthClass?: string;
+  /** untuk isi yang perlu elemen dialognya, mis. salin clipboard cadangan */
+  dialogRef?: RefObject<HTMLDialogElement>;
   children: ReactNode;
 }) {
-  const ref = useRef<HTMLDialogElement>(null);
+  const ownRef = useRef<HTMLDialogElement>(null);
+  const ref = dialogRef ?? ownRef;
   const titleId = useId();
   useEffect(() => {
     const dialog = ref.current;
     if (!dialog) return;
     if (open && !dialog.open) dialog.showModal();
     if (!open && dialog.open) dialog.close();
-  }, [open]);
+  }, [open, ref]);
   return (
     <dialog
       ref={ref}
       aria-labelledby={titleId}
       onClose={onClose}
-      className={`m-auto w-full ${maxWidthClass} rounded-card border border-border bg-surface p-0 text-text`}
+      className={`m-auto max-h-[88vh] w-full ${maxWidthClass} rounded-card border border-border bg-card p-0 text-foreground shadow-overlay`}
     >
-      <div className="flex items-center justify-between border-b border-border px-6 py-4">
-        <h2 id={titleId} className="text-base font-semibold">{title}</h2>
-        <button
-          type="button"
-          onClick={onClose}
-          aria-label="Tutup"
-          className="flex h-8 w-8 items-center justify-center rounded-input text-muted hover:bg-surface-2 hover:text-text"
-        >
-          <span aria-hidden="true">✕</span>
-        </button>
+      <div className="flex items-center justify-between gap-3 border-b border-border px-6 py-3">
+        <h2 id={titleId} className="min-w-0 truncate text-base font-semibold" title={title}>{title}</h2>
+        <Button variant="ghost" size="icon" onClick={onClose} aria-label="Tutup dialog">
+          <X aria-hidden />
+        </Button>
       </div>
-      <div className="px-6 py-4">{children}</div>
+      <div className="max-h-[calc(88vh-4rem)] overflow-y-auto px-6 py-4">{children}</div>
     </dialog>
   );
 }

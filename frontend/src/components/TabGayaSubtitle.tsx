@@ -515,7 +515,7 @@ export function TabGayaSubtitle({ s }: { s: Settings }) {
                       Ubah
                     </Button>
                     <Button
-                      variant="danger"
+                      variant="danger-outline"
                       disabled={busy}
                       onClick={() => setConfirmDelete(style)}
                     >

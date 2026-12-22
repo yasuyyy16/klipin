@@ -52,7 +52,7 @@ test("Faceless: ide menjadi naskah, dicek, dan disetujui", async ({ page }) => {
   // tulis ulang dengan catatan, lalu setujui dengan edit yang belum disimpan
   await page.getByLabel("Catatan untuk AI").fill("lebih singkat");
   await page.getByRole("button", { name: "Tulis ulang" }).click();
-  await page.getByRole("dialog").getByRole("button", { name: "Tulis ulang" }).click();
+  await page.getByRole("alertdialog").getByRole("button", { name: "Tulis ulang" }).click();
   await expect(page.getByLabel("Judul naskah")).toHaveValue("Kenapa langit biru (lebih singkat)");
   await page.getByRole("button", { name: "Biarkan" }).click();
   await page.getByLabel("Judul naskah").fill("Langit biru");
@@ -68,7 +68,7 @@ test("Faceless: ide menjadi naskah, dicek, dan disetujui", async ({ page }) => {
   await expect(page.getByRole("button", { name: "Buka lagi" })).toBeVisible();
   await page.goto("/#/ide");
   await row.getByRole("button", { name: "Hapus" }).click();
-  await page.getByRole("dialog").getByRole("button", { name: "Hapus" }).click();
+  await page.getByRole("alertdialog").getByRole("button", { name: "Hapus" }).click();
   await expect(page.getByText("Belum ada ide.")).toBeVisible();
   expect(pageErrors).toEqual([]);
 });

@@ -17,6 +17,8 @@ export const buttonVariants = cva(
       },
       size: {
         default: "min-h-9 px-3.5 py-1.5",
+        // toolbar, kartu, dan panel sempit
+        sm: "min-h-8 px-2.5 py-1 text-xs",
         lg: "min-h-11 px-5 text-sm",
         icon: "size-9",
       },

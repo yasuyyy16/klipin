@@ -1,6 +1,7 @@
 """T-020 / T-048: GET /system/health, POST /system/update-ytdlp, POST /system/open-folder (TC-066)."""
 
 import subprocess
+import sys
 
 import pytest
 from sqlalchemy import text
@@ -119,7 +120,9 @@ def test_tc066_open_folder_for_rendered_and_unrendered_clip(api, engine, home, m
 
     r_clip = api.post("/api/v1/system/open-folder", json={"target": "clip", "clip_id": 1})
     assert r_clip.status_code == 200 and r_clip.json() == {"opened": True}
-    assert len(calls) == 1 and str(rendered_file.resolve()) in calls[0][-1]
+    # xdg-open di Linux tidak bisa menyorot file, jadi yang dibuka foldernya
+    opened = rendered_file if sys.platform in ("win32", "darwin") else out_dir
+    assert len(calls) == 1 and calls[0][-1].endswith(str(opened.resolve()))
 
     r_out = api.post("/api/v1/system/open-folder", json={"target": "output"})
     assert r_out.status_code == 200 and r_out.json() == {"opened": True}

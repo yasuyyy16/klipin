@@ -112,7 +112,7 @@ export function SubtitleCheckPanel({ clipId, words, overrides, disabled, saving,
                   {onListen && (
                     <Button
                       variant="outline"
-                      className="px-2.5"
+                      size="sm"
                       aria-label={`Dengar ${formatClock(startMs)}`}
                       onClick={() => onListen(startMs)}
                     >
@@ -121,7 +121,7 @@ export function SubtitleCheckPanel({ clipId, words, overrides, disabled, saving,
                   )}
                   <Button
                     variant="outline"
-                    className="px-2.5"
+                    size="sm"
                     disabled={disabled || saving}
                     aria-label={`Terima ${change}`}
                     onClick={() => {
@@ -133,7 +133,7 @@ export function SubtitleCheckPanel({ clipId, words, overrides, disabled, saving,
                   </Button>
                   <Button
                     variant="ghost"
-                    className="px-2.5"
+                    size="sm"
                     disabled={disabled}
                     aria-label={`Tolak ${change}`}
                     onClick={() => {

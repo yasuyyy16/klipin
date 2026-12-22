@@ -3,15 +3,15 @@ import { ChevronLeft, ChevronRight, Play } from "lucide-react";
 import { ApiError } from "@/api/client";
 import {
   approveClip, CLIP_CATEGORY_LABEL, CLIP_ORIGIN_LABEL, clipSrtUrl, clipVideoUrl, PRESET_LABEL, rejectClip, restoreClip,
-  UPLOAD_PLATFORM_LABEL, UPLOAD_STATUS_META,
-  type ClipCategory, type ClipDetail, type ClipStatus, type ClipSummary,
+  CLIP_STATUS_META, UPLOAD_PLATFORM_LABEL, UPLOAD_STATUS_LABEL,
+  type ClipCategory, type ClipDetail, type ClipSummary,
 } from "@/api/clips";
 import { JOB_TYPE_LABEL } from "@/api/jobs";
 import type { LayoutPresetInfo, StreamDetail } from "@/api/streams";
 import { useStreams } from "@/api/streams";
 import { PipelineProgress } from "@/components/PipelineProgress";
 import { useToast } from "@/components/Toast";
-import { Badge, type BadgeTone } from "@/components/ui/badge";
+import { Badge } from "@/components/ui/badge";
 import { Button, buttonVariants } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import { Kbd } from "@/components/ui/kbd";
@@ -20,21 +20,17 @@ import { DURATION_RULE, MAX_RESULT_MS, MIN_RESULT_MS } from "@/editor/ops";
 import { formatClock } from "@/format";
 import { cn } from "@/lib/utils";
 import { navigate } from "@/router";
+import { PageTitle } from "@/components/ui/page-title";
+import { inputClass } from "@/components/ui/input";
 
-const STATUS: Record<ClipStatus, { label: string; tone: BadgeTone }> = {
-  candidate: { label: "Belum", tone: "neutral" },
-  approved: { label: "Disetujui", tone: "success" },
-  rejected: { label: "Ditolak", tone: "danger" },
-  rendering: { label: "Dirender…", tone: "info" },
-  rendered: { label: "Diekspor", tone: "success" },
-  render_failed: { label: "Render gagal", tone: "danger" },
-};
+// di halaman memilih, kandidat berarti belum diputuskan
+const STATUS = { ...CLIP_STATUS_META, candidate: { ...CLIP_STATUS_META.candidate, label: "Belum" } };
 const SHORTS_MAX_MS = 90_000;
 // label pendek untuk pilihan cepat; nama lengkap tetap ada di editor
 const PRESET_SHORT: Record<string, string> = {
   gaming: "Game", podcast: "Podcast", irl: "IRL", split_two: "Dua orang", center_crop: "Tengah", custom: "Kustom",
 };
-const selectClass = "min-h-9 w-full min-w-0 rounded-input border border-input bg-card px-2.5 text-[13px]";
+const selectClass = cn(inputClass, "min-w-0 px-2.5");
 
 const durationLabel = (ms: number) => {
   const s = Math.round(ms / 1000);
@@ -194,7 +190,7 @@ function CandidateItem({ clip, selected, checked, onCheck, onSelect, setRef }: {
       >
         <span className="flex size-[38px] shrink-0 flex-col items-center justify-center rounded-input bg-card">
           <span className="num text-sm leading-none font-semibold">{clip.score ?? "–"}</span>
-          <span className="text-[9px] text-muted-foreground">skor</span>
+          <span className="text-[11px] text-muted-foreground">skor</span>
         </span>
         <span className="flex min-w-0 flex-1 flex-col gap-1">
           <span className="truncate text-[13px] font-medium">{title}</span>
@@ -215,7 +211,7 @@ function CandidateItem({ clip, selected, checked, onCheck, onSelect, setRef }: {
             {clip.needs_rerender && <span className="text-[11px] text-warning">Perlu render ulang</span>}
             {clip.uploads.map((u) => (
               <span key={`${u.platform}-${u.status}`} className="text-[11px] text-text-2">
-                {UPLOAD_PLATFORM_LABEL[u.platform]}: {u.mode === "auto" && u.status === "pending" ? "Antre diunggah" : UPLOAD_STATUS_META[u.status].label}
+                {UPLOAD_PLATFORM_LABEL[u.platform]}: {u.mode === "auto" && u.status === "pending" ? "Antre diunggah" : UPLOAD_STATUS_LABEL[u.status]}
               </span>
             ))}
           </span>
@@ -339,7 +335,7 @@ function DecisionCard(p: PilihKlipViewProps & { index: number }) {
           onChange={(e) => p.onTitleChange(detail.id, e.target.value)}
           onBlur={p.onTitleBlur}
           placeholder="Judul klip (maksimal 100 karakter)"
-          className="min-h-[38px] rounded-input border border-input bg-card px-2.5 text-sm font-medium"
+          className={cn(inputClass, "font-medium")}
         />
         <span role="status" className={cn("text-xs", p.saveError ? "text-destructive" : "text-muted-foreground")}>
           {p.saveLabel}
@@ -441,12 +437,12 @@ function DecisionCard(p: PilihKlipViewProps & { index: number }) {
       )}
 
       <div className="grid grid-cols-2 gap-2">
-        <a href={p.editorLink(stream.id, detail.id)} className={buttonVariants({ variant: "outline", className: "text-xs" })}>
+        <a href={p.editorLink(stream.id, detail.id)} className={buttonVariants({ variant: "outline", size: "sm" })}>
           Buka di editor
         </a>
         <Button
           variant="outline"
-          className="text-xs"
+          size="sm"
           disabled={p.locked || srcGone || p.previewBusy || p.saving}
           title={srcGone ? "Video sumber sudah dihapus" : undefined}
           onClick={p.onPreviewRender}
@@ -457,13 +453,13 @@ function DecisionCard(p: PilihKlipViewProps & { index: number }) {
 
       {detail.output && (
         <div className="flex flex-wrap gap-1.5">
-          <a href={clipVideoUrl(detail.id, true)} download className={buttonVariants({ variant: "outline", className: "flex-1 text-xs" })}>
+          <a href={clipVideoUrl(detail.id, true)} download className={buttonVariants({ variant: "outline", size: "sm", className: "flex-1" })}>
             Unduh MP4
           </a>
-          <a href={clipSrtUrl(detail.id)} download className={buttonVariants({ variant: "outline", className: "flex-1 text-xs" })}>
+          <a href={clipSrtUrl(detail.id)} download className={buttonVariants({ variant: "outline", size: "sm", className: "flex-1" })}>
             Unduh .srt
           </a>
-          <Button variant="outline" className="text-xs" disabled={p.actionBusy} onClick={() => p.onOpenFolder(detail)}>
+          <Button variant="outline" size="sm" disabled={p.actionBusy} onClick={() => p.onOpenFolder(detail)}>
             Buka folder
           </Button>
         </div>
@@ -540,7 +536,7 @@ export function PilihKlipView(p: PilihKlipViewProps) {
       <header className="flex flex-wrap items-center justify-between gap-3">
         <div className="flex min-w-0 flex-[1_1_480px] flex-wrap items-center gap-3">
           <div className="flex items-center gap-2.5">
-            <h1 className="text-[24px] font-semibold tracking-tight max-sm:text-xl">Pilih klip</h1>
+            <PageTitle>Pilih klip</PageTitle>
             <Badge tone="klip">Klip</Badge>
           </div>
           <StreamSelect streamId={stream.id} />
@@ -572,7 +568,7 @@ export function PilihKlipView(p: PilihKlipViewProps) {
             title={stream.storage.source_deleted ? "Video sumber sudah dihapus" : "Render semua klip yang disetujui"}
             onClick={p.onRenderApproved}
           >
-            {p.renderingAll ? "Menjadwalkan…" : `Ekspor ${p.approvedToRenderCount} klip disetujui`}
+            {p.renderingAll ? "Menjadwalkan…" : `Render ${p.approvedToRenderCount} klip disetujui`}
           </Button>
         </div>
       </header>
@@ -660,7 +656,7 @@ export function PilihKlipView(p: PilihKlipViewProps) {
                 onChange={(e) => p.onCategoryFilter(e.target.value as "" | ClipCategory)}
                 className={selectClass}
               >
-                <option value="">Semua kategori</option>
+                <option value="">Kategori</option>
                 {Object.entries(CLIP_CATEGORY_LABEL).map(([val, label]) => (
                   <option key={val} value={val}>{label} ({p.categoryCounts[val as ClipCategory] ?? 0})</option>
                 ))}
@@ -754,7 +750,7 @@ export function PilihKlipView(p: PilihKlipViewProps) {
             className="bg-border"
           >
             <ToggleGroupItem value="preview" className="text-xs">Pratinjau</ToggleGroupItem>
-            <ToggleGroupItem value="output" disabled={!p.canViewOutput} className="text-xs">Hasil ekspor</ToggleGroupItem>
+            <ToggleGroupItem value="output" disabled={!p.canViewOutput} className="text-xs">Hasil render</ToggleGroupItem>
           </ToggleGroup>
           <div className="flex w-full flex-col items-center">{p.stage}</div>
           <div className="flex items-center gap-2">

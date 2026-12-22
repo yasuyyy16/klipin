@@ -103,7 +103,7 @@ function AccountItem({ account, single }: { account: UploadAccount; single: bool
             Jadikan bawaan
           </Button>
         )}
-        <Button variant="danger" aria-label={`Putuskan ${name}`} disabled={busy} onClick={() => setConfirm(true)}>Putuskan</Button>
+        <Button variant="danger-outline" aria-label={`Putuskan ${name}`} disabled={busy} onClick={() => setConfirm(true)}>Putuskan</Button>
       </div>
       <ConfirmDialog
         open={confirm}

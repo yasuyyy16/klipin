@@ -32,6 +32,9 @@ packages = ["backend/klipin"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
+# tes yang macet mencetak posisi semua thread lalu berhenti, bukan menggantung berjam-jam di CI
+faulthandler_timeout = 300
+faulthandler_exit_on_timeout = true
 
 [tool.ruff]
 line-length = 100

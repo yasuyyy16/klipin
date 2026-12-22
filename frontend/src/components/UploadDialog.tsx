@@ -13,6 +13,11 @@ import {
 import { Button } from "./Button";
 import { inputClass } from "./Field";
 import { useToast } from "./Toast";
+import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
+import { CircleCheck, Clock, LoaderCircle } from "lucide-react";
+import { RemovableTag } from "@/components/ui/removable-tag";
+import { buttonVariants } from "@/components/ui/button";
+import { Modal } from "./Modal";
 
 const HASHTAG_RE = /^#[^\s#]{1,49}$/;
 const MAX_HASHTAGS = 30;
@@ -107,10 +112,10 @@ function FailedAutoCard({ upload, onMutated }: { upload: UploadRecord; onMutated
       {upload.account_name && <p className="text-xs text-muted">Akun: {upload.account_name}</p>}
       {upload.error_message && <p className="text-xs text-text">{upload.error_message}</p>}
       <div className="flex flex-wrap gap-2">
-        <Button className="min-h-9 text-xs" disabled={busy} onClick={() => void act(() => retryUpload(upload.id), `Unggah ulang ke ${label} dimulai.`)}>
+        <Button size="sm" disabled={busy} onClick={() => void act(() => retryUpload(upload.id), `Unggah ulang ke ${label} dimulai.`)}>
           Coba lagi
         </Button>
-        <Button className="min-h-9 text-xs" disabled={busy} onClick={() => void act(() => switchUploadToManual(upload.id), `Paket unggah ${label} disiapkan.`)}>
+        <Button size="sm" disabled={busy} onClick={() => void act(() => switchUploadToManual(upload.id), `Paket unggah ${label} disiapkan.`)}>
           Unggah manual saja
         </Button>
       </div>
@@ -233,8 +238,8 @@ function PackageCard({
     return (
       <div className="space-y-3 rounded-input border border-success/40 bg-bg p-3 text-sm">
         <div className="flex flex-wrap items-center justify-between gap-2">
-          <p className="font-medium text-success">
-            <span aria-hidden="true">✓ </span>Terposting ke {label}
+          <p className="flex items-center gap-1.5 font-medium text-success">
+            <CircleCheck aria-hidden className="size-4" /> Terposting ke {label}
           </p>
           {upload.external_url && (
             <a
@@ -255,15 +260,15 @@ function PackageCard({
             Klip ini sudah diunggah ke {label}{upload.account_name ? ` (${upload.account_name})` : ""}.
           </p>
           {!confirmDelete ? (
-            <Button className="min-h-8 text-xs" disabled={busy} onClick={() => setConfirmDelete(true)}>
+            <Button size="sm" disabled={busy} onClick={() => setConfirmDelete(true)}>
               Hapus dari riwayat
             </Button>
           ) : (
             <div className="flex items-center gap-2">
-              <Button variant="danger" className="min-h-8 text-xs" disabled={busy} onClick={() => void handleDelete(true)}>
+              <Button variant="danger" size="sm" disabled={busy} onClick={() => void handleDelete(true)}>
                 Yakin hapus riwayat?
               </Button>
-              <Button className="min-h-8 text-xs" disabled={busy} onClick={() => setConfirmDelete(false)}>
+              <Button size="sm" disabled={busy} onClick={() => setConfirmDelete(false)}>
                 Batal
               </Button>
             </div>
@@ -276,8 +281,8 @@ function PackageCard({
   return (
     <div className="space-y-3 rounded-input border border-border bg-bg p-3 text-sm">
       <div className="flex flex-wrap items-center justify-between gap-2">
-        <p className="font-medium text-warning">
-          <span aria-hidden="true">◔ </span>Menunggu ditandai
+        <p className="flex items-center gap-1.5 font-medium text-warning">
+          <Clock aria-hidden className="size-4" /> Menunggu ditandai
         </p>
         <span className="text-xs text-muted">
           {upload.draft_sent
@@ -298,7 +303,7 @@ function PackageCard({
             <div className="space-y-1">
               <div className="flex items-center justify-between gap-2">
                 <span className="text-xs font-medium text-muted">Judul</span>
-                <Button className="min-h-8 text-xs" onClick={() => void copyText("title", pkg.title ?? "")}>
+                <Button size="sm" onClick={() => void copyText("title", pkg.title ?? "")}>
                   {copiedKey === "title" ? "Tersalin" : "Salin judul"}
                 </Button>
               </div>
@@ -311,7 +316,7 @@ function PackageCard({
           <div className="space-y-1">
             <div className="flex items-center justify-between gap-2">
               <span className="text-xs font-medium text-muted">Caption lengkap</span>
-              <Button className="min-h-8 text-xs" onClick={() => void copyText("caption", pkg.caption_full)}>
+              <Button size="sm" onClick={() => void copyText("caption", pkg.caption_full)}>
                 {copiedKey === "caption" ? "Tersalin" : "Salin"}
               </Button>
             </div>
@@ -325,14 +330,14 @@ function PackageCard({
               <a
                 href={clipVideoUrl(clipId, true)}
                 download
-                className="inline-flex min-h-9 items-center justify-center rounded-input border border-border bg-surface-2 px-3 py-1.5 text-xs font-medium text-text transition hover:border-muted"
+                className={buttonVariants({ variant: "outline", size: "sm" })}
               >
                 Unduh MP4
               </a>
               <a
                 href={clipSrtUrl(clipId)}
                 download
-                className="inline-flex min-h-9 items-center justify-center rounded-input border border-border bg-surface-2 px-3 py-1.5 text-xs font-medium text-text transition hover:border-muted"
+                className={buttonVariants({ variant: "outline", size: "sm" })}
               >
                 Unduh .srt
               </a>
@@ -340,11 +345,11 @@ function PackageCard({
                 href={pkg.upload_page_url}
                 target="_blank"
                 rel="noreferrer"
-                className="inline-flex min-h-9 items-center justify-center rounded-input border border-border bg-surface-2 px-3 py-1.5 text-xs font-medium text-text transition hover:border-muted"
+                className={buttonVariants({ variant: "outline", size: "sm" })}
               >
                 Buka halaman upload {label}
               </a>
-              <Button className="min-h-9 text-xs" disabled={busy} onClick={() => void handleOpenFolder()}>
+              <Button size="sm" disabled={busy} onClick={() => void handleOpenFolder()}>
                 Buka folder
               </Button>
             </div>
@@ -371,10 +376,10 @@ function PackageCard({
               className={inputClass}
             />
           </div>
-          <Button variant="primary" className="min-h-10" disabled={busy} onClick={() => void handleMarkPosted()}>
+          <Button variant="primary" disabled={busy} onClick={() => void handleMarkPosted()}>
             Tandai sudah diposting
           </Button>
-          <Button className="min-h-10 text-danger" disabled={busy} onClick={() => void handleDelete(false)}>
+          <Button variant="danger-outline" disabled={busy} onClick={() => void handleDelete(false)}>
             Batalkan
           </Button>
         </div>
@@ -468,26 +473,15 @@ function PlatformDraftRow({
           {label}
         </label>
 
-        <div role="group" aria-label={`Mode unggah ${label}`} className="inline-flex rounded-input border border-border bg-surface p-0.5 text-xs">
-          {(["manual", "auto"] as const).map((m) => {
-            const active = mode === m;
-            const disabled = m === "auto" && !info.auto_available;
-            return (
-              <button
-                key={m}
-                type="button"
-                aria-pressed={active}
-                disabled={disabled}
-                onClick={() => onModeChange(m)}
-                className={`min-h-8 rounded-input px-3 font-medium disabled:cursor-not-allowed disabled:opacity-60 ${
-                  active ? "bg-primary-fill text-white" : "text-muted hover:text-text"
-                }`}
-              >
-                {m === "manual" ? "Manual" : "Otomatis"}
-              </button>
-            );
-          })}
-        </div>
+        <ToggleGroup
+          type="single"
+          value={mode}
+          onValueChange={(v) => v && onModeChange(v as UploadMode)}
+          aria-label={`Mode unggah ${label}`}
+        >
+          <ToggleGroupItem value="manual" className="text-xs">Manual</ToggleGroupItem>
+          <ToggleGroupItem value="auto" className="text-xs" disabled={!info.auto_available}>Otomatis</ToggleGroupItem>
+        </ToggleGroup>
       </div>
 
       {info.accounts.length === 1 && mode === "auto" && (
@@ -549,8 +543,8 @@ function PlatformDraftRow({
           <div className="flex flex-wrap items-center justify-between gap-2">
             <div className="min-h-5 text-xs">
               {generating && (
-                <span role="status" className="text-primary-ink">
-                  ◐ Menyiapkan caption…
+                <span role="status" className="flex items-center gap-1.5">
+                  <LoaderCircle aria-hidden className="size-3.5 animate-spin" /> Menyiapkan caption…
                 </span>
               )}
               {!generating && warning && (
@@ -560,7 +554,7 @@ function PlatformDraftRow({
               )}
             </div>
             <Button
-              className="min-h-8 text-xs"
+              size="sm"
               disabled={generating}
               onClick={onRegenerate}
             >
@@ -626,22 +620,13 @@ function PlatformDraftRow({
             {draft.hashtags.length > 0 && (
               <ul className="flex flex-wrap gap-1.5" aria-label={`Hashtag ${label}`}>
                 {draft.hashtags.map((tag) => (
-                  <li
+                  <RemovableTag
                     key={tag}
-                    className="inline-flex items-center gap-1 rounded-full border border-border bg-surface-2 py-0.5 pr-1 pl-2.5 text-xs text-text"
+                    removeLabel={`Hapus hashtag ${tag}`}
+                    onRemove={() => onChangeDraft({ ...draft, hashtags: draft.hashtags.filter((h) => h !== tag) })}
                   >
-                    <span>{tag}</span>
-                    <button
-                      type="button"
-                      aria-label={`Hapus hashtag ${tag}`}
-                      onClick={() =>
-                        onChangeDraft({ ...draft, hashtags: draft.hashtags.filter((h) => h !== tag) })
-                      }
-                      className="flex h-5 w-5 items-center justify-center rounded-full text-muted hover:bg-border hover:text-text"
-                    >
-                      <span aria-hidden="true">✕</span>
-                    </button>
-                  </li>
+                    {tag}
+                  </RemovableTag>
                 ))}
               </ul>
             )}
@@ -663,7 +648,7 @@ function PlatformDraftRow({
                 }}
                 className={inputClass}
               />
-              <Button className="min-h-10 shrink-0" disabled={!newTag.trim()} onClick={addHashtag}>
+              <Button className="shrink-0" disabled={!newTag.trim()} onClick={addHashtag}>
                 Tambah
               </Button>
             </div>
@@ -929,12 +914,12 @@ function UploadDialogContent({
       </div>
 
       <div className="flex flex-wrap items-center justify-end gap-2 border-t border-border pt-4">
-        <Button className="min-h-10" onClick={onClose}>
+        <Button onClick={onClose}>
           Tutup
         </Button>
         <Button
           variant="primary"
-          className="min-h-10"
+         
           disabled={submitting || selectedInfos.length === 0 || hasValidationError}
           onClick={() => void handleSubmit()}
         >
@@ -957,40 +942,16 @@ export function UploadDialog({
   onClose: () => void;
 }) {
   const ref = useRef<HTMLDialogElement>(null);
-  const titleId = useId();
   const dialogQuery = useUploadDialog(clipId, open);
 
-  useEffect(() => {
-    const dialog = ref.current;
-    if (!dialog) return;
-    if (open && !dialog.open) dialog.showModal();
-    if (!open && dialog.open) dialog.close();
-  }, [open]);
-
   return (
-    <dialog
-      ref={ref}
-      aria-labelledby={titleId}
+    <Modal
+      open={open}
       onClose={onClose}
-      className="m-auto max-h-[88vh] w-full max-w-3xl rounded-card border border-border bg-surface p-0 text-text"
+      title={`Unggah klip${clipTitle ? `: ${clipTitle}` : ""}`}
+      maxWidthClass="max-w-3xl"
+      dialogRef={ref}
     >
-      <div className="flex items-center justify-between border-b border-border px-6 py-4">
-        <div className="min-w-0">
-          <h2 id={titleId} className="truncate text-base font-semibold">
-            Unggah Klip{clipTitle ? `: ${clipTitle}` : ""}
-          </h2>
-        </div>
-        <button
-          type="button"
-          onClick={onClose}
-          aria-label="Tutup dialog unggah"
-          className="flex h-8 w-8 shrink-0 items-center justify-center rounded-input text-muted hover:bg-surface-2 hover:text-text"
-        >
-          <span aria-hidden="true">✕</span>
-        </button>
-      </div>
-
-      <div className="max-h-[calc(88vh-4.5rem)] overflow-y-auto px-6 py-4">
         {dialogQuery.isLoading && <p className="text-muted">Memuat data unggah…</p>}
         {dialogQuery.isError && (
           <div className="space-y-3">
@@ -1011,7 +972,6 @@ export function UploadDialog({
             onClose={onClose}
           />
         )}
-      </div>
-    </dialog>
+    </Modal>
   );
 }

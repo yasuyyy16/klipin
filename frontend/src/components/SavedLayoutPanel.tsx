@@ -142,7 +142,7 @@ export function SavedLayoutPanel({ clipId, disabled, hasEdits, onApply, onBefore
     <section aria-labelledby="saved-layout-title" className="space-y-2 rounded-card border border-border p-3">
       <div className="flex flex-wrap items-center justify-between gap-2">
         <h2 id="saved-layout-title" className="font-medium">Layout tersimpan</h2>
-        <Button className="min-h-8 text-xs" onClick={openSave} disabled={disabled}>
+        <Button size="sm" onClick={openSave} disabled={disabled}>
           Simpan layout ini…
         </Button>
       </div>
@@ -185,11 +185,11 @@ export function SavedLayoutPanel({ clipId, disabled, hasEdits, onApply, onBefore
             Juga ke semua klip stream ini yang belum dirender
           </label>
           <div className="flex flex-wrap gap-2">
-            <Button variant="primary" className="min-h-8 text-xs" onClick={requestApply} disabled={disabled || busy}>
+            <Button variant="primary" size="sm" onClick={requestApply} disabled={disabled || busy}>
               {busy && dialog === null ? "Menerapkan…" : "Terapkan"}
             </Button>
-            <Button className="min-h-8 text-xs" onClick={openRename} disabled={busy}>Ganti nama</Button>
-            <Button className="min-h-8 text-xs" onClick={() => setDialog("delete")} disabled={busy}>Hapus</Button>
+            <Button size="sm" onClick={openRename} disabled={busy}>Ganti nama</Button>
+            <Button size="sm" onClick={() => setDialog("delete")} disabled={busy}>Hapus</Button>
           </div>
         </div>
       )}

@@ -69,10 +69,15 @@ def is_platform_configured(cfg: Config, platform: str) -> bool:
     return credentials_present(cfg, platform) and get_publisher(platform, cfg) is not None
 
 
+def redirect_uri(cfg: Config, platform: str) -> str:
+    return f"{cfg.klipin_oauth_redirect_base.rstrip('/')}/oauth/callback/{platform}"
+
+
 def setup_hint(cfg: Config, platform: str) -> str | None:
     if get_publisher(platform, cfg) is None:
         return f"Unggah otomatis {PLATFORM_NAMES[platform]} belum tersedia di versi ini."
     if not credentials_present(cfg, platform):
         ident, secret = CREDENTIAL_ENV[platform]
-        return f"Isi {ident} & {secret} (lihat panduan)"
+        return (f"Isi {ident} dan {secret} di file .env, daftarkan {redirect_uri(cfg, platform)} sebagai alamat "
+                "callback di aplikasi developer kamu, lalu jalankan ulang Klipin.")
     return None

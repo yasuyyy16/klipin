@@ -9,6 +9,7 @@ import { SourceBadge } from "@/components/app/SourceBadge";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
+import { PageTitle } from "@/components/ui/page-title";
 
 const EMPTY: IdeaFields = { topic: "", notes: "", language: "id", target_seconds: 60 };
 const DURATIONS = [30, 60, 90, 180];
@@ -135,7 +136,7 @@ export default function P10IdeNaskah() {
     <div className="flex flex-col gap-6 px-8 pt-6 pb-10 max-sm:px-4">
       <header className="flex flex-col gap-1">
         <div className="flex flex-wrap items-center gap-2">
-          <h1 className="text-[24px] font-semibold tracking-tight max-sm:text-xl">Ide &amp; naskah</h1>
+          <PageTitle>Ide &amp; naskah</PageTitle>
           <SourceBadge source="faceless" />
         </div>
         <p className="text-sm text-muted-foreground">

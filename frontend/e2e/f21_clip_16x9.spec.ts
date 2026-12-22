@@ -29,7 +29,7 @@ test("F-21: klip 16:9 dengan area tampil yang diatur sendiri", async ({ page }) 
   await page.getByLabel("Impor stream baru").fill("https://www.youtube.com/watch?v=e2eWide1609");
   await page.getByRole("button", { name: "Impor VOD" }).click();
   await expect(page).toHaveURL(/#\/streams\/\d+$/);
-  await expect(page.getByText("Skor ✓")).toBeVisible({ timeout: 45_000 });
+  await expect(page.getByText("Skor (selesai)")).toBeVisible({ timeout: 45_000 });
   const streamId = Number(/#\/streams\/(\d+)/.exec(page.url())![1]);
   const list = await apiCall<{ items: { id: number }[] }>(page, `/streams/${streamId}/clips?sort=start`);
   const clipId = list.items[0].id;

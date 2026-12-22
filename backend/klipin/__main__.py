@@ -1,6 +1,7 @@
 """CLI `klipin`: start | api | worker | doctor | update-ytdlp | qa-sheet | eval."""
 
 import argparse
+import os
 import socket
 import subprocess
 import sys
@@ -250,8 +251,16 @@ def build_parser() -> argparse.ArgumentParser:
     return parser
 
 
+def detach_stdin() -> None:
+    """Lepas input terminal: FFmpeg ikut membacanya, dan "q" di sana menghentikan render di tengah jalan."""
+    null = os.open(os.devnull, os.O_RDONLY)
+    os.dup2(null, 0)
+    os.close(null)
+
+
 def main(argv: list[str] | None = None) -> int:
     args = build_parser().parse_args(argv)
+    detach_stdin()
     from pydantic import ValidationError
 
     try:

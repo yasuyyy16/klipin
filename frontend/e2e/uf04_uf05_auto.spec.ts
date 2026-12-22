@@ -11,7 +11,7 @@ async function renderedClip(page: Page, videoId: string, title: string) {
   await page.getByLabel("Impor stream baru").fill(`https://www.youtube.com/watch?v=${videoId}`);
   await page.getByRole("button", { name: "Impor VOD" }).click();
   await expect(page).toHaveURL(/#\/streams\/\d+$/);
-  await expect(page.getByText("Skor ✓")).toBeVisible({ timeout: 45_000 });
+  await expect(page.getByText("Skor (selesai)")).toBeVisible({ timeout: 45_000 });
 
   const titleInput = page.getByLabel("Judul klip");
   await titleInput.fill(title);
@@ -20,7 +20,7 @@ async function renderedClip(page: Page, videoId: string, title: string) {
   await page.getByRole("button", { name: /^Setujui/ }).click();
   await expect(page.getByText("Klip disetujui.")).toBeVisible();
   await page.getByRole("listitem").filter({ hasText: title }).getByRole("button").click();
-  await page.getByRole("button", { name: /^Render/ }).click();
+  await page.getByRole("button", { name: "Render R", exact: true }).click();
   await expect(page.getByRole("button", { name: /^Unggah/ })).toBeVisible({ timeout: 60_000 });
 }
 
@@ -62,13 +62,13 @@ test("UF-05 hubungkan akun, UF-04 unggah otomatis, gagal lalu manual, putuskan",
   await expect(dialog).toBeVisible();
 
   await dialog.getByRole("checkbox", { name: "YouTube" }).check();
-  await dialog.getByRole("group", { name: "Mode unggah YouTube" }).getByRole("button", { name: "Otomatis" }).click();
+  await dialog.getByRole("radiogroup", { name: "Mode unggah YouTube" }).getByRole("radio", { name: "Otomatis" }).click();
   await expect(dialog.getByLabel("Visibilitas")).toHaveValue("private");
   await expect(dialog.getByText(/akan memposting sebagai private/)).toHaveCount(0);
   await dialog.getByLabel("Visibilitas").selectOption({ label: "Tidak publik" });
 
   await dialog.getByRole("checkbox", { name: "Facebook" }).check();
-  await dialog.getByRole("group", { name: "Mode unggah Facebook" }).getByRole("button", { name: "Otomatis" }).click();
+  await dialog.getByRole("radiogroup", { name: "Mode unggah Facebook" }).getByRole("radio", { name: "Otomatis" }).click();
   const fbAccount = dialog.getByLabel("Akun Facebook");
   await expect(fbAccount.locator("option:checked")).toHaveText("Halaman Palsu A (bawaan)");
   await fbAccount.selectOption({ label: "Halaman Palsu B" });
@@ -78,7 +78,7 @@ test("UF-05 hubungkan akun, UF-04 unggah otomatis, gagal lalu manual, putuskan",
   await fbCaption.fill("Caption Facebook [fake-gagal]");
 
   // TikTok belum terhubung: Otomatis nonaktif dengan tautan ke Akun Unggah.
-  await expect(dialog.getByRole("group", { name: "Mode unggah TikTok" }).getByRole("button", { name: "Otomatis" })).toBeDisabled();
+  await expect(dialog.getByRole("radiogroup", { name: "Mode unggah TikTok" }).getByRole("radio", { name: "Otomatis" })).toBeDisabled();
   await expect(dialog.getByText("Hubungkan akun TikTok dulu untuk unggah otomatis.")).toBeVisible();
 
   await dialog.getByRole("button", { name: "Siapkan & Kirim" }).click();
@@ -104,7 +104,7 @@ test("UF-05 hubungkan akun, UF-04 unggah otomatis, gagal lalu manual, putuskan",
   await page.goto(clipPage);
   await page.getByRole("button", { name: /^Unggah/ }).click();
   await dialog.getByRole("checkbox", { name: "TikTok" }).check();
-  await dialog.getByRole("group", { name: "Mode unggah TikTok" }).getByRole("button", { name: "Otomatis" }).click();
+  await dialog.getByRole("radiogroup", { name: "Mode unggah TikTok" }).getByRole("radio", { name: "Otomatis" }).click();
   await expect(dialog.getByText(/pilih visibilitas dan posting di aplikasi TikTok/)).toBeVisible();
   await expect(dialog.getByLabel("Visibilitas")).toHaveCount(0);
   await dialog.getByRole("button", { name: "Siapkan & Kirim" }).click();

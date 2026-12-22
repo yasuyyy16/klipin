@@ -78,6 +78,8 @@ import { ArrowLeft, Redo2, Undo2 } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
 import { Button, buttonVariants } from "@/components/ui/button";
 import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
+import { inputClass } from "@/components/ui/input";
+import { cn } from "@/lib/utils";
 
 type WorkspaceTab = "skor" | "layout" | "subtitle" | "media" | "caption";
 
@@ -92,7 +94,7 @@ const DECISION_FILTERS = [
   { value: ALL_STATUSES, label: "Semua" },
   { value: "approved,rendering,rendered,render_failed", label: "Setuju" },
   { value: "rejected", label: "Tolak" },
-  { value: "rendered", label: "Hasil ekspor" },
+  { value: "rendered", label: "Hasil render" },
 ] as const;
 const SAVE_LABEL = { saved: "Tersimpan", saving: "Menyimpan…", error: "Gagal menyimpan" } as const;
 
@@ -976,7 +978,7 @@ export default function P04ReviewKlip({ params, mode = "editor" }: {
       } else {
         setTranscribeClipState({ clipId: detail.id, jobId: res.job.id, starting: false });
         toast("Transkripsi klip dijadwalkan.", "success");
-        // klip yang sudah diekspor kembali ke Disetujui agar bisa dirender ulang
+        // klip yang sudah dirender kembali ke Disetujui agar bisa dirender ulang
         await Promise.all([invalidateReviewQueries(), qc.invalidateQueries({ queryKey: ["jobs"] })]);
       }
     } catch (err) {
@@ -1222,7 +1224,7 @@ export default function P04ReviewKlip({ params, mode = "editor" }: {
                   Pratinjau 5 dtk · {formatClock(previewWindow.startMs)}–{formatClock(previewWindow.endMs)}
                 </span>
                 <Button
-                  className="min-h-8 text-xs"
+                  size="sm"
                   onClick={() =>
                     setPreviewState((prev) =>
                       prev && prev.clipId === detail.id
@@ -1561,7 +1563,7 @@ export default function P04ReviewKlip({ params, mode = "editor" }: {
               disabled={!detail || Boolean(locked) || srcGone}
               title={srcGone ? "Video sumber sudah dihapus" : undefined}
               onChange={(e) => handleSelectAspect(e.target.value as AspectRatio)}
-              className="min-h-9 rounded-input border border-input bg-card px-2.5 text-[13px] text-foreground"
+              className={cn(inputClass, "w-auto px-2.5")}
             >
               <option value="9:16">9:16 (Reels/Shorts)</option>
               <option value="16:9">16:9 (YouTube/landscape)</option>
@@ -1696,12 +1698,12 @@ export default function P04ReviewKlip({ params, mode = "editor" }: {
               className="bg-border"
             >
               <ToggleGroupItem value="preview" className="text-xs">Pratinjau</ToggleGroupItem>
-              <ToggleGroupItem value="output" disabled={!canViewOutput} className="text-xs">Hasil ekspor</ToggleGroupItem>
+              <ToggleGroupItem value="output" disabled={!canViewOutput} className="text-xs">Hasil render</ToggleGroupItem>
             </ToggleGroup>
             {!wide && (
               <Button
                 variant="outline"
-                className="text-xs"
+                size="sm"
                 onClick={() => {
                   localStorage.setItem(SMALL_VIDEO_KEY, smallVideo ? "0" : "1");
                   setSmallVideo(!smallVideo);
@@ -1714,7 +1716,7 @@ export default function P04ReviewKlip({ params, mode = "editor" }: {
           {stageBody}
           <div className="flex flex-wrap items-center justify-center gap-2">
           {showEditor && effectiveStageMode === "preview" && !previewWindow && (
-            <Button variant="outline" className="text-xs" onClick={() => playerRef.current?.togglePlay()}>
+            <Button variant="outline" size="sm" onClick={() => playerRef.current?.togglePlay()}>
               Putar atau jeda
             </Button>
           )}
@@ -1883,7 +1885,7 @@ export default function P04ReviewKlip({ params, mode = "editor" }: {
                   onChange={(e) => handleTitleChange(detail.id, e.target.value)}
                   onBlur={() => void flushTitle()}
                   placeholder="Judul klip (maksimal 100 karakter)"
-                  className="min-h-9 rounded-input border border-input bg-card px-2.5 text-[13px]"
+                  className={inputClass}
                 />
               </div>
               <div className="flex flex-wrap gap-1.5">
@@ -1916,13 +1918,13 @@ export default function P04ReviewKlip({ params, mode = "editor" }: {
               </div>
               {detail.output && (
                 <div className="flex flex-wrap gap-1.5">
-                  <a href={clipVideoUrl(detail.id, true)} download className={buttonVariants({ variant: "outline", className: "flex-1 text-xs" })}>
+                  <a href={clipVideoUrl(detail.id, true)} download className={buttonVariants({ variant: "outline", size: "sm", className: "flex-1" })}>
                     Unduh MP4
                   </a>
-                  <a href={clipSrtUrl(detail.id)} download className={buttonVariants({ variant: "outline", className: "flex-1 text-xs" })}>
+                  <a href={clipSrtUrl(detail.id)} download className={buttonVariants({ variant: "outline", size: "sm", className: "flex-1" })}>
                     Unduh .srt
                   </a>
-                  <Button variant="outline" className="text-xs" disabled={actionBusy} onClick={() => void handleOpenFolder(detail)}>
+                  <Button variant="outline" size="sm" disabled={actionBusy} onClick={() => void handleOpenFolder(detail)}>
                     Buka folder
                   </Button>
                 </div>

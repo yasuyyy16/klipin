@@ -34,7 +34,6 @@ const ROLE_LABEL: Record<LayerRole, string> = {
   outro: "Outro",
 };
 const KIND_LABEL = { image: "Gambar", audio: "Audio", video: "Video" } as const;
-const SMALL = "min-h-7 px-2 text-xs";
 
 function errorText(err: unknown): string {
   return err instanceof ApiError ? err.message : "Terjadi kesalahan di Klipin. Detail ada di log.";
@@ -217,7 +216,7 @@ export function MediaPanel({
             dragOver ? "border-text bg-surface-2" : "border-border"
           }`}
         >
-          <Button className={SMALL} disabled={uploading !== null} onClick={() => fileRef.current?.click()}>
+          <Button size="sm" disabled={uploading !== null} onClick={() => fileRef.current?.click()}>
             {uploading ? "Mengunggah…" : "Pilih file"}
           </Button>
           <p className="text-xs text-muted" role="status">
@@ -237,7 +236,7 @@ export function MediaPanel({
         {assetsQuery.isError && (
           <div role="alert" className="space-y-2 text-xs">
             <p className="text-danger">Daftar file tidak bisa dimuat.</p>
-            <Button className={SMALL} onClick={() => assetsQuery.refetch()}>Coba lagi</Button>
+            <Button size="sm" onClick={() => assetsQuery.refetch()}>Coba lagi</Button>
           </div>
         )}
         {assetsQuery.data && assets.length === 0 && (
@@ -279,7 +278,7 @@ export function MediaPanel({
                 {choices(asset).map((c) => (
                   <Button
                     key={c.role}
-                    className={SMALL}
+                    size="sm"
                     disabled={disabled || (full && c.role !== "intro" && c.role !== "outro")}
                     onClick={() => add(asset, c.role)}
                   >
@@ -337,7 +336,7 @@ export function MediaPanel({
                     <p className="text-xs text-muted">{ROLE_LABEL[layer.role]}</p>
                   </div>
                   <Button
-                    className={SMALL}
+                    size="sm"
                     disabled={disabled}
                     aria-label={`Lepas ${layer.asset.name} dari klip`}
                     onClick={() => onChange(layers.filter((_, i) => i !== index), sourceVolumePct)}
@@ -432,11 +431,11 @@ export function MediaPanel({
 
                 {layer.role === "overlay" && layers.length > 1 && (
                   <div className="flex gap-1">
-                    <Button className={SMALL} disabled={disabled || index === 0} onClick={() => move(index, -1)}>
+                    <Button size="sm" disabled={disabled || index === 0} onClick={() => move(index, -1)}>
                       Ke belakang
                     </Button>
                     <Button
-                      className={SMALL}
+                      size="sm"
                       disabled={disabled || index === layers.length - 1}
                       onClick={() => move(index, 1)}
                     >
@@ -450,7 +449,7 @@ export function MediaPanel({
         </ol>
         <p className="text-xs text-muted">
           Subtitle selalu di atas lapisan. Intro dan outro tidak tampil di pratinjau ini; lihat di Hasil
-          Ekspor.
+          render.
         </p>
       </section>
       )}

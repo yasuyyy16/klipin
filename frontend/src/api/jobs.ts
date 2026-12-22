@@ -24,6 +24,9 @@ export interface Job {
   created_at: string;
   stream_title: string | null;
   script_title?: string | null;
+  clip_title?: string | null;
+  /** ada Job lebih baru untuk sasaran yang sama, jadi yang ini tidak perlu diulang */
+  superseded?: boolean;
 }
 
 export interface UsageEstimate {
@@ -79,10 +82,12 @@ export const confirmJob = (id: number, proceed: boolean,
   range: { start_ms: number; end_ms: number } | null = null) =>
   post<Job>(`/jobs/${id}/confirm`, { proceed, range });
 
+/** Daftar `failed` hanya memuat kegagalan yang belum digantikan Job lebih baru. */
 export function useJobs(status: string) {
   return useQuery({
     queryKey: ["jobs", "list", status],
-    queryFn: () => api<JobList>(`/jobs?limit=200${status ? `&status=${status}` : ""}`),
+    queryFn: () => api<JobList>(
+      `/jobs?limit=200${status ? `&status=${status}` : ""}${status === "failed" ? "&superseded=false" : ""}`),
   });
 }
 

@@ -21,7 +21,7 @@ export function ConfirmAlert({
       <Primitive.Portal>
         <Primitive.Overlay className="fixed inset-0 z-50 bg-foreground/40" />
         <Primitive.Content
-          className="fixed top-1/2 left-1/2 z-50 w-[calc(100%-2rem)] max-w-md -translate-x-1/2 -translate-y-1/2 rounded-card border border-border bg-card p-6 shadow-[0_10px_30px_rgb(0_0_0/0.12)]"
+          className="fixed top-1/2 left-1/2 z-50 w-[calc(100%-2rem)] max-w-md -translate-x-1/2 -translate-y-1/2 rounded-card border border-border bg-card p-6 shadow-overlay"
         >
           <Primitive.Title className="text-base font-semibold">{title}</Primitive.Title>
           <Primitive.Description asChild>

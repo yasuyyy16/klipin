@@ -1,5 +1,5 @@
 # Spesifikasi Kebutuhan: Klipin
-> Versi 1.27 · 2026-12-23 · Status: Draf · Dokumen terkait: 01-prd.md, 07-integrasi.md
+> Versi 1.28 · 2026-12-23 · Status: Draf · Dokumen terkait: 01-prd.md, 07-integrasi.md
 
 ## 1. Kebutuhan Fungsional
 Semua FR dijalankan oleh peran **Pengguna** (satu-satunya peran). Istilah mengikuti Kamus Istilah di 01-prd.md.
@@ -186,7 +186,7 @@ Semua FR dijalankan oleh peran **Pengguna** (satu-satunya peran). Istilah mengik
 - **Kriteria penerimaan:**
   - [ ] Given kredensial aplikasi developer TikTok terisi dan Pengguna menyetujui izin, when callback diterima, then Akun Unggah `tiktok` tersimpan dan nama akunnya tampil di Pengaturan.
   - [ ] Given Pengguna menghubungkan Facebook dan memiliki 2 Halaman, when izin disetujui, then Pengguna diminta memilih satu Halaman sebelum Akun Unggah disimpan.
-  - [ ] Given kredensial aplikasi developer Meta belum diisi, when Pengguna membuka tab Akun Unggah, then tombol Instagram & Facebook nonaktif dengan teks "Isi kredensial aplikasi Meta dulu (lihat panduan)."
+  - [ ] Given kredensial aplikasi developer Meta belum diisi, when Pengguna membuka tab Akun Unggah, then tombol Instagram & Facebook nonaktif dengan teks yang menyebut isian `.env`, alamat callback, dan jalankan ulang Klipin (K-110)
   - [ ] Given Pengguna menekan "Putuskan" pada satu platform, when dikonfirmasi, then token platform itu dicabut (jika platform menyediakan endpoint pencabutan) dan dihapus dari keyring; akun dan platform lain tidak terpengaruh. Izin di platform tidak dicabut selama akun lain masih memakainya (K-96).
   - [ ] Given satu akun YouTube sudah terhubung, when Pengguna menghubungkan akun YouTube lain, then keduanya tetap terhubung dan akun pertama tetap bawaan.
   - [ ] Given token kedaluwarsa/dicabut, when Job `upload` berjalan, then Job `failed` dengan pesan "Koneksi {Platform} kedaluwarsa. Hubungkan ulang di Pengaturan." dan Akun Unggah ditandai bermasalah.
@@ -231,6 +231,8 @@ Semua FR dijalankan oleh peran **Pengguna** (satu-satunya peran). Istilah mengik
   - [ ] Given Job `transcribe` gagal di potongan 7 dari 20, when Pengguna menekan "Coba lagi", then hanya potongan 7–20 yang dikirim ke API.
   - [ ] Given Job `running`, when Pengguna menekan "Batalkan", then proses berhenti dalam ≤ 10 detik dan Status Job `cancelled`.
   - [ ] Given UI terbuka, when progres Job berubah, then tampilan diperbarui dalam ≤ 3 detik tanpa reload halaman.
+  - [ ] Given Job gagal yang sudah punya Job lebih baru untuk sasaran yang sama, when Pengguna membuka Ringkasan atau tab Gagal, then Job itu tidak dihitung, dan mencoba mengulangnya ditolak tanpa mengubah Stream Sumber (K-110).
+  - [ ] Given Klipin dijalankan dari terminal, when Pengguna menekan tombol di terminal itu saat render, then render tetap berjalan sampai selesai (K-110).
 
 ### FR-024 Manajemen penyimpanan
 - **Fitur/Story:** F-14
@@ -479,6 +481,7 @@ Keputusan yang diambil saat implementasi karena spesifikasi belum merinci; nomor
 - **K-105** (disetujui pemilik 2026-12-22) Penilaian ulang ("Hitung ulang skor", coba ulang, dan blok analisis live) tidak menghapus Kandidat `auto` yang sudah diedit. Tandanya `clips.updated_at` berbeda dari `created_at`, karena semua jalur edit memperbaruinya; Region Cam otomatis (K-102) tidak. Kandidat yang pernah disetujui atau ditolak lalu dikembalikan ikut terlindungi. Rentangnya dihindari Kandidat baru (BR-005) dan, sama seperti Klip yang sudah direview, tidak dihitung dalam batas BR-006. `apply_to_stream_clips` untuk Region Cam tidak menandai Klip lain yang belum diedit. _(kode: `worker/handlers/score_highlights.py` (`REPLACEABLE`), `layouts.set_clip_regions`)_
 - **K-107** (disetujui pemilik 2026-12-22) Penilaian LLM yang gagal tampil di "Pilih klip". Job `score_highlights` tetap `succeeded` dan skor memakai Sinyal yang ada (BR-002), tetapi sebab yang paling sering disimpan di `checkpoint.llm_error` dalam Bahasa Indonesia; isi balasan penyedia hanya masuk log. `GET /streams/{id}` menghitung `llm_failures` dari jendela terpilih yang belum berhasil dinilai, hanya saat stream `ready`, dengan sebab dari Job skor penuh terakhir yang `succeeded` (blok analisis live tidak dihitung). "Nilai ulang dengan AI" memakai penilaian ulang yang sama dengan "Hitung ulang skor", jadi K-105 berlaku. Menggantikan pesan yang menebak dari Klip tanpa kategori. _(kode: `score_highlights._judge`, `streams._llm_failures`, `providers/llm/base.py` (`failure_message`), `PilihKlipView.tsx`)_
 - **K-108** (disetujui pemilik 2026-12-23) Panel "Cek salah dengar" di tab Subtitle. LLM membaca teks yang tampil (setelah diedit, tanpa kata yang disembunyikan) dan menandai kata yang mungkin salah dengar; Pengguna mendengar bagian itu lalu menerima atau menolak satu per satu. Saran tidak pernah diterapkan otomatis, karena model hanya membaca teks dan hasilnya bisa berbeda tiap kali. Endpoint sinkron `POST /clips/{id}/check-subtitles` tidak menyimpan apa pun; menerima saran memakai `subtitle_overrides` (BR-011). Saran memuat paling banyak 5 kata. Bila jumlah kata berubah, kelebihannya digabung ke kata terakhir dan kata sisa disembunyikan. Saran gugur bila katanya sudah diedit atau keluar dari rentang Klip. Tugas LLM `check_subtitles` memakai model `translate_lines` (07-integrasi.md INT-05). _(kode: `subtitles/check.py`, `providers/llm/subtitle_check.py`, `components/SubtitleCheckPanel.tsx`)_
+- **K-110** (disetujui pemilik 2026-12-23) (1) Job `failed`/`cancelled` disebut sudah digantikan (`superseded`) bila ada Job lebih baru yang tidak `cancelled` dengan jenis, `purpose`, stream, Klip, Naskah, dan rentang yang sama; untuk Job `upload`, bila ada Unggahan lebih baru dari Klip atau Naskah itu ke platform yang sama. Job seperti itu tidak dihitung sebagai Job gagal dan tidak bisa diulang, karena mengulang unduhan lama memproses ulang stream yang sudah siap. (2) Baris Job menampilkan sebab kegagalan dan judul Klip; Job `upload` yang gagal mengarah ke Klipnya, karena pengulangannya lewat dialog Unggah (K-91). (3) Kalender publish menampilkan Unggahan `uploaded` di hari terbitnya dan bisa pindah minggu. (4) Petunjuk Akun Unggah memuat isian `.env`, alamat callback, dan jalankan ulang Klipin. (5) Semua perintah `klipin` melepas input terminal saat mulai, karena FFmpeg ikut membacanya dan "q" menghentikan render di tengah jalan. (6) Pendeteksi MediaPipe ditutup bersama pembungkusnya. (7) CI: tes yang macet berhenti setelah 5 menit dengan jejaknya, langkah tes backend dibatasi 30 menit, Job 60 menit, run lama dibatalkan oleh push baru, dan tes yang gagal tampil di ringkasan. _(kode: `jobs.SUPERSEDED`, `JobList.tsx`, `CalendarPanel.tsx`, `publishing/registry.py` (`setup_hint`), `__main__.detach_stdin`, `layout/face_detect.py`, `.github/workflows/ci.yml`)_
 
 ## Asumsi & Pertanyaan Terbuka
 - [ASUMSI] Bobot skor default (30/20/50), ambang skor 40, dan rumus jumlah kandidat (BR-006) adalah titik awal; dikalibrasi setelah uji dengan 3–5 stream nyata.
@@ -493,6 +496,7 @@ Keputusan yang diambil saat implementasi karena spesifikasi belum merinci; nomor
 ## Riwayat Perubahan
 | Versi | Tanggal | Perubahan |
 |---|---|---|
+| 1.28 | 2026-12-23 | FR-019 petunjuk akun, FR-023 Job yang sudah digantikan dan input terminal (keputusan #110, K-110) |
 | 1.27 | 2026-12-23 | FR-016: cek kata salah dengar dengan AI (keputusan #108, K-108) |
 | 1.26 | 2026-12-22 | FR-012: penilaian LLM yang gagal tampil di "Pilih klip" (keputusan #107, K-107) |
 | 1.25 | 2026-12-22 | FR-012: "Hitung ulang skor" mempertahankan Kandidat yang sudah diedit (keputusan #105, K-105) |
