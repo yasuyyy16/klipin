@@ -1,5 +1,5 @@
 # Spesifikasi Kebutuhan: Klipin
-> Versi 1.29 · 2026-12-23 · Status: Draf · Dokumen terkait: 01-prd.md, 07-integrasi.md
+> Versi 1.30 · 2026-12-23 · Status: Draf · Dokumen terkait: 01-prd.md, 07-integrasi.md
 
 ## 1. Kebutuhan Fungsional
 Semua FR dijalankan oleh peran **Pengguna** (satu-satunya peran). Istilah mengikuti Kamus Istilah di 01-prd.md.
@@ -71,13 +71,15 @@ Semua FR dijalankan oleh peran **Pengguna** (satu-satunya peran). Istilah mengik
 - **Deskripsi:** Sistem menyusun frame 1080×1920 sesuai preset:
   - `gaming`: Region Cam `cam` di atas (tinggi default 35%), area `content` di bawah (65%), keduanya di-scale dan di-crop agar penuh.
   - `irl`: crop 9:16 yang mengikuti pusat wajah; posisi crop dihaluskan (perpindahan maks. 5% lebar frame per detik) agar tidak goyang.
-  - `podcast`: crop 9:16 ke wajah pembicara aktif. Pembicara ditentukan dari diarization yang dipetakan ke wajah; perpindahan crop minimal tertahan 1,5 detik.
+  - `podcast`: crop 9:16 ke wajah pembicara aktif. Pembicara ditentukan dari gerak mulut; bila tidak ada gerak mulut, dari diarization yang dipetakan ke wajah. Perpindahan ke orang lain minimal tertahan 1,5 detik. Bila kamera di video sumber berganti, crop langsung pas di sudut baru (K-113).
   - `split_two`: dua wajah utama ditumpuk atas–bawah (50/50).
   - `center_crop`: crop tengah 9:16.
   - `custom`: Pengguna menggambar 1–2 Region Cam beserta urutan tumpukannya.
 - **Kriteria penerimaan:**
   - [ ] Given preset `gaming` dan Region Cam valid, when pratinjau dibuat, then frame output 1080×1920 menampilkan facecam di 35% atas dan konten di 65% bawah tanpa bar hitam.
   - [ ] Given preset `podcast` dan dua pembicara bergantian setiap 0,5 detik, when dirender, then crop tidak berpindah lebih cepat dari sekali per 1,5 detik.
+  - [ ] Given video podcast yang kameranya sudah berganti-ganti, when dirender dengan preset `podcast`, then crop sudah di posisi baru sejak frame pertama sudut baru, tanpa lompatan susulan (K-113).
+  - [ ] Given orang yang diikuti bergeser di sudut kamera yang sama, when dirender, then crop bergeser halus dan tidak melompat (K-113).
   - [ ] Given Pengguna mengganti preset di P-05, when pratinjau diperbarui, then pratinjau frame tampil dalam ≤ 3 detik.
 
 ### FR-008 Simpan koreksi layout per Kanal
@@ -485,6 +487,7 @@ Keputusan yang diambil saat implementasi karena spesifikasi belum merinci; nomor
 - **K-108** (disetujui pemilik 2026-12-23) Panel "Cek salah dengar" di tab Subtitle. LLM membaca teks yang tampil (setelah diedit, tanpa kata yang disembunyikan) dan menandai kata yang mungkin salah dengar; Pengguna mendengar bagian itu lalu menerima atau menolak satu per satu. Saran tidak pernah diterapkan otomatis, karena model hanya membaca teks dan hasilnya bisa berbeda tiap kali. Endpoint sinkron `POST /clips/{id}/check-subtitles` tidak menyimpan apa pun; menerima saran memakai `subtitle_overrides` (BR-011). Saran memuat paling banyak 5 kata. Bila jumlah kata berubah, kelebihannya digabung ke kata terakhir dan kata sisa disembunyikan. Saran gugur bila katanya sudah diedit atau keluar dari rentang Klip. Tugas LLM `check_subtitles` memakai model `translate_lines` (07-integrasi.md INT-05). _(kode: `subtitles/check.py`, `providers/llm/subtitle_check.py`, `components/SubtitleCheckPanel.tsx`)_
 - **K-110** (disetujui pemilik 2026-12-23) (1) Job `failed`/`cancelled` disebut sudah digantikan (`superseded`) bila ada Job lebih baru yang tidak `cancelled` dengan jenis, `purpose`, stream, Klip, Naskah, dan rentang yang sama; untuk Job `upload`, bila ada Unggahan lebih baru dari Klip atau Naskah itu ke platform yang sama. Job seperti itu tidak dihitung sebagai Job gagal dan tidak bisa diulang, karena mengulang unduhan lama memproses ulang stream yang sudah siap. (2) Baris Job menampilkan sebab kegagalan dan judul Klip; Job `upload` yang gagal mengarah ke Klipnya, karena pengulangannya lewat dialog Unggah (K-91). (3) Kalender publish menampilkan Unggahan `uploaded` di hari terbitnya dan bisa pindah minggu. (4) Petunjuk Akun Unggah memuat isian `.env`, alamat callback, dan jalankan ulang Klipin. (5) Semua perintah `klipin` melepas input terminal saat mulai, karena FFmpeg ikut membacanya dan "q" menghentikan render di tengah jalan. (6) Pendeteksi MediaPipe ditutup bersama pembungkusnya. (7) CI: tes yang macet berhenti setelah 5 menit dengan jejaknya, langkah tes backend dibatasi 30 menit, Job 60 menit, run lama dibatalkan oleh push baru, dan tes yang gagal tampil di ringkasan. _(kode: `jobs.SUPERSEDED`, `JobList.tsx`, `CalendarPanel.tsx`, `publishing/registry.py` (`setup_hint`), `__main__.detach_stdin`, `layout/face_detect.py`, `.github/workflows/ci.yml`)_
 - **K-112** (disetujui pemilik 2026-12-23) Client Google sendiri per akun YouTube, supaya login tidak habis tiap 7 hari. (1) Project OAuth Google berstatus Testing membuat refresh token habis dalam 7 hari, dan status Production mewajibkan halaman publik, yang ditolak pemilik karena Klipin project pribadi. Yang dipakai mode **Personal** Google: tanpa batas 7 hari, verifikasi, dan halaman publik, tetapi satu project hanya bisa dipakai akun Google yang membuatnya, jadi client disimpan per akun. (2) Client ID dan client secret diisi dengan mengunggah file "Download JSON" dari Google (dibaca di browser, hanya jenis Desktop app) atau diketik sendiri, lalu disimpan di entri keyring yang sama dengan token akunnya, tanpa kolom baru di database. Akun tanpa client sendiri memakai `.env`. (3) `GOOGLE_OAUTH_*` di `.env` tetap wajib supaya YouTube dianggap sudah dikonfigurasi, walau semua akun punya client sendiri. (4) "Putuskan" mencabut izin di Google bila tidak ada akun lain dari project yang sama (awalan client ID = nomor project), menggantikan aturan "masih ada kanal lain" di K-96. _(kode: `publishing/oauth.py`, `publishing/youtube.py`, `api/routes/oauth.py`, `lib/googleClient.ts`, `TabAkunUnggah.tsx`; tes: TC-112)_
+- **K-113** (disetujui pemilik 2026-12-23) Gerak kamera preset `podcast`, mengganti sebagian K-28 di 04-arsitektur.md. (1) Pergantian kamera di video sumber dideteksi, dan crop langsung pas di frame pertama sudut baru. Potongan ini tidak dihitung ke batas 1,5 detik, karena gambarnya memang sudah terpotong. (2) Dalam satu sudut kamera: diam selama orangnya bergeser ≤ 6% lebar frame, selebihnya geser halus. Pindah ke orang lain tetap potongan langsung, tidak dilakukan kurang dari 1,5 detik sebelum sudut kamera berganti, dan reaksi singkat orang lain diabaikan karena gerak mulut dilihat 1,5 detik ke depan. Orang yang benar-benar pergi langsung diganti. Sudut tanpa wajah: crop tengah. (3) "Lagi bicara" diukur dari perubahan bentuk mulut, bukan selisih piksel, supaya tawa dan kepala yang bergoyang tidak dikira bicara. (4) Pratinjau di editor dihitung sama persis dengan render, jadi pratinjau pertama lebih lama. (5) Batasan: mulut yang tertutup mik masih bisa salah tebak. Hasil ukur di `docs/CATATAN-SESI.md`. Rincian teknis di 04-arsitektur.md K-113.
 
 ## Asumsi & Pertanyaan Terbuka
 - [ASUMSI] Bobot skor default (30/20/50), ambang skor 40, dan rumus jumlah kandidat (BR-006) adalah titik awal; dikalibrasi setelah uji dengan 3–5 stream nyata.
@@ -499,6 +502,7 @@ Keputusan yang diambil saat implementasi karena spesifikasi belum merinci; nomor
 ## Riwayat Perubahan
 | Versi | Tanggal | Perubahan |
 |---|---|---|
+| 1.30 | 2026-12-23 | FR-007: gerak kamera preset `podcast` (keputusan #113, K-113) |
 | 1.29 | 2026-12-23 | FR-019: client Google sendiri per akun YouTube (keputusan #112, K-112) |
 | 1.28 | 2026-12-23 | FR-019 petunjuk akun, FR-023 Job yang sudah digantikan dan input terminal (keputusan #110, K-110) |
 | 1.27 | 2026-12-23 | FR-016: cek kata salah dengar dengan AI (keputusan #108, K-108) |

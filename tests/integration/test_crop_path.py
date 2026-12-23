@@ -5,6 +5,7 @@ import subprocess
 from pathlib import Path
 
 import cv2
+import numpy as np
 import pytest
 
 from klipin.layout import crop_path as cp
@@ -103,12 +104,15 @@ def test_sendcmd_render_matches_path(irl_samples, tmp_path):
     assert cv2.PSNR(small[0], cv2.resize(wrong, (270, 480), interpolation=cv2.INTER_AREA)) < 20
 
 
-def test_sendcmd_text_interpolates_or_cuts():
+def test_sendcmd_text_interpolates_and_cuts_between_frames():
     path = cp.CropPath(304, 540, [(0, 0), (1000, 100)])
     smooth = cp.sendcmd_text(path, 1000, fps=10).splitlines()
     assert smooth[0] == "0.0000 crop x 0;" and smooth[5] == "0.5000 crop x 50;"
-    hard = cp.sendcmd_text(path, 1000, fps=10, hard_cuts=True).splitlines()
-    assert hard[5] == "0.5000 crop x 0;"
+    # dua titik berjarak 1 ms = potongan; perintahnya tepat di waktu itu, bukan di frame berikutnya
+    cut = cp.CropPath(304, 540, [(0, 0), (449, 0), (450, 100), (1000, 100)])
+    lines = cp.sendcmd_text(cut, 1000, fps=10).splitlines()
+    assert "0.4000 crop x 0;" in lines and "0.4500 crop x 100;" in lines
+    assert not any(ln.endswith(" 50;") for ln in lines)
 
 
 def test_crop_size_and_no_faces():
@@ -137,8 +141,6 @@ def test_podcast_respects_swapped_anchors(podcast_samples):
 
 
 def test_face_detector_falls_back_when_primary_finds_fewer_than_two():
-    import numpy as np
-
     class Stub:
         def __init__(self, out):
             self.out = out
@@ -160,30 +162,26 @@ def test_face_detector_falls_back_when_primary_finds_fewer_than_two():
     assert det.detect(frame) == [f1]
 
 
-def test_podcast_visual_activity_overrides_single_speaker_transcript():
-    left, right = Face(0.2, 0.3, 0.1, 0.2, 0.9), Face(0.7, 0.3, 0.1, 0.2, 0.9)
-    times = list(range(0, 12_000, 200))
-    samples = [(t, [left, right]) for t in times]
-    # Transkrip gagal memisahkan pembicara (hanya S16), tetapi gerak mulut berpindah B -> A -> B
-    turns = [cp.Turn(0, 12_000, "S16")]
-    activity = [
-        (t, 2.0, 16.0) if t < 4000 else ((t, 16.0, 2.0) if t < 8000 else (t, 2.0, 16.0))
-        for t in times
-    ]
-    path, chosen, source = cp.podcast_path_with_tracks(
-        samples,
-        turns,
-        SRC_W,
-        SRC_H,
-        switch_hold_ms=1500,
-        visual_activity=activity,
-    )
-    assert source == "visual"
-    by_t = {t: tr for (t, _), tr in zip(path.points, chosen, strict=False)}
-    assert by_t[0] == 1
-    assert by_t[2000] == 1
-    assert by_t[5000] == 0
-    assert by_t[10_000] == 1
+def _drawn_face(dx: int, mouth_h: int, grin: bool = False):
+    """Wajah gambar: mata, hidung, dan mulut yang terbuka setinggi `mouth_h` piksel."""
+    rng = np.random.default_rng(1)
+    frame = rng.integers(60, 80, (540, 960), dtype=np.uint8)
+    x, y = 400 + dx, 200
+    cv2.ellipse(frame, (x + 60, y + 75), (60, 75), 0, 0, 360, 170, -1)
+    for eye in (35, 85):
+        cv2.circle(frame, (x + eye, y + 55), 9, 30, -1)
+    cv2.ellipse(frame, (x + 60, y + 115), (28, max(1, mouth_h)), 0, 0, 360, 250 if grin else 40, -1)
+    return frame, Face(x / 960, y / 540, 120 / 960, 150 / 540, 0.9)
+
+
+def test_tc113_talking_scores_higher_than_a_moving_grin():
+    def score(frames):
+        patches = [cp._talk_patches(*f) for f in frames]
+        return sum(cp._talk_score(a, b) for a, b in itertools.pairwise(patches)) / (len(frames) - 1)
+
+    talking = score([_drawn_face(0, h) for h in (2, 14, 4, 16, 3, 12)])
+    grin_and_nod = score([_drawn_face(dx, 14, grin=True) for dx in (0, 6, -4, 5, -6, 3)])
+    assert talking > cp.VISUAL_NOISE_FLOOR > grin_and_nod
 
 
 def test_auto_podcast_focuses_single_person_when_other_chair_empty():
@@ -247,3 +245,116 @@ def test_auto_podcast_locks_camera_steady_during_small_head_motion():
     assert source == "visual"
     assert chosen == [0] * len(times)
     assert len({x for _, x in path.points}) == 1
+
+
+def _auto(rows, **kw):
+    """`rows`: (t_ms, [(slot, cx, gerak mulut)])."""
+    samples = [(t, [Face(cx - 0.05, 0.2, 0.1, 0.2, 0.9) for _, cx, _ in entries]) for t, entries in rows]
+    path, _, _ = cp.auto_podcast_path(samples, rows, [], SRC_W, SRC_H, **kw)
+    return path, lambda t: (path.x_at(t) + path.crop_w / 2) / SRC_W
+
+
+def test_tc113_new_camera_angle_is_framed_from_its_first_frame():
+    # Kamera sumber berganti di 2050 ms; sampel wajah berikutnya baru di 2200 ms.
+    rows = [(t, [(0, 0.3, 9.0)] if t < 2050 else [(1, 0.6, 9.0)]) for t in range(0, 4000, 200)]
+    path, center = _auto(rows, shot_cuts=[2050])
+    assert center(2049) == pytest.approx(0.3, abs=0.01)
+    assert center(2050) == pytest.approx(0.6, abs=0.01)
+    assert cp.cuts(path, 20) == [2050]
+
+
+def test_same_slot_in_new_camera_angle_still_cuts():
+    rows = [(t, [(0, 0.40 if t < 2050 else 0.52, 9.0)]) for t in range(0, 4000, 200)]
+    _, center = _auto(rows, shot_cuts=[2050])
+    assert center(2049) == pytest.approx(0.40, abs=0.01)
+    assert center(2050) == pytest.approx(0.52, abs=0.01)
+
+
+def test_moving_person_is_panned_not_jumped():
+    # Bergeser 25% lebar frame dalam 2 detik.
+    rows = [(t, [(0, 0.3 + 0.25 * min(1, max(0, (t - 3000) / 2000)), 9.0)]) for t in range(0, 9000, 200)]
+    path, center = _auto(rows)
+    per_frame = [abs(center(t + 33) - center(t)) for t in range(0, 8800, 33)]
+    assert max(per_frame) < 0.01
+    assert cp.cuts(path, round(0.06 * SRC_W)) == []
+    assert center(1000) == pytest.approx(0.3, abs=0.02) and center(8000) == pytest.approx(0.55, abs=0.06)
+    assert all(abs(center(t) - e[0][1]) < 0.11 for t, e in rows)  # wajah tidak keluar dari crop
+
+
+def test_speaker_change_is_a_cut_at_most_once_per_hold():
+    rows = [(t, [(0, 0.25, 12.0 if t < 3000 else 1.0), (1, 0.75, 1.0 if t < 3000 else 12.0)])
+            for t in range(0, 7000, 200)]
+    path, center = _auto(rows)
+    [at] = cp.cuts(path, 20)
+    assert 2400 <= at <= 3200
+    assert center(at - 1) == pytest.approx(0.25, abs=0.01) and center(at) == pytest.approx(0.75, abs=0.01)
+
+
+def test_short_reaction_does_not_steal_the_camera():
+    rows = [(t, [(0, 0.25, 10.0), (1, 0.75, 14.0 if 3000 <= t < 3400 else 1.0)]) for t in range(0, 7000, 200)]
+    path, _ = _auto(rows)
+    assert cp.cuts(path, 20) == []
+
+
+def test_no_speaker_change_right_before_the_source_cuts():
+    # Pembicara berganti 600 ms sebelum kamera sumber berpindah: cukup satu potongan.
+    rows = [(t, [(0, 0.25, 10.0 if t < 3400 else 1.0), (1, 0.75, 1.0 if t < 3400 else 10.0)] if t < 4000
+             else [(2, 0.5, 10.0)]) for t in range(0, 7000, 200)]
+    path, _ = _auto(rows, shot_cuts=[3990])
+    assert cp.cuts(path, 20) == [3990]
+
+
+def test_person_who_leaves_is_replaced_at_once_but_a_missed_detection_is_not():
+    gone = [(t, [(0, 0.25, 9.0)] if t < 2000 else [(1, 0.75, 9.0)]) for t in range(0, 4000, 200)]
+    path, _ = _auto(gone)
+    assert cp.cuts(path, 20) == [2000]
+    blink = [(t, [(1, 0.75, 1.0)] + ([] if t in (2000, 2200) else [(0, 0.25, 9.0)])) for t in range(0, 4000, 200)]
+    path, _ = _auto(blink)
+    assert cp.cuts(path, 20) == []
+
+
+def test_angle_without_faces_is_centered():
+    rows = [(t, [(0, 0.2, 9.0)] if t < 2000 else []) for t in range(0, 4000, 200)]
+    _, center = _auto(rows, shot_cuts=[1995])
+    assert center(1994) == pytest.approx(0.2, abs=0.01) and center(3000) == pytest.approx(0.5, abs=0.01)
+
+
+@pytest.fixture(scope="module")
+def two_angles(tmp_path_factory):
+    """Dua sudut kamera, 1 detik per sudut: hijau hanya di kiri, lalu hanya di kanan."""
+    out = tmp_path_factory.mktemp("sudut") / "dua sudut.mp4"
+    box = "drawbox=x={x}:y=0:w=320:h=540:color=green:t=fill"
+    subprocess.run([probe.ffmpeg_bin(), "-loglevel", "error", "-y",
+                    "-f", "lavfi", "-i", f"color=black:s={SRC_W}x{SRC_H}:r=30:d=1,{box.format(x=0)}",
+                    "-f", "lavfi", "-i", f"color=white:s={SRC_W}x{SRC_H}:r=30:d=1,{box.format(x=640)}",
+                    "-filter_complex", "[0:v][1:v]concat=n=2:v=1[v]", "-map", "[v]", "-c:v", "libx264",
+                    "-pix_fmt", "yuv420p", str(out)], check=True)
+    return out
+
+
+def test_shot_cuts_are_relative_to_the_clip(two_angles):
+    [at] = cp.shot_cuts(two_angles, 0, 2000)
+    assert 967 < at <= 1000  # setelah frame terakhir sudut lama, sebelum frame pertama sudut baru
+    [at] = cp.shot_cuts(two_angles, 417, 2000)
+    assert 967 - 417 < at <= 1000 - 417
+    assert cp.shot_cuts(two_angles, 0, 900) == []
+
+
+@pytest.mark.parametrize("start_ms", [0, 417])
+def test_render_has_no_wrong_frame_around_the_cut(two_angles, tmp_path, start_ms):
+    duration = 2000 - start_ms
+    left, right = 160 / SRC_W, 800 / SRC_W
+    [at] = shots = cp.shot_cuts(two_angles, start_ms, 2000)
+    path, _ = _auto([(t, [(0, left if t < at else right, 9.0)]) for t in range(0, duration, 200)], shot_cuts=shots)
+    cmd = tmp_path / "cmd.txt"
+    cmd.write_text(cp.sendcmd_text(path, duration), encoding="utf-8")
+    out = tmp_path / "hasil.mp4"
+    subprocess.run([probe.ffmpeg_bin(), "-loglevel", "error", "-y", "-ss", f"{start_ms / 1000:.3f}",
+                    "-i", str(two_angles), "-filter_complex", cp.filter_for_path(path, cmd, 270, 480),
+                    "-map", "[vout]", "-c:v", "libx264", "-r", "30", "-pix_fmt", "yuv420p", str(out)], check=True)
+    cap, frames = cv2.VideoCapture(str(out)), 0
+    while (ok_frame := cap.read())[0]:
+        b, g, r = ok_frame[1][100:380, 20:250].reshape(-1, 3).mean(axis=0)
+        assert g > 100 and b < 40 and r < 40, f"frame {frames}: {b:.0f},{g:.0f},{r:.0f}"
+        frames += 1
+    assert frames >= duration * 30 // 1000 - 1

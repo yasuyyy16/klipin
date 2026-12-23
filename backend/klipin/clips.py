@@ -657,7 +657,6 @@ def crop_path_preview(session: Session, clip_id: int, preset_code: str | None = 
         "start_ms": clip.start_ms,
         "end_ms": clip.end_ms,
         "crop_w_pct": round(9 / 16 * 9 / 16, 6),
-        "hard_cuts": target_code == "podcast",
         "active_source": None,
         "faces_found": 0,
         "samples": 0,
@@ -708,7 +707,7 @@ def crop_path_preview(session: Session, clip_id: int, preset_code: str | None = 
     st = video.stat()
     sig_payload = json.dumps(
         {
-            "v": 4,
+            "v": 5,
             "mtime_ns": st.st_mtime_ns,
             "size": st.st_size,
             "preset": target_code,
@@ -747,22 +746,16 @@ def crop_path_preview(session: Session, clip_id: int, preset_code: str | None = 
     else:
         with _DETECTOR_LOCK:
             det = _preview_detector()
-            samples, multi_activity = crop_path.sample_faces_multi_activity(
+            samples, path, chosen_tracks, active_source = crop_path.analyze_podcast(
                 video,
                 start_off,
                 end_off,
                 det.detect,
-                fps=3,
-                frame_width=640,
+                turns,
+                src_w,
+                src_h,
+                switch_hold_ms=int(params.get("switch_hold_ms", 1500)),
             )
-        path, chosen_tracks, active_source = crop_path.auto_podcast_path(
-            samples,
-            multi_activity,
-            turns,
-            src_w,
-            src_h,
-            switch_hold_ms=int(params.get("switch_hold_ms", 1500)),
-        )
         points_out = [
             {"t_ms": int(t), "x_pct": round(x / src_w, 5), "track": int(tr)}
             for (t, x), tr in zip(path.points, chosen_tracks, strict=False)
@@ -774,7 +767,6 @@ def crop_path_preview(session: Session, clip_id: int, preset_code: str | None = 
         "start_ms": clip.start_ms,
         "end_ms": clip.end_ms,
         "crop_w_pct": crop_w_pct,
-        "hard_cuts": target_code == "podcast",
         "active_source": active_source,
         "faces_found": sum(1 for _, fs in samples if fs),
         "samples": len(samples),

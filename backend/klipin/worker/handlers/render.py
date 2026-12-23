@@ -143,23 +143,18 @@ def _build_layout_filter(
             src_h,
             max_pan_pct_per_s=float(params.get("max_pan_pct_per_s", 5.0)),
         )
-        hard_cuts = False
     else:
-        samples, multi_activity = crop_path.sample_faces_multi_activity(
+        turns = _podcast_turns(conn, stream["id"], clip["start_ms"], clip["end_ms"])
+        samples, path, _, active_source = crop_path.analyze_podcast(
             video,
             start_off,
             end_off,
             detector.detect,
-            should_cancel=ctx.cancel_event.is_set,
-        )
-        turns = _podcast_turns(conn, stream["id"], clip["start_ms"], clip["end_ms"])
-        path, _, active_source = crop_path.auto_podcast_path(
-            samples,
-            multi_activity,
             turns,
             src_w,
             src_h,
             switch_hold_ms=int(params.get("switch_hold_ms", 1500)),
+            should_cancel=ctx.cancel_event.is_set,
         )
         if active_source == "transcript" and full_clip_range is not None:
             full_turns = _podcast_turns(conn, stream["id"], full_clip_range[0], full_clip_range[1])
@@ -171,13 +166,9 @@ def _build_layout_filter(
                 switch_hold_ms=int(params.get("switch_hold_ms", 1500)),
                 speaker_faces=crop_path.speaker_faces_for_turns(full_turns),
             )
-        hard_cuts = True
 
     cmd_file = render_dir / f"clip_{clip['id']}_{ctx.purpose}_{ctx.id}_cmd.txt"
-    cmd_file.write_text(
-        crop_path.sendcmd_text(path, duration_ms, hard_cuts=hard_cuts),
-        encoding="utf-8",
-    )
+    cmd_file.write_text(crop_path.sendcmd_text(path, duration_ms), encoding="utf-8")
     return crop_path.filter_for_path(path, cmd_file)
 
 

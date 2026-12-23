@@ -1,5 +1,5 @@
 # Spesifikasi API: Klipin
-> Versi 1.29 · 2026-12-23 · Status: Draf · Dokumen terkait: 02-requirements.md, 03-user-flow.md, 04-arsitektur.md, 05-database.md, 07-integrasi.md
+> Versi 1.30 · 2026-12-23 · Status: Draf · Dokumen terkait: 02-requirements.md, 03-user-flow.md, 04-arsitektur.md, 05-database.md, 07-integrasi.md
 
 API ini hanya dipakai oleh Web UI Klipin sendiri (React SPA) di komputer yang sama. API tidak dirancang untuk publik.
 
@@ -571,7 +571,7 @@ Untuk `language = id` (`mode = sentence`), `words` kosong dan setiap baris punya
 - `GET /api/v1/media/assets/{id}/frame?t_ms=&w=&t=` → JPEG satu frame file video pustaka (`w` 16–640, default 160; waktu melewati ujung = frame terakhir; `Cache-Control: private, max-age=86400`); `400` untuk file bukan video (K-74).
 - `GET /api/v1/assets/{id}/waveform?from_ms=0&to_ms=&points=200` → `{ "from_ms", "to_ms", "peaks": [0–1] }` untuk file audio/video bersuara; `to_ms` dipangkas ke durasi file; `400` bila rentang > 10 menit atau di luar durasi, `409 INVALID_STATE` bila file tanpa suara (K-74).
 - `GET /api/v1/media/assets/{id}?t=` → isi file (Range, `nosniff`).
-- Rincian Klip memuat `untranscribed_ms`; `GET /clips/{id}/crop-path` memuat `too_long: true` (tanpa titik) bila rentang sumber > 3 menit; `POST /clips/{id}/transcribe` yang membuat Job mengembalikan Klip `rendered`/`render_failed` ke `approved` (K-71).
+- Rincian Klip memuat `untranscribed_ms`; `GET /clips/{id}/crop-path` memuat `too_long: true` (tanpa titik) bila rentang sumber > 3 menit, dan `points[]` yang diinterpolasi: dua titik berjarak 1 ms berarti potongan langsung (K-113); `POST /clips/{id}/transcribe` yang membuat Job mengembalikan Klip `rendered`/`render_failed` ke `approved` (K-71).
 
 ### Layout Tersimpan (FR-030, K-84)
 - `GET /api/v1/saved-layouts` → `{ "items": [{ "id", "name", "layout_preset": { "id", "code", "name" }, "subtitle_style_id", "region_count", "layer_count", "text_count", "aspect_ratio", "frame_crop", "created_at", "updated_at" }] }`, urut nama (tanpa beda huruf besar/kecil).
@@ -649,6 +649,7 @@ Keputusan yang diambil saat implementasi karena spesifikasi belum merinci; nomor
 - **K-96** (disetujui pemilik 2026-12-12) Beberapa Akun Unggah per platform: `accounts[]` menggantikan `account`/`limits` di `GET /upload-accounts`, endpoint `POST /upload-accounts/{id}/default`, pilihan `upload_account_id` saat mengunggah, dan `account_name` di Unggahan. Rincian di 02-requirements.md K-96 _(kode: `api/routes/oauth.py`, `publishing/manual.py`)_
 - **K-97** (disetujui pemilik 2026-12-13) `draft` (boolean) menggantikan `forced_private` dan `forced_private_reason` di `upload-dialog` serta `limits` di `GET /upload-accounts`: `true` berarti Klip dikirim sebagai draf dan visibilitas dipilih di aplikasi platform. Objek Unggahan menambah `draft_sent`. Unggahan `auto` yang drafnya terkirim menjadi `manual` `pending` dan memakai `mark-posted` yang sama. Rincian di 07-integrasi.md K-97 _(kode: `publishing/manual.py`, `worker/handlers/upload.py`)_
 - **K-112** (disetujui pemilik 2026-12-23) `POST /oauth/youtube/start` memakai body, bukan query, supaya client secret tidak masuk URL atau log akses. `account_id` di `GET /oauth/{platform}/start` membuat "Hubungkan ulang" tidak perlu mengisi client lagi. Rincian di 02-requirements.md K-112.
+- **K-113** (disetujui pemilik 2026-12-23) `hard_cuts` dihapus dari respons `GET /clips/{id}/crop-path`, karena jalur `podcast` sekarang bisa bergeser halus dan memotong dalam satu klip. Rincian di 04-arsitektur.md K-113.
 
 ## Asumsi & Pertanyaan Terbuka
 - [ASUMSI] Pemilihan file lokal memakai penjelajah folder bawaan Klipin (`/fs/list`) karena browser tidak memberi path asli dari `<input type=file>`, dan menyalin file berukuran GB lewat HTTP tidak efisien.
@@ -660,6 +661,7 @@ Keputusan yang diambil saat implementasi karena spesifikasi belum merinci; nomor
 ## Riwayat Perubahan
 | Versi | Tanggal | Perubahan |
 |---|---|---|
+| 1.30 | 2026-12-23 | Titik `GET /clips/{id}/crop-path` diinterpolasi, `hard_cuts` dihapus (keputusan #113, K-113) |
 | 1.29 | 2026-12-23 | `POST /oauth/youtube/start`, query `account_id` di `GET /oauth/{platform}/start`, kode `error` `invalid_client` (keputusan #112, K-112) |
 | 1.28 | 2026-12-23 | `superseded` dan `clip_title` di respons Job, query `superseded`, isi `setup_hint` (keputusan #110, K-110) |
 | 1.27 | 2026-12-23 | `GET /system/usage` (keputusan #109, K-109) |

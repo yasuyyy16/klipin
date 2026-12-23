@@ -146,7 +146,7 @@ export function LayoutEditorPanel({
     cropPath.preset === autoPresetCode &&
     !cropPath.pending_slice &&
     cropPath.points.length > 0
-      ? interpolateCropXPct(cropPath.points, relMs, autoPresetCode === "podcast")
+      ? interpolateCropXPct(cropPath.points, relMs)
       : null;
   const autoCropBox =
     autoCropX !== null && cropPath

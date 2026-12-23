@@ -412,13 +412,13 @@ export interface ClipCropPath {
   start_ms: number;
   end_ms: number;
   crop_w_pct: number;
-  hard_cuts: boolean;
   active_source?: "visual" | "transcript" | null;
   faces_found: number;
   samples: number;
   pending_slice: boolean;
   /** bahan > 3 menit: jalur wajah hanya dihitung saat render */
   too_long?: boolean;
+  /** diinterpolasi; dua titik berjarak 1 ms = potongan langsung */
   points: ClipCropPathPoint[];
 }
 

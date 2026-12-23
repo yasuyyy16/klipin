@@ -9,6 +9,8 @@ from pathlib import Path
 import pytest
 from sqlalchemy import text
 
+from klipin.layout import crop_path
+from klipin.layout.face_detect import FaceDetector
 from klipin.media import probe
 from klipin.worker.loop import claim, run_job
 from tests.conftest import TOKEN
@@ -527,6 +529,8 @@ def test_crop_path_preview_podcast_uses_visual_activity(api, setup_stream, home)
     assert body["faces_found"] > 0
     assert body["points"]
     assert body["points"][0]["x_pct"] <= 0.26
+    _, path, _, _ = crop_path.analyze_podcast(PODCAST, 0, 16_000, FaceDetector().detect, [], 960, 540)
+    assert [(p["t_ms"], p["x_pct"]) for p in body["points"]] == [(t, round(x / 960, 5)) for t, x in path.points]
     assert all(0.0 <= p["x_pct"] <= 1.0 for p in body["points"])
     cached = list((home / "streams" / "1" / "cache").glob("crop_path_3_podcast_*.json"))
     assert len(cached) == 1

@@ -1,5 +1,5 @@
 # Rencana Pengujian: Klipin
-> Versi 1.24 · 2026-12-23 · Status: Draf · Dokumen terkait: 02-requirements.md, 03-user-flow.md, 04-arsitektur.md, 05-database.md, 06-api.md, 07-integrasi.md, 08-ui-ux.md
+> Versi 1.25 · 2026-12-23 · Status: Draf · Dokumen terkait: 02-requirements.md, 03-user-flow.md, 04-arsitektur.md, 05-database.md, 06-api.md, 07-integrasi.md, 08-ui-ux.md
 
 ## 1. Strategi
 | Level | Yang diuji | Alat | Alasan |
@@ -124,6 +124,7 @@ Minimal satu kasus sukses + satu kasus gagal per FR prioritas Must; FR Should/Co
 | TC-110 | FR-019, FR-023 | Job yang sudah digantikan, kalender, dan input terminal | Dua unduhan gagal lalu satu sukses; transkripsi rentang Klip gagal dan transkripsi seluruh stream sukses; Unggahan gagal lalu diulang di platform yang sama; Unggahan terbit hari ini dan minggu lalu; "q" dikirim ke input proses Klipin | Hanya kegagalan yang belum digantikan yang dihitung; mengulang Job lama → 409 dan status stream tetap `ready`; video tampil di hari terbitnya; proses anak tidak menerima "q" (`tests/integration/test_api_jobs.py`, `tests/unit/test_main_stdin.py`, `frontend/e2e/p06_antrean_kalender.spec.ts`) |
 | TC-111 | NFR-009 | Tampilan yang sama di semua halaman | Semua file `frontend/src` dipindai: ikon emoji atau simbol, `<h1>`, `<dialog>`, garis input, ukuran teks, warna hex, bayangan, dan kata "ekspor"; dialog, konfirmasi, dan segmented dipakai lewat keyboard dan mouse; semua halaman di 390 px | Tidak ada yang memakai gaya sendiri di luar komponen bersama; konfirmasi berperan `alertdialog` dengan "Batal"; tidak ada halaman yang meluber ke samping (`frontend/tests/uiConsistency.test.mjs`, `frontend/e2e/`) |
 | TC-112 | FR-019 | Client Google sendiri per akun YouTube | Hubungkan dengan client sendiri, lalu hubungkan ulang; segarkan token; putuskan akun dari project yang sama dan berbeda; client ID atau secret salah format; file JSON client Desktop, jenis lain, dan bukan JSON | Login, penyegaran token, dan hubungkan ulang memakai client akun itu; akun tanpa client sendiri memakai `.env`; secret tidak ada di respons API; izin dicabut hanya bila tidak ada akun lain dari project yang sama; isian salah dijelaskan di kolomnya; hanya file client Desktop yang diterima (`tests/integration/test_api_oauth.py`, `tests/contract/test_youtube.py`, `frontend/tests/googleClient.test.mjs`, `frontend/e2e/uf04_uf05_auto.spec.ts`) |
+| TC-113 | FR-007 | Gerak kamera Podcast | Kamera sumber berganti di antara dua sampel wajah; orang bergeser 25% lebar frame; reaksi singkat orang lain; pembicara berganti sesaat sebelum kamera berganti; orang pergi; sudut tanpa wajah; tawa sambil mengangguk; video dua sudut dirender mulai 0 dan 417 ms | Crop pas sejak frame pertama sudut baru dan tidak ada satu frame pun yang salah di hasil render; orang yang sama digeser, bukan dilompati; paling sering satu perpindahan per 1,5 detik; tawa tidak dinilai bicara; pratinjau sama dengan render (`tests/integration/test_crop_path.py`, `tests/integration/test_render_handler.py`) |
 
 ## 3. Uji Hak Akses & Keamanan Lokal
 Klipin hanya punya satu peran (Pengguna), jadi uji antar-peran tidak berlaku. Pengujian difokuskan pada perlindungan API lokal (ADR-009) dan penanganan rahasia.
@@ -230,6 +231,7 @@ Keputusan yang diambil saat implementasi karena spesifikasi belum merinci; nomor
 ## Riwayat Perubahan
 | Versi | Tanggal | Perubahan |
 |---|---|---|
+| 1.25 | 2026-12-23 | TC-113 untuk gerak kamera Podcast (keputusan #113, K-113) |
 | 1.24 | 2026-12-23 | TC-112 untuk client Google per akun (keputusan #112, K-112) |
 | 1.23 | 2026-12-23 | TC-111 untuk tampilan yang sama (keputusan #111, K-111) |
 | 1.22 | 2026-12-23 | TC-110 dan pengaman CI (keputusan #110, K-110) |

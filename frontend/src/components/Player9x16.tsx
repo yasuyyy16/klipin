@@ -182,18 +182,14 @@ export function resolvePodcastSpeaker(
   };
 }
 
-export function interpolateCropXPct(
-  points: ClipCropPathPoint[],
-  tMs: number,
-  hardCuts = false,
-): number | null {
+export function interpolateCropXPct(points: ClipCropPathPoint[], tMs: number): number | null {
   if (points.length === 0) return null;
   if (tMs <= points[0].t_ms) return points[0].x_pct;
   for (let i = 0; i < points.length - 1; i++) {
     const p0 = points[i];
     const p1 = points[i + 1];
     if (tMs <= p1.t_ms) {
-      if (hardCuts || p1.t_ms === p0.t_ms) return p0.x_pct;
+      if (p1.t_ms === p0.t_ms) return p0.x_pct;
       return p0.x_pct + ((p1.x_pct - p0.x_pct) * (tMs - p0.t_ms)) / (p1.t_ms - p0.t_ms);
     }
   }
@@ -301,7 +297,7 @@ function computePanels(
   if (code === "podcast") {
     const portraitW = Math.min(1, (9 / 16) * (srcH / srcW));
     if (cropPath && cropPath.preset === "podcast" && !cropPath.pending_slice && cropPath.points.length > 0) {
-      const xPct = interpolateCropXPct(cropPath.points, relPlayheadMs, true);
+      const xPct = interpolateCropXPct(cropPath.points, relPlayheadMs);
       const region = {
         x: clamp(xPct ?? (1 - portraitW) / 2, 0, Math.max(0, 1 - portraitW)),
         y: 0,
@@ -336,7 +332,7 @@ function computePanels(
   if (code === "irl") {
     const portraitW = Math.min(1, (9 / 16) * (srcH / srcW));
     if (cropPath && cropPath.preset === "irl" && !cropPath.pending_slice && cropPath.points.length > 0) {
-      const xPct = interpolateCropXPct(cropPath.points, relPlayheadMs, false);
+      const xPct = interpolateCropXPct(cropPath.points, relPlayheadMs);
       const region = {
         x: clamp(xPct ?? (1 - portraitW) / 2, 0, Math.max(0, 1 - portraitW)),
         y: 0,
