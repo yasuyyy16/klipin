@@ -1,5 +1,5 @@
 # Arsitektur Sistem: Klipin
-> Versi 1.23 · 2026-12-13 · Status: Draf · Dokumen terkait: 01-prd.md, 02-requirements.md, 03-user-flow.md, 07-integrasi.md
+> Versi 1.24 · 2026-12-23 · Status: Draf · Dokumen terkait: 01-prd.md, 02-requirements.md, 03-user-flow.md, 07-integrasi.md
 
 ## 1. Gambaran Umum
 Klipin adalah **monolith lokal** dengan dua proses Python yang berbagi satu database SQLite dan satu folder kerja:
@@ -297,7 +297,7 @@ Paket ini tidak punya dokumen Deployment terpisah karena aplikasi hanya berjalan
 | `KLIPIN_LLM_BASE_URL` | `http://localhost:20128/v1` | Tidak | API, Worker | Cadangan saja: dipakai bila Pengaturan `llm_base_url` kosong untuk `openai_compat`. Pengaturan selalu menang |
 | `TRANSCRIBER_API_KEY` | `xxxx` | Ya* | Worker | *Hanya jika keyring tidak tersedia; normalnya diisi lewat Pengaturan |
 | `LLM_API_KEY` | `xxxx` | Ya* | Worker | *Sama seperti di atas |
-| `GOOGLE_OAUTH_CLIENT_ID` | `1234-abc.apps.googleusercontent.com` | Untuk YouTube `auto` (F-11) | API, Worker | OAuth client tipe Desktop dari Google Cloud Console |
+| `GOOGLE_OAUTH_CLIENT_ID` | `1234-abc.apps.googleusercontent.com` | Untuk YouTube `auto` (F-11) | API, Worker | OAuth client tipe Desktop dari Google Cloud Console. Bawaan untuk akun YouTube yang tidak punya client sendiri; tetap wajib diisi supaya YouTube aktif (K-112) |
 | `GOOGLE_OAUTH_CLIENT_SECRET` | `xxxx` | Untuk YouTube `auto` | API, Worker | Untuk client Desktop, secret ini tidak dianggap rahasia kuat; tetap jangan di-commit |
 | `TIKTOK_CLIENT_KEY` | `awxxxxxxxx` | Untuk TikTok `auto` (F-12) | API, Worker | Dari aplikasi di TikTok for Developers (Login Kit + Content Posting API, Direct Post aktif) |
 | `TIKTOK_CLIENT_SECRET` | `xxxx` | Untuk TikTok `auto` | API, Worker | Rahasia; simpan di keyring bila memungkinkan |
@@ -318,7 +318,7 @@ Paket ini tidak punya dokumen Deployment terpisah karena aplikasi hanya berjalan
 5. `uv run klipin start` → menjalankan API + Worker; buka `http://127.0.0.1:8765`.
 6. Isi API key di P-07 Pengaturan → "Tes koneksi".
 7. (Opsional, hanya untuk Mode Unggah `auto`) Per platform yang ingin diotomasi, buat aplikasi developer milik sendiri lalu daftarkan redirect URI `http://localhost:8765/oauth/callback/{platform}`:
-   - YouTube: OAuth client Desktop di Google Cloud Console + aktifkan YouTube Data API v3.
+   - YouTube: OAuth client Desktop di Google Cloud Console + aktifkan YouTube Data API v3. Supaya login tidak habis tiap 7 hari, buat project mode Personal untuk tiap akun Google dan unggah file JSON-nya di P-07 (07-integrasi.md K-112).
    - TikTok: aplikasi di TikTok for Developers dengan Login Kit + Content Posting API (Direct Post).
    - Instagram & Facebook: satu aplikasi Meta dengan Facebook Login, izin publikasi Instagram dan Halaman.
    Isi env terkait, restart Klipin, lalu "Hubungkan" di P-07. Panduan langkah per platform ada di 07-integrasi.md.
@@ -374,6 +374,7 @@ Keputusan yang diambil saat implementasi karena spesifikasi belum merinci; nomor
 ## Riwayat Perubahan
 | Versi | Tanggal | Perubahan |
 |---|---|---|
+| 1.24 | 2026-12-23 | Client Google per akun YouTube di env dan langkah instalasi (keputusan #112, K-112) |
 | 1.23 | 2026-12-13 | Komponen Pengatur alur otomatis (keputusan #101, K-101) |
 | 1.22 | 2026-12-13 | Komponen Animasi adegan dan Job `animate_script` (keputusan #100, K-100) |
 | 1.21 | 2026-12-13 | Adapter Suara, modul produksi video faceless, dan Job `voice_script`/`render_script` (keputusan #99, K-99) |

@@ -1,12 +1,14 @@
 """Akun Unggah & OAuth (FR-019). Callback di root: dilindungi `state` sekali pakai, bukan token sesi."""
 
+import re
 from typing import Literal
 
 from fastapi import APIRouter
 from fastapi.responses import HTMLResponse, RedirectResponse
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, field_validator
 
 from klipin.api.deps import DbSession
+from klipin.api.errors import user_error
 from klipin.config import get_config
 from klipin.publishing import oauth
 
@@ -26,6 +28,28 @@ class ChooseTargetRequest(BaseModel):
     target_id: str = Field(min_length=1, max_length=64)
 
 
+class GoogleClientRequest(BaseModel):
+    client_id: str
+    client_secret: str
+
+    # Panjang dibatasi karena disimpan bersama token dalam satu entri Credential Manager (2560 byte).
+    @field_validator("client_id")
+    @classmethod
+    def _client_id(cls, value: str) -> str:
+        value = value.strip()
+        if not re.fullmatch(r"[\w-]{1,120}\.apps\.googleusercontent\.com", value, re.ASCII):
+            raise user_error("Client ID Google berakhiran .apps.googleusercontent.com. Salin lengkap dari Google Cloud.")
+        return value
+
+    @field_validator("client_secret")
+    @classmethod
+    def _client_secret(cls, value: str) -> str:
+        value = value.strip()
+        if not re.fullmatch(r"[!-~]{1,128}", value):
+            raise user_error("Isi client secret tanpa spasi, maksimal 128 karakter.")
+        return value
+
+
 @router.get("/upload-accounts")
 def list_upload_accounts(db: DbSession) -> dict:
     return oauth.list_accounts(db, get_config())
@@ -42,8 +66,14 @@ def disconnect_upload_account(account_id: int, db: DbSession) -> dict:
 
 
 @router.get("/oauth/{platform}/start")
-def start_oauth(platform: Platform) -> dict:
-    return {"authorize_url": oauth.start(get_config(), platform)}
+def start_oauth(platform: Platform, db: DbSession, account_id: int | None = None) -> dict:
+    client = oauth.saved_client(db, platform, account_id) if account_id is not None else None
+    return {"authorize_url": oauth.start(get_config(), platform, client)}
+
+
+@router.post("/oauth/youtube/start")
+def start_youtube_with_client(body: GoogleClientRequest) -> dict:
+    return {"authorize_url": oauth.start(get_config(), "youtube", body.model_dump())}
 
 
 @router.get("/oauth/{platform}/targets")

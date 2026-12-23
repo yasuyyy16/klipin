@@ -34,6 +34,26 @@ test("UF-05 hubungkan akun, UF-04 unggah otomatis, gagal lalu manual, putuskan",
   const ytRow = accounts.getByRole("listitem").filter({ hasText: "YouTube" });
   await expect(ytRow.getByText("Belum terhubung")).toBeVisible();
   await ytRow.getByRole("button", { name: "Hubungkan YouTube" }).click();
+  // TC-112: client Google milik akun ini; isian yang salah dijelaskan di kolomnya.
+  const google = page.getByRole("dialog", { name: "Hubungkan YouTube" });
+  await google.getByLabel("Client ID").fill("klipin-517514");
+  await google.getByRole("button", { name: "Lanjut ke login Google" }).click();
+  await expect(google.getByText(/berakhiran \.apps\.googleusercontent\.com/)).toBeVisible();
+  await expect(google.getByText("Isi client secret tanpa spasi, maksimal 128 karakter.")).toBeVisible();
+  // File JSON dari Google mengisi kedua kolom; file lain ditolak dan mengosongkannya.
+  const jsonFile = google.getByLabel("Pilih file JSON dari Google");
+  const json = (name: string, body: unknown) =>
+    jsonFile.setInputFiles({ name, mimeType: "application/json", buffer: Buffer.from(JSON.stringify(body)) });
+  await json("lain.json", { web: {} });
+  await expect(google.getByRole("alert")).toContainText("Ini bukan file client Desktop dari Google.");
+  await expect(google.getByLabel("Client ID")).toHaveValue("");
+  await json("client_secret.json", {
+    installed: { client_id: "928-e2e.apps.googleusercontent.com", client_secret: "rahasia-e2e" },
+  });
+  await expect(google.getByText("Client ID dan client secret sudah terisi.")).toBeVisible();
+  await expect(google.getByLabel("Client ID")).toHaveValue("928-e2e.apps.googleusercontent.com");
+  await expect(google.getByLabel("Client secret")).toHaveValue("rahasia-e2e");
+  await google.getByRole("button", { name: "Lanjut ke login Google" }).click();
   await expect(page.getByText("Akun YouTube terhubung.")).toBeVisible();
   await expect(ytRow.getByText("Kanal Palsu", { exact: true })).toBeVisible();
 

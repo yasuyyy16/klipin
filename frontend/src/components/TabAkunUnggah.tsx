@@ -1,24 +1,31 @@
-import { useId, useState } from "react";
+import { useId, useRef, useState } from "react";
 import { useQueryClient } from "@tanstack/react-query";
 import { ApiError } from "../api/client";
 import {
-  chooseOAuthTarget, disconnectUploadAccount, setDefaultUploadAccount, startOAuth, uploadAccountsKey,
+  chooseOAuthTarget, disconnectUploadAccount, setDefaultUploadAccount, startOAuth, startYouTubeWithClient, uploadAccountsKey,
   useOAuthTargets, useUploadAccounts, type TargetPlatform, type UploadAccount, type UploadAccountPlatform,
 } from "../api/uploadAccounts";
 import type { UploadPlatform } from "../api/clips";
 import { PLATFORM_FULL_LABEL } from "../api/uploads";
+import { readGoogleClientFile } from "../lib/googleClient";
 import { navigate, useLocation } from "../router";
 import { Button } from "./Button";
 import { ConfirmDialog } from "./ConfirmDialog";
+import { Field, inputClass } from "./Field";
+import { Modal } from "./Modal";
 import { useToast } from "./Toast";
 import { Badge } from "@/components/ui/badge";
 import { Card } from "@/components/ui/card";
+
+const GOOGLE_PERSONAL_URL = "https://console.cloud.google.com/auth/overview/personal";
+const YOUTUBE_API_URL = "https://console.cloud.google.com/apis/library/youtube.googleapis.com";
 
 const RESULT_MESSAGES: Record<string, string> = {
   cancelled: "Koneksi dibatalkan.",
   failed: "Koneksi gagal. Coba Hubungkan lagi; detail ada di log.",
   no_permission: "Izin mengunggah tidak diberikan. Hubungkan lagi dan setujui semua izin yang diminta.",
   api_disabled: "YouTube Data API v3 belum aktif di project Google Cloud kamu. Aktifkan dulu, lalu Hubungkan lagi.",
+  invalid_client: "Client ID atau client secret ditolak Google. Salin ulang keduanya dari Google Cloud, lalu Hubungkan lagi.",
   no_ig_professional: "Tidak ada akun Instagram Professional yang terhubung ke akun ini.",
   no_yt_channel: "Akun Google ini belum punya kanal YouTube. Buat kanal dulu, lalu Hubungkan lagi.",
   no_fb_page: "Tidak ada Halaman Facebook yang bisa kamu kelola di akun ini.",
@@ -32,17 +39,107 @@ function errorText(err: unknown, fallback: string): string {
 function useConnect(platform: UploadPlatform) {
   const toast = useToast();
   const [connecting, setConnecting] = useState(false);
-  async function connect() {
+  const [fields, setFields] = useState<Record<string, string>>({});
+  async function connect(start = () => startOAuth(platform)) {
     setConnecting(true);
+    setFields({});
     try {
-      const { authorize_url } = await startOAuth(platform);
+      const { authorize_url } = await start();
       window.location.assign(authorize_url);
     } catch (err) {
+      if (err instanceof ApiError) setFields(err.fields);
       toast(errorText(err, `Gagal memulai koneksi ${PLATFORM_FULL_LABEL[platform]}.`), "error");
       setConnecting(false);
     }
   }
-  return { connect, connecting };
+  return { connect, connecting, fields };
+}
+
+function GoogleClientDialog({ account, onClose }: { account?: UploadAccount; onClose: () => void }) {
+  const { connect, connecting, fields } = useConnect("youtube");
+  const [clientId, setClientId] = useState("");
+  const [clientSecret, setClientSecret] = useState("");
+  const [fileValid, setFileValid] = useState<boolean | null>(null);
+  const fileRef = useRef<HTMLInputElement>(null);
+  const filled = clientId.trim() !== "" || clientSecret.trim() !== "";
+
+  async function loadFile(input: HTMLInputElement) {
+    const picked = input.files?.[0];
+    if (!picked) return;
+    const client = readGoogleClientFile(await picked.text().catch(() => ""));
+    input.value = ""; // supaya file yang sama bisa dipilih lagi
+    setFileValid(client !== null);
+    setClientId(client?.client_id ?? "");
+    setClientSecret(client?.client_secret ?? "");
+  }
+
+  return (
+    <Modal open onClose={onClose} title={account ? `Hubungkan ulang ${account.display_name}` : "Hubungkan YouTube"}>
+      <form
+        className="space-y-4 text-sm"
+        onSubmit={(e) => {
+          e.preventDefault();
+          void connect(() => filled
+            ? startYouTubeWithClient({ client_id: clientId, client_secret: clientSecret })
+            : startOAuth("youtube", account?.id));
+        }}
+      >
+        <p>
+          Login YouTube tidak habis tiap 7 hari kalau memakai project Google mode Personal. Satu project hanya bisa dipakai akun Google yang membuatnya, jadi tiap akun Google perlu project sendiri.
+        </p>
+        <ol className="list-decimal space-y-1 pl-5">
+          <li>
+            Login ke akun Google pemilik kanal, lalu buat project di <a href={GOOGLE_PERSONAL_URL} target="_blank" rel="noreferrer" className="underline">halaman mode Personal</a>. Pilih jenis aplikasi Desktop.
+          </li>
+          <li>
+            Aktifkan <a href={YOUTUBE_API_URL} target="_blank" rel="noreferrer" className="underline">YouTube Data API v3</a> di project itu.
+          </li>
+          <li>
+            Klik Download JSON begitu client-nya jadi, lalu unggah filenya di sini. Google hanya menyediakannya satu kali, jadi simpan kalau akun ini punya kanal lain.
+          </li>
+        </ol>
+        <div className="space-y-1">
+          <input
+            ref={fileRef}
+            type="file"
+            accept=".json,application/json"
+            aria-label="Pilih file JSON dari Google"
+            className="hidden"
+            onChange={(e) => void loadFile(e.target)}
+          />
+          <Button onClick={() => fileRef.current?.click()}>{fileValid ? "Ganti file JSON" : "Unggah file JSON"}</Button>
+          {fileValid && <p role="status" className="text-success">Client ID dan client secret sudah terisi.</p>}
+          {fileValid === false && (
+            <p role="alert" className="text-danger">
+              Ini bukan file client Desktop dari Google. Pilih file dari tombol Download JSON, dengan jenis aplikasi Desktop.
+            </p>
+          )}
+        </div>
+        <p>Tidak punya filenya? Isi sendiri di bawah ini.</p>
+        <Field label="Client ID" error={fields.client_id}>
+          {(p) => (
+            <input {...p} type="text" autoComplete="off" spellCheck={false} className={inputClass}
+              value={clientId} onChange={(e) => setClientId(e.target.value)} />
+          )}
+        </Field>
+        <Field label="Client secret" hint="Disimpan di keyring Windows bersama token akun ini." error={fields.client_secret}>
+          {(p) => (
+            <input {...p} type="password" autoComplete="off" spellCheck={false} className={inputClass}
+              value={clientSecret} onChange={(e) => setClientSecret(e.target.value)} />
+          )}
+        </Field>
+        <p className="text-muted-foreground">
+          Kosongkan keduanya untuk memakai client {account ? "yang terakhir dipakai akun ini" : "dari file .env"}.
+        </p>
+        <div className="flex flex-wrap justify-end gap-2">
+          <Button onClick={onClose}>Batal</Button>
+          <Button type="submit" variant="primary" disabled={connecting}>
+            {connecting ? "Membuka…" : "Lanjut ke login Google"}
+          </Button>
+        </div>
+      </form>
+    </Modal>
+  );
 }
 
 function AccountItem({ account, single }: { account: UploadAccount; single: boolean }) {
@@ -51,8 +148,12 @@ function AccountItem({ account, single }: { account: UploadAccount; single: bool
   const { connect, connecting } = useConnect(account.platform);
   const [saving, setSaving] = useState(false);
   const [confirm, setConfirm] = useState(false);
+  const [dialog, setDialog] = useState(false);
+  const [openedAt] = useState(() => Date.now());
   const name = account.display_name;
-  const expired = account.account_status === "needs_reauth";
+  // Google hanya memberi tanggal habis untuk project berstatus Testing; mode Personal tidak punya.
+  const loginEnds = account.platform === "youtube" && account.token_expires_at ? new Date(account.token_expires_at) : null;
+  const expired = account.account_status === "needs_reauth" || (loginEnds !== null && loginEnds.getTime() < openedAt);
   const busy = saving || connecting;
 
   async function act(fn: () => Promise<unknown>, success: string, fallback: string) {
@@ -82,6 +183,11 @@ function AccountItem({ account, single }: { account: UploadAccount; single: bool
             Koneksi kedaluwarsa atau dicabut. Hubungkan ulang dengan akun ini supaya unggah otomatis jalan lagi.
           </p>
         )}
+        {loginEnds && !expired && (
+          <p className="text-sm text-muted-foreground">
+            Login ini habis {loginEnds.toLocaleDateString("id-ID", { day: "numeric", month: "long", year: "numeric" })}. Hubungkan ulang dengan project Google mode Personal supaya tidak habis lagi.
+          </p>
+        )}
         {account.limits?.draft && (
           <p className="text-xs text-muted-foreground">
             Klip dikirim sebagai draf ke Kotak masuk {PLATFORM_FULL_LABEL[account.platform]}. Kamu yang memposting dari aplikasinya.
@@ -89,8 +195,13 @@ function AccountItem({ account, single }: { account: UploadAccount; single: bool
         )}
       </div>
       <div className="flex flex-wrap gap-2">
-        {expired && (
-          <Button variant="primary" aria-label={`Hubungkan ulang ${name}`} disabled={busy} onClick={() => void connect()}>
+        {(expired || loginEnds) && (
+          <Button
+            variant={expired ? "primary" : "secondary"}
+            aria-label={`Hubungkan ulang ${name}`}
+            disabled={busy}
+            onClick={() => (account.platform === "youtube" ? setDialog(true) : void connect())}
+          >
             {connecting ? "Membuka…" : "Hubungkan ulang"}
           </Button>
         )}
@@ -105,6 +216,7 @@ function AccountItem({ account, single }: { account: UploadAccount; single: bool
         )}
         <Button variant="danger-outline" aria-label={`Putuskan ${name}`} disabled={busy} onClick={() => setConfirm(true)}>Putuskan</Button>
       </div>
+      {dialog && <GoogleClientDialog account={account} onClose={() => setDialog(false)} />}
       <ConfirmDialog
         open={confirm}
         title={`Putuskan ${name}?`}
@@ -121,6 +233,7 @@ function AccountItem({ account, single }: { account: UploadAccount; single: bool
 
 function PlatformRow({ row }: { row: UploadAccountPlatform }) {
   const { connect, connecting } = useConnect(row.platform);
+  const [dialog, setDialog] = useState(false);
   const label = PLATFORM_FULL_LABEL[row.platform];
   const empty = row.accounts.length === 0;
 
@@ -138,10 +251,11 @@ function PlatformRow({ row }: { row: UploadAccountPlatform }) {
           variant={empty ? "primary" : "secondary"}
           aria-label={empty ? undefined : `Tambah akun ${label}`}
           disabled={connecting || !row.configured}
-          onClick={() => void connect()}
+          onClick={() => (row.platform === "youtube" ? setDialog(true) : void connect())}
         >
           {connecting ? "Membuka…" : empty ? `Hubungkan ${label}` : "Tambah akun"}
         </Button>
+        {dialog && <GoogleClientDialog onClose={() => setDialog(false)} />}
       </div>
       {!empty && (
         <ul aria-label={`Akun ${label}`} className="mt-3">

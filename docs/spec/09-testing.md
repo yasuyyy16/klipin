@@ -1,5 +1,5 @@
 # Rencana Pengujian: Klipin
-> Versi 1.23 · 2026-12-23 · Status: Draf · Dokumen terkait: 02-requirements.md, 03-user-flow.md, 04-arsitektur.md, 05-database.md, 06-api.md, 07-integrasi.md, 08-ui-ux.md
+> Versi 1.24 · 2026-12-23 · Status: Draf · Dokumen terkait: 02-requirements.md, 03-user-flow.md, 04-arsitektur.md, 05-database.md, 06-api.md, 07-integrasi.md, 08-ui-ux.md
 
 ## 1. Strategi
 | Level | Yang diuji | Alat | Alasan |
@@ -123,6 +123,7 @@ Minimal satu kasus sukses + satu kasus gagal per FR prioritas Must; FR Should/Co
 | TC-109 | FR-014, FR-015, FR-021 | Perapian web | Editor di 1400, 960, dan 390 px: tab Subtitle digulung sampai kata terakhir, kata itu diedit, video dikecilkan lalu halaman dimuat ulang; Klip teratas ditolak lalu Pilih klip dibuka lagi; stream masih `processing`; Naskah baru dibuka dari daftar lama; mode unggah default diganti | Pratinjau, timeline, tab, dan form edit tetap di layar; tidak ada yang meluber atau terpotong; ukuran video diingat; Kandidat yang belum diputuskan terbuka; ✓ belum tampil; Naskah yang diminta terbuka; pilihan mode tersimpan (`frontend/e2e/p04_perapian.spec.ts`, `frontend/e2e/faceless_video.spec.ts`, `tests/integration/test_api_system.py`) |
 | TC-110 | FR-019, FR-023 | Job yang sudah digantikan, kalender, dan input terminal | Dua unduhan gagal lalu satu sukses; transkripsi rentang Klip gagal dan transkripsi seluruh stream sukses; Unggahan gagal lalu diulang di platform yang sama; Unggahan terbit hari ini dan minggu lalu; "q" dikirim ke input proses Klipin | Hanya kegagalan yang belum digantikan yang dihitung; mengulang Job lama → 409 dan status stream tetap `ready`; video tampil di hari terbitnya; proses anak tidak menerima "q" (`tests/integration/test_api_jobs.py`, `tests/unit/test_main_stdin.py`, `frontend/e2e/p06_antrean_kalender.spec.ts`) |
 | TC-111 | NFR-009 | Tampilan yang sama di semua halaman | Semua file `frontend/src` dipindai: ikon emoji atau simbol, `<h1>`, `<dialog>`, garis input, ukuran teks, warna hex, bayangan, dan kata "ekspor"; dialog, konfirmasi, dan segmented dipakai lewat keyboard dan mouse; semua halaman di 390 px | Tidak ada yang memakai gaya sendiri di luar komponen bersama; konfirmasi berperan `alertdialog` dengan "Batal"; tidak ada halaman yang meluber ke samping (`frontend/tests/uiConsistency.test.mjs`, `frontend/e2e/`) |
+| TC-112 | FR-019 | Client Google sendiri per akun YouTube | Hubungkan dengan client sendiri, lalu hubungkan ulang; segarkan token; putuskan akun dari project yang sama dan berbeda; client ID atau secret salah format; file JSON client Desktop, jenis lain, dan bukan JSON | Login, penyegaran token, dan hubungkan ulang memakai client akun itu; akun tanpa client sendiri memakai `.env`; secret tidak ada di respons API; izin dicabut hanya bila tidak ada akun lain dari project yang sama; isian salah dijelaskan di kolomnya; hanya file client Desktop yang diterima (`tests/integration/test_api_oauth.py`, `tests/contract/test_youtube.py`, `frontend/tests/googleClient.test.mjs`, `frontend/e2e/uf04_uf05_auto.spec.ts`) |
 
 ## 3. Uji Hak Akses & Keamanan Lokal
 Klipin hanya punya satu peran (Pengguna), jadi uji antar-peran tidak berlaku. Pengujian difokuskan pada perlindungan API lokal (ADR-009) dan penanganan rahasia.
@@ -229,6 +230,7 @@ Keputusan yang diambil saat implementasi karena spesifikasi belum merinci; nomor
 ## Riwayat Perubahan
 | Versi | Tanggal | Perubahan |
 |---|---|---|
+| 1.24 | 2026-12-23 | TC-112 untuk client Google per akun (keputusan #112, K-112) |
 | 1.23 | 2026-12-23 | TC-111 untuk tampilan yang sama (keputusan #111, K-111) |
 | 1.22 | 2026-12-23 | TC-110 dan pengaman CI (keputusan #110, K-110) |
 | 1.21 | 2026-12-23 | TC-109 untuk perapian web (keputusan #109, K-109) |

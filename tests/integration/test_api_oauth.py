@@ -6,7 +6,7 @@ import pytest
 from sqlalchemy import text
 
 from klipin.config import get_config
-from klipin.publishing import oauth, tokens
+from klipin.publishing import oauth, registry, tokens
 from klipin.publishing.base import OAuthResult, PublisherError, PublisherSetupError
 from klipin.publishing.fake import FakePublisher
 
@@ -108,7 +108,8 @@ def test_account_without_anything_to_post_to_is_explained(api, engine, creds, mo
 
 @pytest.mark.parametrize(("exc", "code"), [
     (PublisherSetupError("x", "no_permission"), "no_permission"),
-    (PublisherSetupError("x", "api_disabled"), "api_disabled"), (PublisherError("x"), "failed")])
+    (PublisherSetupError("x", "api_disabled"), "api_disabled"),
+    (PublisherSetupError("x", "invalid_client"), "invalid_client"), (PublisherError("x"), "failed")])
 def test_setup_mistakes_have_their_own_message(api, engine, creds, monkeypatch, exc, code):
     def fail(self, *args):
         raise exc
@@ -225,6 +226,10 @@ def test_two_pages_of_one_login_live_side_by_side(api, engine, creds, memory_key
     ("facebook", [{"user_id": "u1"}, {"user_id": "u1"}], [2]),
     ("facebook", [{"user_id": "u1"}, {"user_id": "u2"}], [1, 2]),
     ("youtube", [{"refresh_token": "a"}, {"refresh_token": "b"}], [2]),
+    # Izin Google berlaku per project, dan awalan client ID adalah nomor project.
+    ("youtube", [{"client_id": "1-a"}, {"client_id": "2-b"}], [1, 2]),
+    ("youtube", [{"client_id": "1-a"}, {"client_id": "1-b"}], [2]),
+    ("youtube", [{}, {"client_id": "gid-b"}], [2]),
     ("tiktok", [{"open_id": "a"}, {"open_id": "b"}], [1, 2]),
 ])
 def test_platform_grant_kept_while_another_account_needs_it(
@@ -277,3 +282,83 @@ def test_disconnect_without_history_deletes_row(api, engine, creds, memory_keyri
     assert api.delete("/api/v1/upload-accounts/8").status_code == 200
     assert _rows(engine) == []
     assert api.delete("/api/v1/upload-accounts/8").status_code == 404
+
+
+CLIENT = {"client_id": "928-abc.apps.googleusercontent.com", "client_secret": "GOCSPX-rahasia"}
+
+
+def _spy_client(monkeypatch) -> list[tuple[str | None, str | None]]:
+    """Client Google yang dipakai tiap kali adapter YouTube dibuat."""
+    used, real = [], registry.get_publisher
+
+    def spy(platform, cfg=None):
+        secret = cfg.google_oauth_client_secret
+        used.append((cfg.google_oauth_client_id, secret.get_secret_value() if secret else None))
+        return real(platform, cfg)
+
+    monkeypatch.setattr(registry, "get_publisher", spy)
+    return used
+
+
+def _state(res) -> str:
+    assert res.status_code == 200, res.text
+    return parse_qs(urlparse(res.json()["authorize_url"]).query)["state"][0]
+
+
+def test_tc112_account_keeps_its_own_google_client(api, engine, creds, monkeypatch, memory_keyring):
+    own = (CLIENT["client_id"], CLIENT["client_secret"])
+    used = _spy_client(monkeypatch)
+    state = _state(api.post("/api/v1/oauth/youtube/start", json=CLIENT))
+    res = _callback(api, "youtube", code="fake-code", state=state)
+    assert res.headers["location"] == "/#/settings?tab=accounts&connected=youtube"
+    assert set(used) == {own}
+    assert tokens.load_tokens("klipin/youtube/fake-yt-channel") == {"access_token": "tok-youtube", **CLIENT}
+
+    listing = api.get("/api/v1/upload-accounts")
+    assert CLIENT["client_secret"] not in listing.text
+    account_id = listing.json()["platforms"][0]["accounts"][0]["id"]
+
+    # hubungkan ulang memakai client yang sama dan tidak menghilangkannya
+    used.clear()
+    state = _state(api.get("/api/v1/oauth/youtube/start", params={"account_id": account_id}))
+    _callback(api, "youtube", code="fake-code", state=state)
+    assert set(used) == {own}
+    assert tokens.load_tokens("klipin/youtube/fake-yt-channel") == {"access_token": "tok-youtube", **CLIENT}
+
+
+def test_reconnecting_account_without_own_client_uses_env(api, engine, creds, monkeypatch, memory_keyring):
+    _insert_account(engine, 6, "fake-yt-channel", status="needs_reauth")
+    used = _spy_client(monkeypatch)
+    _state(api.get("/api/v1/oauth/youtube/start", params={"account_id": 6}))
+    assert set(used) == {("gid", "gsec")}
+
+
+def test_reconnect_needs_an_account_of_that_platform(api, engine, creds, memory_keyring):
+    _insert_account(engine, 6, "UC-a")
+    assert api.get("/api/v1/oauth/youtube/start", params={"account_id": 99}).status_code == 404
+    assert api.get("/api/v1/oauth/facebook/start", params={"account_id": 6}).status_code == 404
+
+
+@pytest.mark.parametrize(("body", "field"), [
+    ({**CLIENT, "client_id": "klipin-517514"}, "client_id"),
+    ({**CLIENT, "client_id": ""}, "client_id"),
+    ({**CLIENT, "client_secret": "  "}, "client_secret"),
+    ({**CLIENT, "client_secret": "x" * 200}, "client_secret"),
+    ({"client_id": CLIENT["client_id"]}, "client_secret"),
+])
+def test_google_client_is_validated(api, creds, body, field):
+    res = api.post("/api/v1/oauth/youtube/start", json=body)
+    assert res.status_code == 400
+    assert list(res.json()["error"]["fields"]) == [field]
+
+
+def test_google_client_is_trimmed(api, creds, memory_keyring):
+    padded = {k: f" {v}\n" for k, v in CLIENT.items()}
+    state = _state(api.post("/api/v1/oauth/youtube/start", json=padded))
+    _callback(api, "youtube", code="fake-code", state=state)
+    saved = tokens.load_tokens("klipin/youtube/fake-yt-channel")
+    assert {k: saved[k] for k in CLIENT} == CLIENT
+
+
+def test_own_google_client_is_only_for_youtube(api, creds):
+    assert api.post("/api/v1/oauth/tiktok/start", json=CLIENT).status_code in (404, 405)

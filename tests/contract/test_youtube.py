@@ -217,6 +217,29 @@ def test_rotated_refresh_token_is_saved(video):
 
 
 @respx.mock
+def test_tc112_refresh_uses_the_client_saved_with_the_account(video):
+    routes = mock_api(ok("video"))
+    routes["token"].mock(return_value=httpx.Response(200, json={**fixture("refresh"),
+                                                                "refresh_token": "1//baru"}))
+    store = Store()
+    own = {"client_id": "928-abc.apps.googleusercontent.com", "client_secret": "GOCSPX-x"}
+    store.data.update(own)
+    publisher().publish(request(video()), store.as_store(), Hooks().as_hooks())
+    sent = form(routes["token"])
+    assert {k: sent[k] for k in own} == own
+    assert store.data == {"refresh_token": "1//baru", **own}
+
+
+@respx.mock
+def test_wrong_client_secret_is_explained():
+    respx.post(TOKEN).mock(return_value=httpx.Response(401, json={
+        "error": "invalid_client", "error_description": "The provided client secret is invalid."}))
+    with pytest.raises(PublisherSetupError, match="Client ID atau client secret") as exc:
+        publisher().finish_oauth("kode", "verifier", REDIRECT)
+    assert exc.value.code == "invalid_client"
+
+
+@respx.mock
 def test_tc061_revoked_refresh_token_is_auth_error(video):
     routes = mock_api()
     routes["token"].mock(return_value=httpx.Response(400, json=fixture("token_error")))

@@ -86,9 +86,12 @@ def _error(resp: httpx.Response) -> PublisherError:
     if reason == "accessNotConfigured":
         return PublisherSetupError("YouTube Data API v3 belum diaktifkan di project Google Cloud kamu.",
                                    "api_disabled")
+    if reason == "invalid_client":
+        return PublisherSetupError("Client ID atau client secret ditolak Google. Hubungkan ulang akun ini di "
+                                   "Pengaturan.", "invalid_client")
     if reason in MESSAGES:
         return PublisherError(MESSAGES[reason])
-    if reason in AUTH_REASONS or resp.status_code == 401 and reason != "invalid_client":
+    if reason in AUTH_REASONS or resp.status_code == 401:
         return PublisherAuthError(f"YouTube: {reason or 'HTTP 401'}")
     if reason in TRANSIENT_REASONS or resp.status_code == 429 or resp.status_code >= 500:
         return PublisherTransientError(f"YouTube HTTP {resp.status_code} {reason}".rstrip())
@@ -160,7 +163,9 @@ class YouTubePublisher:
             expires, access = _access_cache.get(refresh, (0.0, ""))
             if access and access != rejected and expires > monotonic():
                 return access
-            body = self._token(grant_type="refresh_token", refresh_token=refresh)
+            # Refresh token hanya berlaku untuk client yang menerbitkannya (K-112).
+            own = {k: saved[k] for k in self._client if k in saved}
+            body = self._token(**own, grant_type="refresh_token", refresh_token=refresh)
             if body.get("refresh_token") and body["refresh_token"] != refresh:
                 refresh = body["refresh_token"]
                 store.save({**saved, "refresh_token": refresh})

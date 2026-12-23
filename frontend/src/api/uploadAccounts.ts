@@ -2,6 +2,7 @@ import { useQuery } from "@tanstack/react-query";
 import { api, del, post } from "./client";
 import type { UploadPlatform } from "./clips";
 import type { UploadVisibility } from "./uploads";
+import type { GoogleClient } from "../lib/googleClient";
 
 export interface UploadAccount {
   id: number;
@@ -52,8 +53,12 @@ export function useOAuthTargets(platform: TargetPlatform | null) {
 }
 
 /** URL persetujuan penyedia; dibuka dengan navigasi biasa karena callback kembali ke Klipin. */
-export const startOAuth = (platform: UploadPlatform) =>
-  api<{ authorize_url: string }>(`/oauth/${platform}/start`);
+export const startOAuth = (platform: UploadPlatform, accountId?: number) =>
+  api<{ authorize_url: string }>(`/oauth/${platform}/start${accountId === undefined ? "" : `?account_id=${accountId}`}`);
+
+/** YouTube dengan client Google milik akun itu sendiri, bukan yang di `.env` (K-112). */
+export const startYouTubeWithClient = (client: GoogleClient) =>
+  post<{ authorize_url: string }>("/oauth/youtube/start", client);
 
 export const chooseOAuthTarget = (platform: TargetPlatform, targetId: string) =>
   post<UploadAccount>(`/oauth/${platform}/targets`, { target_id: targetId });

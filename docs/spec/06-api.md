@@ -1,5 +1,5 @@
 # Spesifikasi API: Klipin
-> Versi 1.28 · 2026-12-23 · Status: Draf · Dokumen terkait: 02-requirements.md, 03-user-flow.md, 04-arsitektur.md, 05-database.md, 07-integrasi.md
+> Versi 1.29 · 2026-12-23 · Status: Draf · Dokumen terkait: 02-requirements.md, 03-user-flow.md, 04-arsitektur.md, 05-database.md, 07-integrasi.md
 
 API ini hanya dipakai oleh Web UI Klipin sendiri (React SPA) di komputer yang sama. API tidak dirancang untuk publik.
 
@@ -115,6 +115,7 @@ Semua dipakai peran **Pengguna**.
 | POST | `/system/update-ytdlp` | Perbarui yt-dlp | FR-021 |
 | GET | `/upload-accounts` | Status & batas keempat Platform Tujuan | FR-019 |
 | GET | `/oauth/{platform}/start` | Mulai OAuth platform (mengembalikan `authorize_url`) | FR-019 |
+| POST | `/oauth/youtube/start` | Mulai OAuth YouTube dengan client Google milik akun itu | FR-019 |
 | GET | `/oauth/callback/{platform}` (root, di luar `/api/v1`) | Callback OAuth platform | FR-019 |
 | GET/POST | `/oauth/{platform}/targets` | Pilih Halaman Facebook / akun Instagram Professional | FR-019 |
 | POST | `/upload-accounts/{id}/default` | Jadikan akun bawaan platform | FR-019 |
@@ -450,7 +451,13 @@ Untuk `language = id` (`mode = sentence`), `words` kosong dan setiap baris punya
 
 ### `GET /api/v1/oauth/{platform}/start`
 - **FR:** FR-019 · `platform` ∈ `youtube`, `tiktok`, `instagram`, `facebook`. Membuat `state` acak (+ PKCE `code_verifier` bila platform mendukung), disimpan di memori server 10 menit bersama `platform`, lalu **Response 200** `{ "authorize_url": "https://…" }` (URL layar persetujuan penyedia, dibuka UI; K-91) dengan redirect URI `{KLIPIN_OAUTH_REDIRECT_BASE}/oauth/callback/{platform}` (default `http://localhost:8765/oauth/callback/{platform}`). Scope sesuai 07-integrasi.md.
-- **Error:** 409 `PLATFORM_NOT_CONFIGURED` (kredensial aplikasi developer platform kosong).
+- Query `account_id` (opsional): hubungkan ulang dengan client Google yang tersimpan di akun itu; akun tanpa client sendiri memakai `.env` (K-112).
+- **Error:** 409 `PLATFORM_NOT_CONFIGURED` (kredensial aplikasi developer platform kosong); 404 (`account_id` tidak ada atau milik platform lain).
+
+### `POST /api/v1/oauth/youtube/start`
+- **FR:** FR-019 · Sama dengan `GET`, dengan client Google milik akun yang akan dihubungkan. Client disimpan di memori bersama `state`, lalu di keyring bersama token setelah callback. Tidak pernah dikembalikan API (K-112).
+- **Request:** `{ "client_id": "1234-abc.apps.googleusercontent.com", "client_secret": "…" }` · **Response 200:** `{ "authorize_url": "https://…" }`
+- **Error:** 400 dengan `fields.client_id` / `fields.client_secret` (akhiran client ID salah, kosong, memuat spasi, atau secret lebih dari 128 karakter).
 
 ### `GET /oauth/callback/{platform}?code=…&state=…`
 - Berada di root, bukan di `/api/v1` (redirect URI didaftarkan apa adanya di konsol developer). Tidak memakai `X-Klipin-Token`, tetapi `state` wajib cocok, sekali pakai, dan `platform` sama dengan saat start.
@@ -458,7 +465,7 @@ Untuk `language = id` (`mode = sentence`), `words` kosong dan setiap baris punya
   - `youtube`/`tiktok`: upsert `upload_accounts` (`connected`) → `302` ke `/#/settings?tab=accounts&connected={platform}`.
   - `facebook`: simpan token sementara di memori (10 menit), `302` ke `/#/settings?tab=accounts&select_page=1` untuk memilih Halaman.
   - `instagram`: cari akun Instagram Professional yang terhubung; satu → langsung disimpan (`target_id` = IG user ID); lebih dari satu → `302` ke `...&select_ig=1`; tidak ada → `302` ke `...&error=no_ig_professional`.
-- `error=access_denied` → `302` ke `/#/settings?tab=accounts&error=cancelled`. Kode `error` lain: `no_permission` (izin mengunggah tidak diberikan), `api_disabled` (YouTube Data API belum aktif), `no_yt_channel`, `no_ig_professional`, `no_fb_page`, `keyring`, `failed`. `state` tidak valid → halaman error sederhana 400.
+- `error=access_denied` → `302` ke `/#/settings?tab=accounts&error=cancelled`. Kode `error` lain: `no_permission` (izin mengunggah tidak diberikan), `api_disabled` (YouTube Data API belum aktif), `invalid_client` (client ID atau secret ditolak Google), `no_yt_channel`, `no_ig_professional`, `no_fb_page`, `keyring`, `failed`. `state` tidak valid → halaman error sederhana 400.
 
 ### `GET /api/v1/oauth/{platform}/targets` · `POST /api/v1/oauth/{platform}/targets`
 - **FR:** FR-019 · Hanya `facebook` (Halaman) dan `instagram` (akun Professional) setelah callback, selama token sementara masih ada.
@@ -641,6 +648,7 @@ Keputusan yang diambil saat implementasi karena spesifikasi belum merinci; nomor
 - **K-95** (disetujui pemilik 2026-12-12) `POST /uploads/{id}/retry` juga memindahkan `resumable_session_url` dan hanya membawa sesi serta `platform_publish_id` lama bila Klip belum dirender ulang dan akunnya sama. `POST /clips/{id}/render` → 409 `INVALID_STATE` selama ada Unggahan `auto` `pending`/`uploading`; `render-approved` melewatinya dengan `reason: UPLOADING`. Rincian di 07-integrasi.md K-95 _(kode: `publishing/manual.py`, `clips.py`)_
 - **K-96** (disetujui pemilik 2026-12-12) Beberapa Akun Unggah per platform: `accounts[]` menggantikan `account`/`limits` di `GET /upload-accounts`, endpoint `POST /upload-accounts/{id}/default`, pilihan `upload_account_id` saat mengunggah, dan `account_name` di Unggahan. Rincian di 02-requirements.md K-96 _(kode: `api/routes/oauth.py`, `publishing/manual.py`)_
 - **K-97** (disetujui pemilik 2026-12-13) `draft` (boolean) menggantikan `forced_private` dan `forced_private_reason` di `upload-dialog` serta `limits` di `GET /upload-accounts`: `true` berarti Klip dikirim sebagai draf dan visibilitas dipilih di aplikasi platform. Objek Unggahan menambah `draft_sent`. Unggahan `auto` yang drafnya terkirim menjadi `manual` `pending` dan memakai `mark-posted` yang sama. Rincian di 07-integrasi.md K-97 _(kode: `publishing/manual.py`, `worker/handlers/upload.py`)_
+- **K-112** (disetujui pemilik 2026-12-23) `POST /oauth/youtube/start` memakai body, bukan query, supaya client secret tidak masuk URL atau log akses. `account_id` di `GET /oauth/{platform}/start` membuat "Hubungkan ulang" tidak perlu mengisi client lagi. Rincian di 02-requirements.md K-112.
 
 ## Asumsi & Pertanyaan Terbuka
 - [ASUMSI] Pemilihan file lokal memakai penjelajah folder bawaan Klipin (`/fs/list`) karena browser tidak memberi path asli dari `<input type=file>`, dan menyalin file berukuran GB lewat HTTP tidak efisien.
@@ -652,6 +660,7 @@ Keputusan yang diambil saat implementasi karena spesifikasi belum merinci; nomor
 ## Riwayat Perubahan
 | Versi | Tanggal | Perubahan |
 |---|---|---|
+| 1.29 | 2026-12-23 | `POST /oauth/youtube/start`, query `account_id` di `GET /oauth/{platform}/start`, kode `error` `invalid_client` (keputusan #112, K-112) |
 | 1.28 | 2026-12-23 | `superseded` dan `clip_title` di respons Job, query `superseded`, isi `setup_hint` (keputusan #110, K-110) |
 | 1.27 | 2026-12-23 | `GET /system/usage` (keputusan #109, K-109) |
 | 1.26 | 2026-12-23 | `POST /clips/{id}/check-subtitles` (keputusan #108, K-108) |

@@ -13,6 +13,7 @@ from dataclasses import dataclass
 from typing import Any
 
 import structlog
+from pydantic import SecretStr
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
@@ -41,6 +42,7 @@ class _Pending:
     platform: str
     verifier: str
     expires: float
+    client: dict[str, str]
 
 
 @dataclass
@@ -74,14 +76,32 @@ def _publisher(cfg: Config, platform: str):
     return publisher
 
 
-def start(cfg: Config, platform: str) -> str:
-    publisher = _publisher(cfg, platform)
+def _with_client(cfg: Config, client: dict[str, str]) -> Config:
+    """`cfg` dengan client Google milik satu akun menggantikan yang di `.env` (K-112)."""
+    if not client:
+        return cfg
+    return cfg.model_copy(update={"google_oauth_client_id": client["client_id"],
+                                  "google_oauth_client_secret": SecretStr(client["client_secret"])})
+
+
+def saved_client(session: Session, platform: str, account_id: int) -> dict[str, str]:
+    """Client Google yang disimpan bersama token akun ini; kosong berarti memakai `.env`."""
+    account = _account_or_404(session, account_id)
+    if account.platform != platform:
+        raise ApiError(404, "NOT_FOUND", "Akun Unggah tidak ditemukan.")
+    saved = tokens.load_tokens(account.keyring_ref) or {}
+    return {k: saved[k] for k in ("client_id", "client_secret") if k in saved}
+
+
+def start(cfg: Config, platform: str, client: dict[str, str] | None = None) -> str:
+    client = client or {}
+    publisher = _publisher(_with_client(cfg, client), platform)
     state = secrets.token_urlsafe(32)
     verifier = secrets.token_urlsafe(48)
     challenge = base64.urlsafe_b64encode(hashlib.sha256(verifier.encode()).digest()).rstrip(b"=")
     with _lock:
         _purge(time.monotonic())
-        _states[state] = _Pending(platform, verifier, time.monotonic() + TTL_S)
+        _states[state] = _Pending(platform, verifier, time.monotonic() + TTL_S, client)
     return publisher.authorize_url(state, challenge.decode(), registry.redirect_uri(cfg, platform))
 
 
@@ -101,8 +121,9 @@ def callback(session: Session, cfg: Config, platform: str, *, code: str | None,
     if error or not code:
         return f"{SETTINGS_URL}&error={'cancelled' if error == 'access_denied' else 'failed'}"
     try:
-        publisher = _publisher(cfg, platform)
+        publisher = _publisher(_with_client(cfg, pending.client), platform)
         result = publisher.finish_oauth(code, pending.verifier, registry.redirect_uri(cfg, platform))
+        result.tokens.update(pending.client)
     except (ApiError, PublisherError) as exc:
         log.warning("oauth gagal", platform=platform, error=str(exc))
         reason = exc.code if isinstance(exc, PublisherSetupError) else "failed"
@@ -269,21 +290,28 @@ def list_accounts(session: Session, cfg: Config) -> dict[str, Any]:
     return {"platforms": platforms}
 
 
-def _grant_shared(session: Session, account: UploadAccount, saved: dict[str, Any]) -> bool:
+def _google_project(cfg: Config, saved: dict[str, Any]) -> str:
+    """Awalan client ID Google adalah nomor project-nya."""
+    return (saved.get("client_id") or cfg.google_oauth_client_id or "").split("-")[0]
+
+
+def _grant_shared(session: Session, cfg: Config, account: UploadAccount, saved: dict[str, Any]) -> bool:
     """Google dan Meta memberi izin per pengguna, jadi mencabutnya ikut mematikan akun lain milik
-    pengguna yang sama. Pengguna Google tidak diketahui (tanpa scope profil): anggap sama."""
+    pengguna yang sama. Pengguna Google tidak diketahui (tanpa scope profil): anggap sama bila project-nya sama."""
     if account.platform == "tiktok":
         return False
-    user = saved.get("user_id")
-    others = [a for a in active_accounts(session, account.platform) if a.id != account.id]
-    return any(user is None or (tokens.load_tokens(a.keyring_ref) or {}).get("user_id") == user for a in others)
+    others = [tokens.load_tokens(a.keyring_ref) or {} for a in active_accounts(session, account.platform)
+              if a.id != account.id]
+    if account.platform == "youtube":
+        return any(_google_project(cfg, o) == _google_project(cfg, saved) for o in others)
+    return any(saved.get("user_id") in (None, o.get("user_id")) for o in others)
 
 
 def disconnect(session: Session, cfg: Config, account_id: int) -> dict[str, Any]:
     account = _account_or_404(session, account_id)
     publisher = registry.get_publisher(account.platform, cfg)
     saved = tokens.load_tokens(account.keyring_ref)
-    if publisher is not None and saved and not _grant_shared(session, account, saved):
+    if publisher is not None and saved and not _grant_shared(session, cfg, account, saved):
         try:
             publisher.revoke(tokens.store(account.keyring_ref))
         except Exception as exc:  # noqa: BLE001 - pencabutan di platform best-effort
